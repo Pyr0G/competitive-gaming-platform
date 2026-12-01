@@ -11,6 +11,7 @@ import {
 import type { Post, PostsResponse } from "../../../shared/contracts";
 import { RequestError } from "../../lib/api";
 import { postBannerUrl } from "../../../shared/post-banner";
+import { BrandLogo } from "../../components/BrandLogo";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
 import { Alert, Loading } from "../../components/ui";
@@ -23,6 +24,30 @@ const shortcuts = [
     to: "/rankings",
     key: "nav.rankings",
     icon: ChartNoAxesColumnIncreasing,
+  },
+] as const;
+
+const rails = [
+  {
+    key: "home.rail.find",
+    hint: "home.rail.findHint",
+    index: "01",
+    to: "/recruitment",
+    art: "/home/rail-find.jpg",
+  },
+  {
+    key: "home.rail.build",
+    hint: "home.rail.buildHint",
+    index: "02",
+    to: "/teams",
+    art: "/home/rail-build.jpg",
+  },
+  {
+    key: "home.rail.compete",
+    hint: "home.rail.competeHint",
+    index: "03",
+    to: "/tournaments",
+    art: "/home/rail-compete.jpg",
   },
 ] as const;
 
@@ -52,38 +77,89 @@ export function HomePage() {
   const featuredBannerSrc = postBannerUrl(featured?.bannerUrl);
   return (
     <div className="page-container home-page">
-      <section className="home-hero panel">
-        <div className="home-hero-copy">
-          <p className="section-eyebrow">
-            <span className="accent-line" />
-            {t("home.eyebrow")}
-          </p>
-          <h1>{t("home.title")}</h1>
-          <p className="section-description">{t("home.lead")}</p>
-          <div className="home-actions">
-            {account ? (
-              <Link to="/teams" className="button">
-                <Users size={17} />
-                {t("home.ctaTeams")}
+      <section className="home-hero">
+        <img
+          className="home-hero-art"
+          src="/home/hero.jpg"
+          alt=""
+          width={1600}
+          height={900}
+          decoding="async"
+          fetchPriority="high"
+        />
+        <div className="home-hero-shade" />
+        <div className="home-hero-main">
+          <div className="home-hero-copy">
+            <div className="home-hero-brand">
+              <BrandLogo variant="full" />
+            </div>
+            <h1>{t("home.title")}</h1>
+            <p className="section-description">{t("home.lead")}</p>
+            <div className="home-actions">
+              {account ? (
+                <>
+                  <Link to="/teams" className="button">
+                    <Users size={17} />
+                    {t("home.ctaTeams")}
+                  </Link>
+                  <Link to="/recruitment" className="button button-secondary">
+                    {t("home.ctaRecruit")}
+                  </Link>
+                </>
+              ) : (
+                <>
+                  <Link to="/teams" className="button">
+                    <Users size={17} />
+                    {t("home.ctaStartTeam")}
+                  </Link>
+                  <Link to="/register" className="button button-secondary">
+                    <ArrowUpRight size={17} />
+                    {t("home.ctaJoin")}
+                  </Link>
+                </>
+              )}
+              <Link to="/guide" className="button button-secondary">
+                {t("home.ctaGuide")}
               </Link>
-            ) : (
-              <Link to="/register" className="button">
-                <ArrowUpRight size={17} />
-                {t("home.ctaJoin")}
-              </Link>
-            )}
-            <Link to="/guide" className="button button-secondary">
-              {t("home.ctaGuide")}
-            </Link>
+            </div>
           </div>
+          <nav className="home-hero-rails" aria-label={t("home.rails")}>
+            {rails.map((rail) => (
+              <Link className="home-hero-rail" to={rail.to} key={rail.key}>
+                <img
+                  src={rail.art}
+                  alt=""
+                  width={240}
+                  height={240}
+                  decoding="async"
+                  loading="lazy"
+                />
+                <span className="home-hero-rail-copy">
+                  <small>{rail.index}</small>
+                  <strong>{t(rail.key)}</strong>
+                  <em>{t(rail.hint)}</em>
+                </span>
+              </Link>
+            ))}
+          </nav>
         </div>
       </section>
 
-      <section className="home-news panel">
+      <section className="home-news panel" id="updates">
         <header className="home-section-header">
           <div>
             <h2>{t("home.news")}</h2>
             <p className="muted">{t("home.newsHelp")}</p>
+            {account?.isAdmin && (
+              <div className="admin-inline">
+                <Link
+                  to="/admin"
+                  className="button button-secondary button-small"
+                >
+                  {t("admin.manageUpdates")}
+                </Link>
+              </div>
+            )}
           </div>
           <Newspaper size={22} />
         </header>
