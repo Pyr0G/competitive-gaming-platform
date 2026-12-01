@@ -70,6 +70,7 @@ export interface PlayerResponse {
 export interface AuthResponse {
   account: Account | null;
   csrfToken: string | null;
+  localDev?: boolean;
 }
 
 export interface Message {
@@ -141,7 +142,7 @@ export interface AdminAction {
   id: number;
   actorUsername: string;
   targetUsername: string | null;
-  action: "ban" | "unban" | "resolve_report";
+  action: "ban" | "unban" | "resolve_report" | "review_notice";
   reason: string;
   createdAt: string;
 }
@@ -164,10 +165,14 @@ export interface AdminPostsResponse extends PostsResponse {
   nextCursor: string | null;
 }
 
+export type TeamStatus = "pending" | "approved" | "rejected";
+
 export interface TeamSummary {
   id: string;
   name: string;
   tag: string;
+  status: TeamStatus;
+  iconUrl: string | null;
   captainId: string | null;
   captainUsername: string | null;
   memberCount: number;

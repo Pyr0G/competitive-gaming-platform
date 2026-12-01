@@ -35,6 +35,7 @@ export function mergeMessages(current: Message[], incoming: Message[]) {
 export function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
+  const [localDev, setLocalDev] = useState(false);
   const session = useRef({
     generation: 0,
     accountId: null as string | null,
@@ -104,6 +105,7 @@ export function App() {
       session.current.accountId = result.account?.id || null;
       session.current.csrfToken = result.csrfToken;
       setAccount(result.account);
+      setLocalDev(Boolean(result.localDev));
       if (result.account) loadAccountPreferences(result.account);
       announceSession();
     },
@@ -126,6 +128,7 @@ export function App() {
             generation !== session.current.generation
           )
             return false;
+          setLocalDev(Boolean(result.localDev));
           if (
             session.current.accountId !== (result.account?.id || null) ||
             session.current.csrfToken !== result.csrfToken
@@ -304,12 +307,14 @@ export function App() {
       value={{
         account,
         loading,
+        localDev,
         request,
         authenticate,
         updateAccount,
         captureSession,
         logout,
-        requireLogin: () => navigate("/login"),
+        requireLogin: (next) =>
+          navigate(next ? `/login?next=${encodeURIComponent(next)}` : "/login"),
       }}
     >
       <ChatProvider key={account?.id || "guest"}>

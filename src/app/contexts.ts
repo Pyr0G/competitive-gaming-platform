@@ -10,12 +10,13 @@ import type { Request } from "../lib/api";
 type Session = {
   account: Account | null;
   loading: boolean;
+  localDev: boolean;
   request: Request;
   authenticate: (result: AuthResponse) => void;
   updateAccount: (account: Account) => void;
   captureSession: () => () => boolean;
   logout: () => Promise<void>;
-  requireLogin: () => void;
+  requireLogin: (next?: string) => void;
 };
 export const SessionContext = createContext<Session>(null!);
 export const useSession = () => useContext(SessionContext);

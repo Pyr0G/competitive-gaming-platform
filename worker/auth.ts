@@ -130,6 +130,7 @@ function authResponse(c: Context<AppEnv>): AuthResponse {
   return {
     account: c.get("account") ?? null,
     csrfToken: c.get("session")?.csrf_token ?? null,
+    localDev: c.env.LOCAL_DEV === "true",
   };
 }
 
