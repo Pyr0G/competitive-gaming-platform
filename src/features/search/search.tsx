@@ -12,7 +12,7 @@ import {
 import { RequestError } from "../../lib/api";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import { Avatar, Dialog, Alert, useAction, Loading } from "../../components/ui";
+import { Avatar, Alert, useAction, Loading } from "../../components/ui";
 
 type SearchCategory = "players" | "teams";
 type SearchTab = "overview" | SearchCategory;
@@ -53,7 +53,7 @@ function SearchResultSection({
       )}
       {onMore && (
         <button
-          className="button button-secondary"
+          className="button button-secondary button-small"
           disabled={busy}
           onClick={onMore}
         >
@@ -64,9 +64,15 @@ function SearchResultSection({
   );
 }
 
-export function SearchDialog({ close }: { close: () => void }) {
+export function SearchPanel({
+  open,
+  close,
+}: {
+  open: boolean;
+  close: () => void;
+}) {
   const { t } = useLocale();
-  const { request } = useSession();
+  const { request, account, requireLogin } = useSession();
   const [query, setQuery] = useState("");
   const [players, setPlayers] = useState<Player[]>([]);
   const [teams, setTeams] = useState<TeamSummary[]>([]);
@@ -77,6 +83,7 @@ export function SearchDialog({ close }: { close: () => void }) {
   const [tab, setTab] = useState<SearchTab>("overview");
   const queryEpoch = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const action = useAction();
   const term = normalizeSearchQuery(query);
   const ready = [...term].length >= minSearchLength;
@@ -92,6 +99,32 @@ export function SearchDialog({ close }: { close: () => void }) {
     setLoading([...normalizeSearchQuery(value)].length >= minSearchLength);
   }
   useEffect(() => {
+    if (!open) return;
+    const timer = window.setTimeout(() => inputRef.current?.focus(), 20);
+    return () => window.clearTimeout(timer);
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      if (
+        panelRef.current &&
+        event.target instanceof Node &&
+        !panelRef.current.contains(event.target)
+      )
+        close();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") close();
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open, close]);
+  useEffect(() => {
+    if (!open || !account) return;
     const controller = new AbortController();
     const currentEpoch = queryEpoch.current;
     const isCurrent = () =>
@@ -124,7 +157,7 @@ export function SearchDialog({ close }: { close: () => void }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [query, request]);
+  }, [query, request, open, account]);
   function more(category: SearchCategory) {
     const cursor = category === "players" ? playerCursor : teamCursor;
     if (!cursor) return;
@@ -147,15 +180,11 @@ export function SearchDialog({ close }: { close: () => void }) {
       }
     });
   }
+  if (!open) return null;
   return (
-    <Dialog
-      title={t("search.label")}
-      close={close}
-      className="search-dialog"
-      initialFocus={inputRef}
-    >
+    <div className="topbar-search-panel" ref={panelRef} role="dialog">
       <div className="search-input-wrap">
-        <Search size={20} />
+        <Search size={18} />
         <input
           ref={inputRef}
           value={query}
@@ -174,130 +203,147 @@ export function SearchDialog({ close }: { close: () => void }) {
           </button>
         )}
       </div>
-      <div
-        className="tabs search-tabs"
-        role="tablist"
-        aria-label={t("search.label")}
-      >
-        <button
-          role="tab"
-          aria-selected={tab === "overview"}
-          onClick={() => setTab("overview")}
-        >
-          {t("search.overview")}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === "players"}
-          onClick={() => setTab("players")}
-        >
-          {t("search.players")}
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === "teams"}
-          onClick={() => setTab("teams")}
-        >
-          {t("search.teams")}
-        </button>
-        <button
-          disabled
-          role="tab"
-          aria-selected="false"
-          title={t("nav.future")}
-        >
-          {t("search.tournaments")}
-        </button>
-      </div>
-      <div className="search-results" role="tabpanel">
-        {loading ? (
-          <Loading />
-        ) : error ? (
-          <Alert code={error} />
-        ) : !ready ? (
-          <div className="empty-state compact">
-            <UserRoundSearch size={30} />
-            <p>
-              {t(
-                term
-                  ? "search.minimum"
-                  : tab === "players"
-                    ? "search.playerHint"
-                    : tab === "teams"
-                      ? "search.teamHint"
-                      : "search.hint",
-              )}
-            </p>
+      {!account ? (
+        <div className="empty-state compact search-gate">
+          <UserRoundSearch size={26} />
+          <p>{t("search.loginRequired")}</p>
+          <button
+            className="button button-small"
+            onClick={() => {
+              close();
+              requireLogin();
+            }}
+          >
+            {t("auth.login")}
+          </button>
+        </div>
+      ) : (
+        <>
+          <div
+            className="tabs search-tabs"
+            role="tablist"
+            aria-label={t("search.label")}
+          >
+            <button
+              role="tab"
+              aria-selected={tab === "overview"}
+              onClick={() => setTab("overview")}
+            >
+              {t("search.overview")}
+            </button>
+            <button
+              role="tab"
+              aria-selected={tab === "players"}
+              onClick={() => setTab("players")}
+            >
+              {t("search.players")}
+            </button>
+            <button
+              role="tab"
+              aria-selected={tab === "teams"}
+              onClick={() => setTab("teams")}
+            >
+              {t("search.teams")}
+            </button>
           </div>
-        ) : (
-          <>
-            {tab !== "teams" && (
-              <SearchResultSection
-                category="players"
-                count={players.length}
-                onMore={playerCursor ? () => more("players") : undefined}
-                busy={action.busy}
-              >
-                {players.map((player) => (
-                  <Link
-                    to={`/players/${player.id}`}
-                    key={player.id}
-                    className="search-result-card"
-                    onClick={close}
-                    aria-label={t("search.open", { name: player.username })}
+          <div className="search-results" role="tabpanel">
+            {loading ? (
+              <Loading />
+            ) : error ? (
+              <Alert code={error} />
+            ) : !ready ? (
+              <div className="empty-state compact">
+                <UserRoundSearch size={26} />
+                <p>
+                  {t(
+                    term
+                      ? "search.minimum"
+                      : tab === "players"
+                        ? "search.playerHint"
+                        : tab === "teams"
+                          ? "search.teamHint"
+                          : "search.hint",
+                  )}
+                </p>
+              </div>
+            ) : (
+              <>
+                {tab !== "teams" && (
+                  <SearchResultSection
+                    category="players"
+                    count={players.length}
+                    onMore={playerCursor ? () => more("players") : undefined}
+                    busy={action.busy}
                   >
-                    <Avatar name={player.username} />
-                    <span>
-                      <strong>{player.username}</strong>
-                      <small>{player.bio}</small>
-                    </span>
-                    <ArrowUpRight size={17} />
-                  </Link>
-                ))}
-              </SearchResultSection>
-            )}
-            {tab !== "players" && (
-              <SearchResultSection
-                category="teams"
-                count={teams.length}
-                onMore={teamCursor ? () => more("teams") : undefined}
-                busy={action.busy}
-              >
-                {teams.map((team) => (
-                  <Link
-                    to={`/teams/${team.id}`}
-                    key={team.id}
-                    className="search-result-card"
-                    onClick={close}
-                    aria-label={t("search.openTeam", {
-                      name: team.name,
-                      tag: team.tag,
-                    })}
+                    {players.map((player) => (
+                      <Link
+                        to={`/players/${player.id}`}
+                        key={player.id}
+                        className="search-result-card"
+                        onClick={close}
+                        aria-label={t("search.open", {
+                          name: player.username,
+                        })}
+                      >
+                        <Avatar name={player.username} />
+                        <span>
+                          <strong>{player.username}</strong>
+                          <small>{player.bio}</small>
+                        </span>
+                        <ArrowUpRight size={17} />
+                      </Link>
+                    ))}
+                  </SearchResultSection>
+                )}
+                {tab !== "players" && (
+                  <SearchResultSection
+                    category="teams"
+                    count={teams.length}
+                    onMore={teamCursor ? () => more("teams") : undefined}
+                    busy={action.busy}
                   >
-                    <span className="team-tag">{team.tag}</span>
-                    <span>
-                      <strong>{team.name}</strong>
-                      <small>
-                        {team.captainUsername === null
-                          ? t("teams.captainUnavailable")
-                          : t("teams.captain", {
-                              name: team.captainUsername,
-                            })}{" "}
-                        · {t("teams.members", { count: team.memberCount })}
-                      </small>
-                    </span>
-                    <ArrowUpRight size={17} />
-                  </Link>
-                ))}
-              </SearchResultSection>
+                    {teams.map((team) => (
+                      <Link
+                        to={`/teams/${team.id}`}
+                        key={team.id}
+                        className="search-result-card"
+                        onClick={close}
+                        aria-label={t("search.openTeam", {
+                          name: team.name,
+                          tag: team.tag,
+                        })}
+                      >
+                        {team.iconUrl ? (
+                          <img
+                            className="team-icon"
+                            src={team.iconUrl}
+                            alt=""
+                          />
+                        ) : (
+                          <span className="team-tag">{team.tag}</span>
+                        )}
+                        <span>
+                          <strong>{team.name}</strong>
+                          <small>
+                            {team.captainUsername === null
+                              ? t("teams.captainUnavailable")
+                              : t("teams.captain", {
+                                  name: team.captainUsername,
+                                })}{" "}
+                            · {t("teams.members", { count: team.memberCount })}
+                          </small>
+                        </span>
+                        <ArrowUpRight size={17} />
+                      </Link>
+                    ))}
+                  </SearchResultSection>
+                )}
+              </>
             )}
-          </>
-        )}
-        <Alert code={action.error} />
-        {tab === "overview" && (
-          <p className="future-search-note">{t("search.future")}</p>
-        )}
-      </div>
-    </Dialog>
+            <Alert code={action.error} />
+          </div>
+        </>
+      )}
+    </div>
   );
 }

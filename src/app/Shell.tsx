@@ -37,7 +37,7 @@ import {
   AccountPage,
   LocaleSettings,
 } from "../features/accounts/accounts";
-import { SearchDialog } from "../features/search/search";
+import { SearchPanel } from "../features/search/search";
 import { ProfilePage } from "../features/players/profile";
 import { AdminPage } from "../features/admin/admin";
 import { GuidePage } from "../features/guide/guide";
@@ -61,7 +61,11 @@ export function Navigation({ close }: { close?: () => void }) {
       <Link to="/" className="brand" onClick={close} aria-label={t("nav.home")}>
         <BrandLogo variant="wordmark" />
       </Link>
-      <nav aria-label={t("nav.main")} className="navigation">
+      <nav
+        id="app-navigation"
+        aria-label={t("nav.main")}
+        className="navigation"
+      >
         {primaryNavigation.map(({ key, icon: Icon, to }) => (
           <NavLink key={key} to={to} onClick={close}>
             <Icon size={19} />
@@ -88,6 +92,10 @@ export function Shell() {
   const accountMenu = useRef<HTMLDetailsElement>(null);
   const action = useAction();
   const location = useLocation();
+  useEffect(() => {
+    document.body.classList.toggle("nav-open", navigation);
+    return () => document.body.classList.remove("nav-open");
+  }, [navigation]);
   useEffect(() => {
     function outside(event: PointerEvent) {
       const menu = accountMenu.current;
@@ -130,29 +138,49 @@ export function Shell() {
     return () => window.removeEventListener("keydown", shortcut);
   }, []);
   return (
-    <div className="app-shell">
+    <div className={`app-shell${navigation ? " is-nav-open" : ""}`}>
       <a href="#main-content" className="skip-link">
         {t("nav.skip")}
       </a>
-      <aside className="sidebar">
-        <Navigation />
+      <div
+        className="nav-backdrop"
+        hidden={!navigation}
+        onClick={() => setNavigation(false)}
+      />
+      <aside
+        className={`sidebar${navigation ? " is-open" : ""}`}
+        aria-hidden={!navigation}
+      >
+        <Navigation close={() => setNavigation(false)} />
       </aside>
       <div className="workspace">
         <header className="topbar">
           <button
-            className="icon-button mobile-menu"
-            onClick={() => setNavigation(true)}
+            className="icon-button menu-toggle"
+            onClick={() => setNavigation((value) => !value)}
             aria-label={t("nav.menu")}
+            aria-expanded={navigation}
+            aria-controls="app-navigation"
           >
             <Menu size={22} />
           </button>
-          <Link to="/" className="mobile-brand" aria-label={t("nav.home")}>
+          <Link to="/" className="topbar-brand" aria-label={t("nav.home")}>
             <BrandLogo variant="mark" />
           </Link>
-          <button className="search-trigger" onClick={() => setSearch(true)}>
-            <Search size={18} />
-            <span>{t("search.placeholder")}</span>
-          </button>
+          <Link to="/" className="topbar-home">
+            {t("nav.home")}
+          </Link>
+          <div className="topbar-search">
+            <button
+              className={`search-trigger${search ? " is-open" : ""}`}
+              onClick={() => setSearch((value) => !value)}
+              aria-expanded={search}
+            >
+              <Search size={18} />
+              <span>{t("search.placeholder")}</span>
+            </button>
+            <SearchPanel open={search} close={() => setSearch(false)} />
+          </div>
           <div className="topbar-actions">
             <button
               className={`icon-button ${notifications ? "is-active" : ""}`}
@@ -329,7 +357,6 @@ export function Shell() {
           </small>
         </footer>
       </div>
-      {search && <SearchDialog close={() => setSearch(false)} />}
       {locale && (
         <Dialog
           title={t("locale.title")}
@@ -382,15 +409,6 @@ export function Shell() {
               </div>
             )}
           </div>
-        </Dialog>
-      )}
-      {navigation && (
-        <Dialog
-          title={t("nav.main")}
-          close={() => setNavigation(false)}
-          className="navigation-dialog"
-        >
-          <Navigation close={() => setNavigation(false)} />
         </Dialog>
       )}
     </div>
