@@ -19,11 +19,15 @@ test("explores the six Guide chapters with local tournament, recruitment and vet
   ).toBeVisible();
   await expect(page.locator(".home-news .loading")).toHaveCount(0);
   requests.length = 0;
+  const menuToggle = page.getByRole("button", { name: "Open navigation" });
+  await menuToggle.click();
   const guide = page
-    .locator(".sidebar")
+    .getByRole("dialog", { name: "Main navigation" })
     .getByRole("link", { name: "Guide", exact: true });
   await guide.click();
+  await menuToggle.click();
   await expect(guide).toHaveAttribute("aria-current", "page");
+  await page.keyboard.press("Escape");
   await expect(page.locator(".guide-chapter")).toHaveCount(6);
   await expect(page.locator(".guide-chapter-heading h2")).toHaveText([
     "How it works",
@@ -303,7 +307,7 @@ test("explores the six Guide chapters with local tournament, recruitment and vet
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("main").getByRole("heading", {
-      name: "Find players. Build teams. Compete.",
+      name: "One desk for the stack.",
       exact: true,
     }),
   ).toBeVisible();
@@ -465,26 +469,11 @@ test("animates only the How it works tutorial and cancels inactive preview timer
   await page.clock.runFor(3000);
   await expect(veto.locator(".guide-veto-log li")).toHaveCount(0);
   await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
-  await page
-    .getByRole("banner")
-    .getByRole("link", { name: "Home", exact: true })
-    .count()
-    .then(async (count) => {
-      if (count)
-        await page
-          .getByRole("banner")
-          .getByRole("link", { name: "Home", exact: true })
-          .click();
-      else
-        await page
-          .locator(".sidebar")
-          .getByRole("link", { name: "Home", exact: true })
-          .click();
-    });
+  await page.locator(".topbar-brand").click();
   await page.clock.runFor(30000);
   await expect(
     page.getByRole("main").getByRole("heading", {
-      name: "Find players. Build teams. Compete.",
+      name: "One desk for the stack.",
       exact: true,
     }),
   ).toBeVisible();

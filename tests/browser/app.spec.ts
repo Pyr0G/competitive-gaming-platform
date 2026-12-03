@@ -94,7 +94,7 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto("/");
   const home = page.getByRole("main");
-  const homeTitle = "Find players. Build teams. Compete.";
+  const homeTitle = "One desk for the stack.";
   await expect(
     home.getByRole("heading", { name: homeTitle, exact: true }),
   ).toBeVisible();
@@ -107,18 +107,27 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
   await expect(
     home.getByRole("link", { name: "Create account", exact: true }),
   ).toHaveAttribute("href", "/register");
-  const sidebar = page.locator(".sidebar");
+  const menuToggle = page.getByRole("button", { name: "Open navigation" });
+  const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(drawer).toHaveCount(0);
+  await menuToggle.focus();
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await menuToggle.click();
+  await expect(
+    drawer.getByRole("button", { name: "Close", exact: true }),
+  ).toBeFocused();
   const sections = [
     { name: "Tournaments", path: "/tournaments" },
     { name: "Teams", path: "/teams" },
     { name: "Recruitment", path: "/recruitment" },
     { name: "Rankings", path: "/rankings" },
   ];
-  await expect(sidebar.getByRole("link")).toHaveCount(6);
+  await expect(drawer.getByRole("link")).toHaveCount(6);
   await expect(
-    sidebar.getByRole("link", { name: "Home", exact: true }),
+    drawer.getByRole("link", { name: "Home", exact: true }),
   ).toBeVisible();
-  const wordmark = sidebar.getByRole("img", { name: "CGP", exact: true });
+  const wordmark = drawer.getByRole("img", { name: "CGP", exact: true });
   await expect(wordmark).toBeVisible();
   await expect
     .poll(() =>
@@ -132,25 +141,33 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
     "href",
     "/brand/favicon.png",
   );
-  await expect(sidebar.getByRole("button")).toHaveCount(0);
-  await expect(sidebar.locator("nav > :last-child")).toHaveText("Guide");
-  await expect(sidebar.locator("nav > :nth-last-child(2)")).toContainText(
+  await expect(drawer.locator("nav > :last-child")).toHaveText("Guide");
+  await expect(drawer.locator("nav > :nth-last-child(2)")).toContainText(
     "Rankings",
   );
-  await expect(sidebar).not.toContainText(/Map veto|Counter-Strike 2|Home/);
+  await expect(drawer).not.toContainText(/Map veto|Counter-Strike 2|Home/);
   for (const { name, path } of sections) {
     await expect(
-      sidebar.getByRole("link", { name, exact: true }),
+      drawer.getByRole("link", { name, exact: true }),
     ).toHaveAttribute("href", path);
+  }
+  await page.keyboard.press("Escape");
+  await expect(drawer).toHaveCount(0);
+  await expect(menuToggle).toBeFocused();
+  for (const { name, path } of sections) {
     await expect(
       home.getByRole("link", { name: `${name} Open`, exact: true }),
     ).toHaveAttribute("href", path);
   }
   for (const { name, path } of sections) {
-    const link = sidebar.getByRole("link", { name, exact: true });
+    await menuToggle.click();
+    const link = drawer.getByRole("link", { name, exact: true });
     await link.click();
     await expect(page).toHaveURL(`${origin}${path}`);
+    await expect(drawer).toHaveCount(0);
+    await menuToggle.click();
     await expect(link).toHaveAttribute("aria-current", "page");
+    await page.keyboard.press("Escape");
     await expect(
       home.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
@@ -180,19 +197,15 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
     }),
   ).toBeVisible();
   await page.screenshot({ path: info.outputPath("rankings-tabs.png") });
-  await sidebar.getByRole("link", { name: "Home", exact: true }).click();
+  await menuToggle.click();
+  await drawer.getByRole("link", { name: "Home", exact: true }).click();
   await expect(
     home.getByRole("heading", { name: homeTitle, exact: true }),
   ).toBeVisible();
   await expect(page.locator(".search-trigger kbd")).toHaveCount(0);
-  await expect
-    .poll(() =>
-      page.locator(".search-trigger").evaluate((element) => {
-        const bounds = element.getBoundingClientRect();
-        return Math.abs(bounds.left + bounds.width / 2 - window.innerWidth / 2);
-      }),
-    )
-    .toBeLessThan(1);
+  await expect(
+    page.getByRole("button", { name: "Search players and teams…" }),
+  ).toBeVisible();
   const footer = page.getByRole("contentinfo");
   await expect(footer).toBeVisible();
   await expect(
@@ -961,7 +974,10 @@ test("creates and searches public teams, exposes their rosters and opens the rec
     await page.screenshot({ path: info.outputPath("public-team.png") });
 
     await page.goto("/");
-    await page.keyboard.press("Control+k");
+    const searchTrigger = page.getByRole("button", {
+      name: "Search players and teams…",
+      exact: true,
+    });
     const globalSearch = page.getByRole("dialog", {
       name: "Search CGP",
       exact: true,
@@ -970,6 +986,16 @@ test("creates and searches public teams, exposes their rosters and opens the rec
       name: "Search CGP",
       exact: true,
     });
+    await searchTrigger.click();
+    await expect(globalInput).toBeFocused();
+    await searchTrigger.click();
+    await expect(globalSearch).toHaveCount(0);
+    await searchTrigger.click();
+    await expect(globalInput).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(globalSearch).toHaveCount(0);
+    await expect(searchTrigger).toBeFocused();
+    await searchTrigger.click();
     const playerResults = globalSearch.getByRole("region", {
       name: "Players",
       exact: true,
@@ -1017,12 +1043,13 @@ test("creates and searches public teams, exposes their rosters and opens the rec
     await expect(teamLink).toBeVisible();
     await expect(teamLink).toContainText(/1 member\b/);
     await page.screenshot({ path: info.outputPath("team-global-search.png") });
-    await page.setViewportSize({ width: 390, height: 844 });
-    expect(
-      await globalSearch.evaluate(
-        (element) => element.scrollWidth <= element.clientWidth,
-      ),
-    ).toBe(true);
+    await page.setViewportSize({ width: 320, height: 740 });
+    await expectNoHorizontalOverflow(
+      page,
+      globalSearch,
+      globalSearch.locator(".search-input-wrap"),
+      teamLink,
+    );
     await teamLink.click();
     await expect(globalSearch).toHaveCount(0);
     await expect(page).toHaveURL(`${origin}${teamPath}`);

@@ -234,39 +234,6 @@ svg {
   min-height: 100dvh;
   position: relative;
 }
-.nav-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  border: 0;
-  background: #02060ccc;
-  backdrop-filter: blur(6px);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 180ms ease;
-}
-.app-shell.is-nav-open .nav-backdrop {
-  opacity: 1;
-  pointer-events: auto;
-}
-.sidebar {
-  width: min(var(--sidebar), 92vw);
-  position: fixed;
-  inset-block: 0;
-  inset-inline-start: 0;
-  background: linear-gradient(180deg, #141e2af2, #0a111af7), var(--deep);
-  border-inline-end: 1px solid var(--line);
-  padding: 18px 16px 20px;
-  display: flex;
-  flex-direction: column;
-  z-index: 50;
-  transform: translateX(-104%);
-  transition: transform 200ms ease;
-  box-shadow: 24px 0 60px #0008;
-}
-.sidebar.is-open {
-  transform: none;
-}
 .brand {
   display: block;
   width: fit-content;
@@ -414,6 +381,12 @@ svg {
   border-radius: 16px;
   background: linear-gradient(180deg, #121c28f5, #0a121bf7);
   box-shadow: 0 24px 60px #000a;
+}
+.topbar-search-panel .search-input-wrap {
+  padding-inline: var(--space-3);
+}
+.topbar-search-panel .search-input-wrap > input {
+  min-width: 0;
 }
 .search-trigger {
   display: flex;
@@ -1249,9 +1222,6 @@ svg {
   margin: 0;
   color: var(--muted);
   font-size: 14px;
-}
-.search-gate {
-  padding: 24px 12px;
 }
 .review-card {
   display: grid;
@@ -2353,18 +2323,22 @@ tbody tr:last-child td {
   padding-block-start: 15px;
   border-block-start: 1px solid var(--line);
 }
-.navigation-dialog {
+.dialog.navigation-dialog {
   max-height: 100dvh;
   height: 100dvh;
   border-radius: 0;
-  width: 280px;
-  max-width: 90vw;
+  width: min(var(--sidebar), 92vw);
+  max-width: none;
   margin: 0;
-  inset-inline-start: 0;
-  inset-block-start: 0;
+  inset: 0 auto 0 0;
   border: 0;
-  border-inline-end: 1px solid var(--line-strong);
-  background: var(--deep);
+  border-inline-end: 1px solid var(--line);
+  background: linear-gradient(180deg, #141e2af2, #0a111af7), var(--deep);
+  box-shadow: 24px 0 60px #0008;
+}
+.navigation-dialog::backdrop {
+  background: #02060ccc;
+  backdrop-filter: blur(6px);
 }
 .navigation-dialog .dialog-inner {
   height: 100%;
@@ -2390,7 +2364,7 @@ tbody tr:last-child td {
   .topbar {
     padding-inline: 28px;
   }
-  .sidebar {
+  .navigation-dialog .dialog-inner {
     padding-inline: 20px;
   }
   .page-container {
@@ -2404,7 +2378,7 @@ tbody tr:last-child td {
   :root {
     --sidebar: 260px;
   }
-  .sidebar {
+  .navigation-dialog .dialog-inner {
     padding-inline: 11px;
   }
   .topbar {
@@ -2444,7 +2418,7 @@ tbody tr:last-child td {
   :root {
     --sidebar: 180px;
   }
-  .sidebar {
+  .navigation-dialog .dialog-inner {
     padding-inline: 9px;
   }
   .navigation a,
@@ -2585,6 +2559,12 @@ tbody tr:last-child td {
   .topbar {
     padding-inline: 12px;
     gap: 9px;
+  }
+  .topbar-search {
+    position: static;
+  }
+  .topbar-search-panel {
+    inset-inline: 12px;
   }
   .search-trigger {
     padding: 10px;

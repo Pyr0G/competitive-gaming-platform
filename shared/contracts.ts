@@ -165,14 +165,10 @@ export interface AdminPostsResponse extends PostsResponse {
   nextCursor: string | null;
 }
 
-export type TeamStatus = "pending" | "approved" | "rejected";
-
 export interface TeamSummary {
   id: string;
   name: string;
   tag: string;
-  status: TeamStatus;
-  iconUrl: string | null;
   captainId: string | null;
   captainUsername: string | null;
   memberCount: number;
