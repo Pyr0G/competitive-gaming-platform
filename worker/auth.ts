@@ -126,10 +126,14 @@ const changePasswordSchema = z
   .refine((value) => value.password === value.passwordConfirmation);
 export const authRouter = new Hono<AppEnv>();
 
-function authResponse(c: Context<AppEnv>): AuthResponse {
+function authResponse(
+  c: Context<AppEnv>,
+  account = c.get("account") ?? null,
+  csrfToken = c.get("session")?.csrf_token ?? null,
+): AuthResponse {
   return {
-    account: c.get("account") ?? null,
-    csrfToken: c.get("session")?.csrf_token ?? null,
+    account,
+    csrfToken,
     localDev: c.env.LOCAL_DEV === "true",
   };
 }
@@ -212,7 +216,7 @@ async function issueSession(
     path: "/",
     maxAge: 7 * 24 * 60 * 60,
   });
-  return { account: toAccount(user), csrfToken };
+  return authResponse(c, toAccount(user), csrfToken);
 }
 
 function uniqueConflict(error: unknown): boolean {

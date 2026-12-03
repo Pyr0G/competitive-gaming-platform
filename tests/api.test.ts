@@ -144,6 +144,7 @@ describe("accounts and public boundaries", () => {
     const response = await request("/auth/me", "GET", undefined, user);
     const me = (await response.json()) as AuthResponse;
     expect(me.account?.id).toBe(user.account.id);
+    expect(me.localDev).toBe(true);
     const session = await env.DB.prepare(
       "SELECT token_hash FROM sessions WHERE user_id = ?",
     )
@@ -155,6 +156,7 @@ describe("accounts and public boundaries", () => {
       password,
     });
     expect(signedIn.status).toBe(200);
+    expect((await signedIn.json<AuthResponse>()).localDev).toBe(true);
     expect(signedIn.headers.get("set-cookie")).toMatch(/HttpOnly/i);
     expect(signedIn.headers.get("set-cookie")).toMatch(/SameSite=Lax/i);
   });
@@ -622,6 +624,7 @@ describe("accounts and public boundaries", () => {
       ctx,
     );
     expect(response.status).toBe(201);
+    expect((await response.json<AuthResponse>()).localDev).toBe(false);
     const cookie = response.headers.get("set-cookie")!;
     expect(cookie).toMatch(/^__Host-cgp_session=/);
     expect(cookie).toMatch(/; Secure/i);
@@ -1222,6 +1225,100 @@ describe("private conversations and moderation", () => {
     expect(
       (await request("/passwords/hash", "POST", { password })).status,
     ).toBe(404);
+  });
+});
+
+describe("local demo seed", () => {
+  it("requires a local administrator with a valid CSRF token", async () => {
+    const user = await register("SeedOperator");
+    const path = "/admin/demo-seed";
+    expect((await request(path, "POST")).status).toBe(401);
+    expect((await request(path, "POST", undefined, user)).status).toBe(403);
+    await grantAdmin(user);
+    expect(
+      (await request(path, "POST", undefined, { ...user, csrf: "" })).status,
+    ).toBe(403);
+
+    const productionOrigin = "https://cgp.example.com";
+    const ctx = createExecutionContext();
+    const response = await app.fetch(
+      new Request(`${productionOrigin}/api${path}`, {
+        method: "POST",
+        headers: {
+          Origin: productionOrigin,
+          Cookie: `__Host-${user.cookie}`,
+          "X-CSRF-Token": user.csrf,
+        },
+      }),
+      { ...env, LOCAL_DEV: undefined, APP_ORIGIN: productionOrigin },
+      ctx,
+    );
+    expect(response.status).toBe(404);
+    await waitOnExecutionContext(ctx);
+    const teams = await env.DB.prepare("SELECT COUNT(*) AS count FROM teams")
+      .first<{ count: number }>();
+    expect(teams?.count).toBe(0);
+  });
+
+  it("seeds players, captained teams and updates once across concurrent requests", async () => {
+    const admin = await register("SeedOperator");
+    await grantAdmin(admin);
+    const path = "/admin/demo-seed";
+    const responses = await Promise.all([
+      request(path, "POST", undefined, admin),
+      request(path, "POST", undefined, admin),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    const result = await responses[0].json<{
+      ok: boolean;
+      players: string[];
+      teams: string[];
+      posts: number;
+      demoPassword: string;
+    }>();
+    expect(await responses[1].json()).toEqual(result);
+    expect(result).toMatchObject({
+      ok: true,
+      players: ["DemoEntry", "DemoAWP", "DemoIGL", "DemoFlex"],
+      teams: ["NVG", "NLINE", "RDC"],
+      posts: 3,
+    });
+
+    const signedIn = await login("DemoEntry", result.demoPassword);
+    expect(signedIn.account.isAdmin).toBe(false);
+    const teams = (await (await request("/teams")).json()) as TeamsResponse;
+    expect(teams.teams).toHaveLength(3);
+    expect(teams.teams).toContainEqual(
+      expect.objectContaining({
+        tag: "NVG",
+        captainId: signedIn.account.id,
+        memberCount: 1,
+      }),
+    );
+    const posts = (await (await request("/posts")).json()) as PostsResponse;
+    expect(posts.posts).toHaveLength(3);
+    expect(posts.posts.every((post) => post.bannerUrl === null)).toBe(true);
+  });
+
+  it("rolls back earlier seed writes if a team conflicts with existing data", async () => {
+    const admin = await register("SeedOperator");
+    await grantAdmin(admin);
+    const created = await request(
+      "/teams",
+      "POST",
+      { name: "Existing team", tag: "NLINE" },
+      admin,
+    );
+    expect(created.status).toBe(201);
+
+    const response = await request("/admin/demo-seed", "POST", undefined, admin);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: { code: "CONFLICT" } });
+    const counts = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM teams) AS teams,
+         (SELECT COUNT(*) FROM team_members) AS members, (SELECT COUNT(*) FROM posts) AS posts`,
+    ).first();
+    expect(counts).toEqual({ users: 1, teams: 1, members: 1, posts: 0 });
   });
 });
 
