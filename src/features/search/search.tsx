@@ -1,4 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { Link } from "react-router-dom";
 import { ArrowUpRight, Search, UserRoundSearch, X } from "lucide-react";
 import {
@@ -12,7 +18,7 @@ import {
 import { RequestError } from "../../lib/api";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import { Avatar, Dialog, Alert, useAction, Loading } from "../../components/ui";
+import { Avatar, Alert, useAction, Loading } from "../../components/ui";
 
 type SearchCategory = "players" | "teams";
 type SearchTab = "overview" | SearchCategory;
@@ -53,7 +59,7 @@ function SearchResultSection({
       )}
       {onMore && (
         <button
-          className="button button-secondary"
+          className="button button-secondary button-small"
           disabled={busy}
           onClick={onMore}
         >
@@ -64,7 +70,15 @@ function SearchResultSection({
   );
 }
 
-export function SearchDialog({ close }: { close: () => void }) {
+export function SearchPanel({
+  open,
+  close,
+  containerRef,
+}: {
+  open: boolean;
+  close: () => void;
+  containerRef: RefObject<HTMLDivElement | null>;
+}) {
   const { t } = useLocale();
   const { request } = useSession();
   const [query, setQuery] = useState("");
@@ -77,6 +91,7 @@ export function SearchDialog({ close }: { close: () => void }) {
   const [tab, setTab] = useState<SearchTab>("overview");
   const queryEpoch = useRef(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const action = useAction();
   const term = normalizeSearchQuery(query);
   const ready = [...term].length >= minSearchLength;
@@ -92,6 +107,44 @@ export function SearchDialog({ close }: { close: () => void }) {
     setLoading([...normalizeSearchQuery(value)].length >= minSearchLength);
   }
   useEffect(() => {
+    if (!open) return;
+    const activeElement = document.activeElement;
+    if (activeElement !== inputRef.current) {
+      openerRef.current =
+        activeElement instanceof HTMLElement ? activeElement : null;
+    }
+    inputRef.current?.focus();
+  }, [open]);
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: PointerEvent) {
+      if (
+        containerRef.current &&
+        event.target instanceof Node &&
+        !containerRef.current.contains(event.target)
+      )
+        close();
+    }
+    function onKey(event: KeyboardEvent) {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog[open]")
+      ) {
+        event.preventDefault();
+        close();
+        openerRef.current?.focus();
+      }
+    }
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey, true);
+    };
+  }, [open, close, containerRef]);
+  useEffect(() => {
+    if (!open) return;
     const controller = new AbortController();
     const currentEpoch = queryEpoch.current;
     const isCurrent = () =>
@@ -124,7 +177,7 @@ export function SearchDialog({ close }: { close: () => void }) {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [query, request]);
+  }, [query, request, open]);
   function more(category: SearchCategory) {
     const cursor = category === "players" ? playerCursor : teamCursor;
     if (!cursor) return;
@@ -147,15 +200,15 @@ export function SearchDialog({ close }: { close: () => void }) {
       }
     });
   }
+  if (!open) return null;
   return (
-    <Dialog
-      title={t("search.label")}
-      close={close}
-      className="search-dialog"
-      initialFocus={inputRef}
+    <div
+      className="topbar-search-panel"
+      role="dialog"
+      aria-label={t("search.label")}
     >
       <div className="search-input-wrap">
-        <Search size={20} />
+        <Search size={18} />
         <input
           ref={inputRef}
           value={query}
@@ -167,7 +220,10 @@ export function SearchDialog({ close }: { close: () => void }) {
         {query && (
           <button
             className="icon-button"
-            onClick={() => changeQuery("")}
+            onClick={() => {
+              changeQuery("");
+              inputRef.current?.focus();
+            }}
             aria-label={t("search.clear")}
           >
             <X size={16} />
@@ -216,7 +272,7 @@ export function SearchDialog({ close }: { close: () => void }) {
           <Alert code={error} />
         ) : !ready ? (
           <div className="empty-state compact">
-            <UserRoundSearch size={30} />
+            <UserRoundSearch size={26} />
             <p>
               {t(
                 term
@@ -244,7 +300,9 @@ export function SearchDialog({ close }: { close: () => void }) {
                     key={player.id}
                     className="search-result-card"
                     onClick={close}
-                    aria-label={t("search.open", { name: player.username })}
+                    aria-label={t("search.open", {
+                      name: player.username,
+                    })}
                   >
                     <Avatar name={player.username} />
                     <span>
@@ -298,6 +356,6 @@ export function SearchDialog({ close }: { close: () => void }) {
           <p className="future-search-note">{t("search.future")}</p>
         )}
       </div>
-    </Dialog>
+    </div>
   );
 }
