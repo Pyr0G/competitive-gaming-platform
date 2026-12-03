@@ -283,6 +283,7 @@ const en = {
   "rankings.tournament": "Tournament ranking",
   "rankings.pickTournament": "Tournament",
   "rankings.noTournaments": "No tournaments available",
+  "rankings.demoTournament": "Demo Winter Cup",
   "rankings.place": "#",
   "rankings.team": "Team",
   "rankings.played": "P",
@@ -293,9 +294,6 @@ const en = {
   "rankings.emptyTournament": "Tournament standings are empty",
   "rankings.emptyHelp":
     "Tables stay empty until confirmed results are available.",
-  "rankings.loginRequired": "Sign in to open rankings",
-  "rankings.loginRequiredHelp":
-    "Standings appear for signed-in players after results are confirmed.",
   "rankings.seeGuide": "See ranking examples in the Guide",
   "recruitment.title": "Recruitment",
   "recruitment.seeTeams": "Browse teams",
@@ -842,6 +840,7 @@ const pl: Record<keyof typeof en, string> = {
   "rankings.tournament": "Ranking turniejowy",
   "rankings.pickTournament": "Turniej",
   "rankings.noTournaments": "Brak dostępnych turniejów",
+  "rankings.demoTournament": "Przykładowy Puchar Zimowy",
   "rankings.place": "#",
   "rankings.team": "Drużyna",
   "rankings.played": "M",
@@ -852,9 +851,6 @@ const pl: Record<keyof typeof en, string> = {
   "rankings.emptyTournament": "Ranking turniejowy jest pusty",
   "rankings.emptyHelp":
     "Tabele pozostaną puste do czasu potwierdzonych wyników.",
-  "rankings.loginRequired": "Zaloguj się, żeby zobaczyć rankingi",
-  "rankings.loginRequiredHelp":
-    "Tabele są dostępne po zalogowaniu, gdy wyniki zostaną potwierdzone.",
   "rankings.seeGuide": "Zobacz przykłady rankingów w przewodniku",
   "recruitment.title": "Rekrutacja",
   "recruitment.seeTeams": "Przeglądaj drużyny",

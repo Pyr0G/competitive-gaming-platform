@@ -1302,3 +1302,62 @@ test("exchanges messages, reports evidence and moderates a user through separate
     await Promise.allSettled(contexts.map((context) => context.close()));
   }
 });
+
+test("shows tournament ranking controls and seeds demo data only for local administrators", async ({
+  browser,
+}) => {
+  const { account, context, page } = await createUser(
+    browser,
+    "BrowserRankingsAdmin",
+  );
+  try {
+    const seedButton = page.getByRole("button", { name: "Fill demo data" });
+    const tournamentTab = page.getByRole("button", {
+      name: "Tournament ranking",
+      exact: true,
+    });
+    const tournament = page.getByRole("combobox", {
+      name: "Tournament",
+      exact: true,
+    });
+    await page.goto("/rankings");
+    await tournamentTab.click();
+    await expect(tournament).toHaveValue("");
+    await expect(tournament.locator("option")).toHaveCount(1);
+    await expect(
+      page.getByRole("heading", { name: "Tournament standings are empty" }),
+    ).toBeVisible();
+    await expect(seedButton).toHaveCount(0);
+
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${account.id}';`);
+    await page.reload();
+    await tournamentTab.click();
+    await tournament.selectOption("demo-cup");
+    await expect(
+      page.getByRole("cell", { name: "Neon Vanguard", exact: true }),
+    ).toBeVisible();
+    const [seedResponse] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url() === `${origin}/api/admin/demo-seed` &&
+          response.request().method() === "POST",
+      ),
+      seedButton.click(),
+    ]);
+    expect(seedResponse.ok()).toBe(true);
+    await expect(page.getByRole("status")).toHaveText("Demo data ready.");
+
+    await page.route("**/api/auth/me", async (route) => {
+      const response = await route.fetch();
+      await route.fulfill({
+        response,
+        json: { ...((await response.json()) as AuthResponse), localDev: false },
+      });
+    });
+    await page.reload();
+    await expect(page.getByText("Demo standings", { exact: true })).toBeVisible();
+    await expect(seedButton).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
+});
