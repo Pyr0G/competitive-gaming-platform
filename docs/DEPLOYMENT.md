@@ -60,10 +60,26 @@ For a manual release, stage the production values in the ignored operator file `
 
 1. Build the release and package it with `pnpm exec wrangler deploy --config .wrangler/release/wrangler.json --dry-run`. Check the expected HTTPS origin, custom domain, D1 and password-hashing bindings, and that the client asset directory contains only public files.
 2. During the approved cutover, use a short maintenance window and allow in-flight requests to finish. Record the current Worker version and a D1 recovery bookmark or private export. Check pending migrations and preserve any existing manual levels needed for recovery. Migration `0007_faceit_identity.sql` drops `users.game_level` and creates the FACEIT tables. The preceding Worker reads that column, and the new Worker reads the new tables even before any player links an account.
-3. Confirm the three production credential values are present before changing D1. List pending migrations with `pnpm exec wrangler d1 migrations list DB --remote --config .wrangler/release/wrangler.json`. Apply the reviewed migrations with `pnpm exec wrangler d1 migrations apply DB --remote --config .wrangler/release/wrangler.json`, then publish the matching Worker and assets with `pnpm exec wrangler deploy --config .wrangler/release/wrangler.json --secrets-file .wrangler/release/faceit-secrets.json`.
+3. Confirm the three production credential values are present before changing D1. List pending migrations with `pnpm exec wrangler d1 migrations list DB --remote --config .wrangler/release/wrangler.json`. If a previous rollback restored the manual level column, follow the [rollback and retry procedure](#faceit-rollback-and-retry) before publication. Apply the reviewed migrations with `pnpm exec wrangler d1 migrations apply DB --remote --config .wrangler/release/wrangler.json`, then publish the matching Worker and assets with `pnpm exec wrangler deploy --config .wrangler/release/wrangler.json --secrets-file .wrangler/release/faceit-secrets.json`.
 4. Verify an existing public profile and sign in with an operator-controlled test account. Complete consent on FACEIT and confirm the callback returns to CGP, the public nickname and CS2 level match the provider, and password-confirmed unlink removes the public connection. A player without a CS2 level can still link successfully. Reopen traffic after checking the matching schema and Worker. Previously open account pages may need a reload before saving the gaming profile.
 
-If publication fails after migration 0007, keep traffic paused while completing the Worker update. Before reactivating the preceding Worker, restore its nullable `game_level` column and any required manual values from the private backup. A full database restore can discard writes made after its recovery point.
+### FACEIT rollback and retry
+
+If publication fails after migration 0007, keep traffic paused while completing the Worker update. If the preceding Worker must serve traffic again, check `PRAGMA table_info(users)` on the release database. If `game_level` is absent, restore its original definition with `ALTER TABLE users ADD COLUMN game_level INTEGER CHECK(game_level BETWEEN 1 AND 10)`, then restore any required manual levels from the private backup before reactivating that Worker. Keep the FACEIT tables, ownership history and D1 migration record intact.
+
+On the next cutover after this rollback, Wrangler skips migration 0007 because D1 still records it as applied. [D1 migration tracking](https://developers.cloudflare.com/d1/reference/migrations/)
+
+1. Pause traffic, drain in-flight requests and take a fresh recovery point, including any manual levels edited since rollback.
+2. Run the checks below on the release database. Expect one migration record and both FACEIT tables. Use the column list to determine whether `users.game_level` is present. Reconcile any missing migration record or FACEIT table before proceeding.
+3. If `game_level` is present, run `ALTER TABLE users DROP COLUMN game_level` on the release database. Repeat the schema checks to confirm the column is absent, both FACEIT tables remain and 0007 is still recorded. Publish the matching Worker and complete the profile and consent checks above before reopening traffic.
+
+```sql
+SELECT name FROM d1_migrations WHERE name = '0007_faceit_identity.sql';
+SELECT name FROM sqlite_schema WHERE type = 'table' AND name IN ('faceit_links', 'faceit_link_requests');
+PRAGMA table_info(users);
+```
+
+A full database restore to a point before 0007 can discard later writes, including ownership history. If that recovery path was used, confirm 0007 is pending and follow the normal migration and publication steps above.
 
 ## Hosted administrator access
 
