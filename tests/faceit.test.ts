@@ -141,6 +141,7 @@ function provider() {
       credentials.FACEIT_CLIENT_ID,
     );
     expect(url.searchParams.get("response_type")).toBe("code");
+    expect(url.searchParams.getAll("redirect_popup")).toEqual(["true"]);
     expect(url.searchParams.get("code_challenge_method")).toBe("S256");
     expect(url.searchParams.get("redirect_uri")).toBe(
       origin + "/api" + callbackPath,

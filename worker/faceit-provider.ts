@@ -36,6 +36,7 @@ export function startAuthorization(clientId: string, redirectUri: string) {
   url.search = new URLSearchParams({
     client_id: clientId,
     redirect_uri: redirectUri,
+    redirect_popup: "true",
     response_type: "code",
     scope: "openid",
     state,
