@@ -52,6 +52,19 @@ Review authentication, moderation, localization, accessibility, dependencies, an
 
 Keep deployment-specific identifiers, credentials, and private operator records outside this public documentation.
 
+## Releasing FACEIT account linking
+
+In FACEIT App Studio, register the production OAuth2 client with the exact HTTPS `APP_ORIGIN` followed by `/api/account/faceit/callback`. Select **Nickname (openid)** as the only scope. Create a **server-side** Data API key for the same app. The Worker uses the OAuth client to establish ownership and the Data API key to retrieve the public nickname and CS2 skill level. See [FACEIT account linking](https://docs.faceit.com/getting-started/authentication/oauth2/) and [FACEIT API keys](https://docs.faceit.com/getting-started/authentication/api-keys/).
+
+For a manual release, stage the production values in the ignored operator file `.wrangler/release/faceit-secrets.json`. Use a JSON object with three nonempty string values named `FACEIT_CLIENT_ID`, `FACEIT_CLIENT_SECRET`, and `FACEIT_DATA_API_KEY`. Keep that file outside the static asset directory. Wrangler can upload these bindings together with the Worker version using [version secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
+
+1. Build the release and package it with `pnpm exec wrangler deploy --config .wrangler/release/wrangler.json --dry-run`. Check the expected HTTPS origin, custom domain, D1 and password-hashing bindings, and that the client asset directory contains only public files.
+2. During the approved cutover, use a short maintenance window and allow in-flight requests to finish. Record the current Worker version and a D1 recovery bookmark or private export. Check pending migrations and preserve any existing manual levels needed for recovery. Migration `0007_faceit_identity.sql` drops `users.game_level` and creates the FACEIT tables. The preceding Worker reads that column, and the new Worker reads the new tables even before any player links an account.
+3. Confirm the three production credential values are present before changing D1. List pending migrations with `pnpm exec wrangler d1 migrations list DB --remote --config .wrangler/release/wrangler.json`. Apply the reviewed migrations with `pnpm exec wrangler d1 migrations apply DB --remote --config .wrangler/release/wrangler.json`, then publish the matching Worker and assets with `pnpm exec wrangler deploy --config .wrangler/release/wrangler.json --secrets-file .wrangler/release/faceit-secrets.json`.
+4. Verify an existing public profile and sign in with an operator-controlled test account. Complete consent on FACEIT and confirm the callback returns to CGP, the public nickname and CS2 level match the provider, and password-confirmed unlink removes the public connection. A player without a CS2 level can still link successfully. Reopen traffic after checking the matching schema and Worker. Previously open account pages may need a reload before saving the gaming profile.
+
+If publication fails after migration 0007, keep traffic paused while completing the Worker update. Before reactivating the preceding Worker, restore its nullable `game_level` column and any required manual values from the private backup. A full database restore can discard writes made after its recovery point.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:
