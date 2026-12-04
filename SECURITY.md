@@ -18,6 +18,8 @@ Public profiles and search expose active player identifiers, usernames, bios, an
 
 Passwords use native scrypt in a private Durable Object. CGP stores password hashes and hashed session tokens, uses HttpOnly cookies, validates write origins and authenticated CSRF tokens, and reads current permissions from SQLite. These controls require continued validation; they do not guarantee that every vulnerability has been eliminated.
 
+FACEIT linking requires an active CGP session and proof of account ownership from FACEIT Connect. The Worker binds authorization state to the initiating session and uses PKCE. Public linked profiles disclose the current FACEIT nickname, CS2 level and data freshness. Provider credentials, authorization codes and private ownership history must stay out of public evidence. Use the local provider fixtures for automated testing.
+
 ## Responsible testing
 
 Use the documented local environment, disposable data, and accounts you control. Obtain explicit authorization before testing hosting. Avoid accessing other people's data, disrupting services, or changing data without authorization.

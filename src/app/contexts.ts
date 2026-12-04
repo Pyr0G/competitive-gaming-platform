@@ -13,7 +13,7 @@ type Session = {
   localDev: boolean;
   request: Request;
   authenticate: (result: AuthResponse) => void;
-  updateAccount: (account: Account) => void;
+  updateAccount: (changes: Pick<Account, "id"> & Partial<Account>) => void;
   captureSession: () => () => boolean;
   logout: () => Promise<void>;
   requireLogin: (next?: string) => void;

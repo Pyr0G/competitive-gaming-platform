@@ -7,10 +7,18 @@ import {
   type Locator,
 } from "@playwright/test";
 import { sql } from "./database";
+import { createHash } from "node:crypto";
 import type { AuthResponse } from "../../shared/contracts";
 
 const password = "A synthetic browser password 42!";
 const origin = "http://127.0.0.1:5174";
+
+test.beforeEach(() => {
+  const registrationKey = createHash("sha256")
+    .update("register:ip:local")
+    .digest("hex");
+  sql(`DELETE FROM rate_limits WHERE key = '${registrationKey}'`);
+});
 
 async function expectClearBackdrop(dialog: Locator) {
   expect(
@@ -112,7 +120,9 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
   await expect(drawer).toHaveCount(0);
   await menuToggle.focus();
   await page.keyboard.press("Shift+Tab");
-  await expect(page.getByRole("link", { name: "Skip to content" })).toBeFocused();
+  await expect(
+    page.getByRole("link", { name: "Skip to content" }),
+  ).toBeFocused();
   await menuToggle.click();
   await expect(
     drawer.getByRole("button", { name: "Close", exact: true }),
@@ -418,7 +428,7 @@ test("creates an account through the interface and saves public profile changes"
   ).toBeVisible();
   await page.goto("/account");
   await page.getByLabel("Main CS2 role").selectOption("igl");
-  await page.getByLabel("FACEIT level").selectOption("7");
+  await expect(page.getByRole("combobox", { name: /level/i })).toHaveCount(0);
   await page.getByRole("checkbox", { name: "Evenings" }).check();
   await page.getByRole("checkbox", { name: "Polish" }).check();
   await page.getByRole("checkbox", { name: "English" }).check();
@@ -456,9 +466,7 @@ test("disables all gaming profile controls while a save is pending", async ({
     await page.goto("/account");
     const form = page.locator(".gaming-panel");
     const role = form.getByLabel("Main CS2 role");
-    const level = form.getByLabel("FACEIT level");
     await role.selectOption("igl");
-    await level.selectOption("7");
     await form.getByRole("checkbox", { name: "Evenings" }).check();
     await form.getByRole("checkbox", { name: "Polish" }).check();
     await page.route("**/api/account/gaming", async (route) => {
@@ -470,7 +478,6 @@ test("disables all gaming profile controls while a save is pending", async ({
     await form.getByRole("button", { name: "Save gaming profile" }).click();
     await started;
     await expect(role).toBeDisabled();
-    await expect(level).toBeDisabled();
     for (const checkbox of await form.getByRole("checkbox").all()) {
       await expect(checkbox).toBeDisabled();
     }
@@ -479,8 +486,6 @@ test("disables all gaming profile controls while a save is pending", async ({
     await expect(form.getByRole("status")).toHaveText("Gaming profile saved.");
     await expect(role).toBeEnabled();
     await expect(role).toHaveValue("igl");
-    await expect(level).toBeEnabled();
-    await expect(level).toHaveValue("7");
     await expect(
       form.getByRole("checkbox", { name: "Evenings" }),
     ).toBeChecked();
@@ -1355,9 +1360,131 @@ test("shows tournament ranking controls and seeds demo data only for local admin
       });
     });
     await page.reload();
-    await expect(page.getByText("Demo standings", { exact: true })).toBeVisible();
+    await expect(
+      page.getByText("Demo standings", { exact: true }),
+    ).toBeVisible();
     await expect(seedButton).toHaveCount(0);
   } finally {
     await context.close();
+  }
+});
+test("connects through FACEIT and shows cached public details until the owner unlinks", async ({
+  browser,
+}) => {
+  const { page, context, account } = await createUser(browser, "BrowserFaceit");
+  const guest = await browser.newContext({
+    locale: "pl-PL",
+    viewport: { width: 320, height: 800 },
+  });
+  const profile = await guest.newPage();
+  const panel = page.getByRole("region", { name: "FACEIT" });
+  const publicPanel = profile.getByRole("region", { name: "FACEIT" });
+  let available = false;
+  try {
+    await page.route("**/api/auth/me", async (route) => {
+      const response = await route.fetch();
+      const session = (await response.json()) as AuthResponse;
+      if (session.account) session.account.faceitLinkAvailable = available;
+      await route.fulfill({ response, json: session });
+    });
+    await page.goto("/account");
+    const connect = panel.getByRole("button", { name: "Connect FACEIT" });
+    await expect(connect).toBeDisabled();
+    await expect(panel).toContainText("Unknown");
+    available = true;
+    await page.reload();
+    await page.route("**/api/account/faceit/link", (route) =>
+      route.fulfill({
+        json: {
+          authorizationUrl: "https://accounts.faceit.com/?state=synthetic",
+        },
+      }),
+    );
+    await page.route("https://accounts.faceit.com/**", (route) =>
+      route.fulfill({
+        status: 302,
+        headers: { location: origin + "/account?faceit=cancelled" },
+      }),
+    );
+    await connect.click();
+    await expect(panel.getByRole("status")).toContainText("cancelled");
+    const retry = new Date(Date.now() + 3600000).toISOString();
+    const old = new Date(Date.now() - 25 * 3600000).toISOString();
+    const linkId = crypto.randomUUID();
+    sql(
+      "INSERT INTO faceit_links(id,user_id,player_id,nickname,level,checked_at,retry_after) VALUES('" +
+        linkId +
+        "','" +
+        account.id +
+        "','" +
+        crypto.randomUUID() +
+        "','BrowserFixture',8,'" +
+        old +
+        "','" +
+        retry +
+        "')",
+    );
+    await profile.goto(origin + "/players/" + account.id);
+    await expect(publicPanel).toContainText("Połączono przez FACEIT");
+    await expect(publicPanel).toContainText("Poziom FACEIT");
+    await expect(publicPanel.getByText("8", { exact: true })).toBeVisible();
+    await expect(
+      publicPanel.getByText("BrowserFixture", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      publicPanel.getByRole("link", { name: "BrowserFixture" }),
+    ).toHaveCount(0);
+    await expect(publicPanel).toContainText("nieaktualne");
+    await expectNoHorizontalOverflow(profile, publicPanel);
+    await page.reload();
+    await expect(panel).toContainText("out of date");
+    await page.route("**/api/account/faceit/refresh", (route) =>
+      route.fulfill({
+        json: {
+          faceit: {
+            linkId,
+            nickname: "BrowserFixture",
+            level: 9,
+            checkedAt: new Date().toISOString(),
+            status: "current",
+          },
+        },
+      }),
+    );
+    await panel.getByRole("button", { name: "Refresh" }).click();
+    await expect(panel.getByText("9", { exact: true })).toBeVisible();
+    await panel.getByRole("button", { name: "Unlink FACEIT" }).click();
+    const dialog = page.getByRole("dialog", { name: "Unlink FACEIT" });
+    const input = dialog.getByLabel("Current CGP password");
+    await expect(input).toBeFocused();
+    await expect(dialog).toContainText("seven days");
+    await input.fill("wrong password");
+    await dialog.getByRole("button", { name: "Unlink FACEIT" }).click();
+    await expect(dialog.getByRole("alert")).toBeVisible();
+    sql(
+      `UPDATE faceit_links SET unlinked_at = CURRENT_TIMESTAMP WHERE id = '${linkId}';
+       INSERT INTO faceit_links(id,user_id,player_id,nickname,level,checked_at)
+       VALUES('${crypto.randomUUID()}','${account.id}','${crypto.randomUUID()}','NewBrowserFixture',6,'${new Date().toISOString()}')`,
+    );
+    await input.fill(password);
+    await dialog.getByRole("button", { name: "Unlink FACEIT" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByRole("alert")).toContainText(
+      "Your FACEIT connection changed",
+    );
+    await expect(
+      panel.getByText("NewBrowserFixture", { exact: true }),
+    ).toBeVisible();
+    await panel.getByRole("button", { name: "Unlink FACEIT" }).click();
+    await expect(input).toHaveValue("");
+    await input.fill(password);
+    await dialog.getByRole("button", { name: "Unlink FACEIT" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(panel).toContainText("Unknown");
+    await profile.reload();
+    await expect(publicPanel).toContainText("Nieznany");
+    await expect(publicPanel.getByText("BrowserFixture")).toHaveCount(0);
+  } finally {
+    await Promise.all([context.close(), guest.close()]);
   }
 });

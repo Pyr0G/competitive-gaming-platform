@@ -17,28 +17,24 @@ const demoPlayers = [
     username: "DemoEntry",
     email: "demo.entry@example.com",
     role: "entry",
-    level: 7,
     bio: "Demo rifler for classroom walkthroughs.",
   },
   {
     username: "DemoAWP",
     email: "demo.awp@example.com",
     role: "awp",
-    level: 8,
     bio: "Demo AWPer used in local showcases.",
   },
   {
     username: "DemoIGL",
     email: "demo.igl@example.com",
     role: "igl",
-    level: 9,
     bio: "Demo IGL for recruitment and team demos.",
   },
   {
     username: "DemoFlex",
     email: "demo.flex@example.com",
     role: "flex",
-    level: 6,
     bio: "Flexible demo player for roster examples.",
   },
 ] as const;
@@ -98,10 +94,10 @@ demoRouter.post(
         .prepare(
           `INSERT INTO users (
            id, username, username_key, email, email_key, password_hash, bio,
-           language, locale, time_zone, game_role, game_level, availability,
+           language, locale, time_zone, game_role, availability,
            spoken_languages, created_at
          )
-         SELECT ?, ?, ?, ?, ?, ?, ?, 'en', 'en-GB', 'UTC', ?, ?, '[]', '["en"]', ?
+         SELECT ?, ?, ?, ?, ?, ?, ?, 'en', 'en-GB', 'UTC', ?, '[]', '["en"]', ?
          ${adminSql}
          AND NOT EXISTS (
            SELECT 1 FROM users AS existing WHERE existing.username_key = ? AND existing.email_key = ?
@@ -116,7 +112,6 @@ demoRouter.post(
           passwordHash,
           player.bio,
           player.role,
-          player.level,
           created,
           ...session,
           usernameKey,

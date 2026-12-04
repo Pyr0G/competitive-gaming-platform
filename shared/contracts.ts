@@ -40,9 +40,19 @@ export type SpokenLanguage = (typeof spokenLanguages)[number];
 
 export interface GamingProfile {
   role: GamingRole | null;
-  level: number | null;
   availability: AvailabilityTime[];
   languages: SpokenLanguage[];
+}
+
+export interface FaceitProfile {
+  nickname: string | null;
+  level: number | null;
+  checkedAt: string | null;
+  status: "current" | "stale" | "unavailable";
+}
+
+export interface OwnFaceitProfile extends FaceitProfile {
+  linkId: string;
 }
 
 export interface Player {
@@ -59,11 +69,14 @@ export interface Account extends Player {
   timeZone: string;
   isAdmin: boolean;
   gaming: GamingProfile;
+  faceit: OwnFaceitProfile | null;
+  faceitLinkAvailable: boolean;
 }
 
 export interface PlayerResponse {
   player: Player;
   gaming: GamingProfile;
+  faceit: FaceitProfile | null;
   relationship: { blockedByMe: boolean; blockedByOther: boolean } | null;
 }
 

@@ -9,7 +9,11 @@ import {
   maxSpokenLanguages,
   spokenLanguages,
 } from "../shared/contracts";
-import type { AuthResponse, PlayerResponse } from "../shared/contracts";
+import type {
+  Account,
+  AuthResponse,
+  PlayerResponse,
+} from "../shared/contracts";
 import {
   clearSessionCookie,
   csrfGuard,
@@ -21,12 +25,13 @@ import {
   runtimeSettings,
   sha256,
   throttle,
-  toAccount,
+  toSessionAccount,
   toGaming,
   toPlayer,
 } from "./core";
-import type { AppEnv, GamingRow, UserRow } from "./core";
-import { dummyPasswordHash } from "./passwords";
+import type { AppEnv, GamingRow, SessionAccount, UserRow } from "./core";
+import { faceitConfigured, readFaceit, readOwnFaceit } from "./faceit";
+import { dummyPasswordHash, verifyPassword } from "./passwords";
 
 const usernameSchema = z
   .string()
@@ -104,7 +109,6 @@ const accountSchema = z
 const gamingSchema = z
   .object({
     role: z.enum(gamingRoles).nullable(),
-    level: z.number().int().min(1).max(10).nullable(),
     availability: z
       .array(z.enum(availabilityTimes))
       .max(availabilityTimes.length),
@@ -126,13 +130,24 @@ const changePasswordSchema = z
   .refine((value) => value.password === value.passwordConfirmation);
 export const authRouter = new Hono<AppEnv>();
 
-function authResponse(
+async function accountDetails(
+  c: Context<AppEnv>,
+  account: SessionAccount,
+): Promise<Account> {
+  return {
+    ...account,
+    faceit: await readOwnFaceit(c, account.id),
+    faceitLinkAvailable: faceitConfigured(c.env),
+  };
+}
+
+async function authResponse(
   c: Context<AppEnv>,
   account = c.get("account") ?? null,
   csrfToken = c.get("session")?.csrf_token ?? null,
-): AuthResponse {
+): Promise<AuthResponse> {
   return {
-    account,
+    account: account ? await accountDetails(c, account) : null,
     csrfToken,
     localDev: c.env.LOCAL_DEV === "true",
   };
@@ -144,21 +159,6 @@ async function passwordHash(
 ): Promise<string> {
   try {
     return await c.env.PASSWORD_HASHER.getByName("passwords").hash(password);
-  } catch {
-    return fail(503, "SERVICE_UNAVAILABLE");
-  }
-}
-
-async function verifyPassword(
-  c: Context<AppEnv>,
-  password: string,
-  hash: string,
-): Promise<boolean> {
-  try {
-    return await c.env.PASSWORD_HASHER.getByName("passwords").verify(
-      password,
-      hash,
-    );
   } catch {
     return fail(503, "SERVICE_UNAVAILABLE");
   }
@@ -216,7 +216,7 @@ async function issueSession(
     path: "/",
     maxAge: 7 * 24 * 60 * 60,
   });
-  return authResponse(c, toAccount(user), csrfToken);
+  return authResponse(c, toSessionAccount(user), csrfToken);
 }
 
 function uniqueConflict(error: unknown): boolean {
@@ -225,7 +225,7 @@ function uniqueConflict(error: unknown): boolean {
   );
 }
 
-authRouter.get("/auth/me", (c) => c.json(authResponse(c)));
+authRouter.get("/auth/me", async (c) => c.json(await authResponse(c)));
 
 authRouter.post("/auth/register", async (c) => {
   await throttle(c, `register:ip:${requestKey(c)}`, 10, 3600);
@@ -313,7 +313,9 @@ authRouter.patch("/account", requireAuth, csrfGuard, async (c) => {
     .bind(account.id)
     .first<UserRow>();
   if (!updated) fail(401, "UNAUTHENTICATED");
-  return c.json({ account: toAccount(updated) });
+  return c.json({
+    account: await accountDetails(c, toSessionAccount(updated)),
+  });
 });
 
 authRouter.put("/account/gaming", requireAuth, csrfGuard, async (c) => {
@@ -321,11 +323,10 @@ authRouter.put("/account/gaming", requireAuth, csrfGuard, async (c) => {
   await throttle(c, `account:gaming:${account.id}`, 30, 3600);
   const body = await readJson(c, gamingSchema);
   const updated = await c.env.DB.prepare(
-    "UPDATE users SET game_role = ?, game_level = ?, availability = ?, spoken_languages = ? WHERE id = ? AND banned_at IS NULL RETURNING *",
+    "UPDATE users SET game_role = ?, availability = ?, spoken_languages = ? WHERE id = ? AND banned_at IS NULL RETURNING *",
   )
     .bind(
       body.role,
-      body.level,
       JSON.stringify(
         availabilityTimes.filter((time) => body.availability.includes(time)),
       ),
@@ -336,7 +337,9 @@ authRouter.put("/account/gaming", requireAuth, csrfGuard, async (c) => {
     )
     .first<UserRow>();
   if (!updated) fail(401, "UNAUTHENTICATED");
-  return c.json({ account: toAccount(updated) });
+  return c.json({
+    account: await accountDetails(c, toSessionAccount(updated)),
+  });
 });
 
 authRouter.post("/account/password", requireAuth, csrfGuard, async (c) => {
@@ -369,7 +372,7 @@ authRouter.get("/players/:id", async (c) => {
   const parsed = z.uuid().safeParse(c.req.param("id"));
   if (!parsed.success) fail(404, "NOT_FOUND");
   const player = await c.env.DB.prepare(
-    "SELECT id, username, bio, created_at, game_role, game_level, availability, spoken_languages FROM users WHERE id = ? AND banned_at IS NULL",
+    "SELECT id, username, bio, created_at, game_role, availability, spoken_languages FROM users WHERE id = ? AND banned_at IS NULL",
   )
     .bind(parsed.data)
     .first<
@@ -392,6 +395,7 @@ authRouter.get("/players/:id", async (c) => {
   const response: PlayerResponse = {
     player: toPlayer(player),
     gaming: toGaming(player),
+    faceit: await readFaceit(c, player.id),
     relationship,
   };
   return c.json(response);

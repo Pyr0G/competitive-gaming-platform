@@ -21,6 +21,9 @@ export interface Bindings {
   PASSWORD_HASHER: DurableObjectNamespace<PasswordHasher>;
   APP_ORIGIN?: string;
   LOCAL_DEV?: string;
+  FACEIT_CLIENT_ID?: string;
+  FACEIT_CLIENT_SECRET?: string;
+  FACEIT_DATA_API_KEY?: string;
   ASSETS: Fetcher;
 }
 
@@ -40,15 +43,16 @@ export interface UserRow {
   ban_reason: string | null;
   created_at: string;
   game_role: string | null;
-  game_level: number | null;
   availability: string;
   spoken_languages: string;
 }
 
 export type GamingRow = Pick<
   UserRow,
-  "game_role" | "game_level" | "availability" | "spoken_languages"
+  "game_role" | "availability" | "spoken_languages"
 >;
+
+export type SessionAccount = Omit<Account, "faceit" | "faceitLinkAvailable">;
 
 export interface SessionRow {
   token_hash: string;
@@ -60,7 +64,7 @@ export interface SessionRow {
 
 export type AppEnv = {
   Bindings: Bindings;
-  Variables: { account: Account; session: SessionRow };
+  Variables: { account: SessionAccount; session: SessionRow };
 };
 
 export const now = () => new Date().toISOString();
@@ -163,13 +167,12 @@ function knownValues<T extends string>(
 export function toGaming(row: GamingRow): GamingProfile {
   return {
     role: gamingRoles.find((role) => role === row.game_role) ?? null,
-    level: row.game_level,
     availability: knownValues(row.availability, availabilityTimes),
     languages: knownValues(row.spoken_languages, spokenLanguages),
   };
 }
 
-export function toAccount(row: UserRow): Account {
+export function toSessionAccount(row: UserRow): SessionAccount {
   return {
     ...toPlayer(row),
     email: row.email,
@@ -316,7 +319,7 @@ export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
   }
 
   c.set("session", session);
-  c.set("account", toAccount(user));
+  c.set("account", toSessionAccount(user));
   await next();
 };
 

@@ -208,16 +208,19 @@ export function App() {
     },
     [clearSession],
   );
-  const updateAccount = useCallback((next: Account) => {
-    setAccount((current) =>
-      current?.id === next.id &&
-      session.current.accountId === next.id &&
-      session.current.csrfToken &&
-      !loggingOut.current
-        ? next
-        : current,
-    );
-  }, []);
+  const updateAccount = useCallback(
+    (next: Pick<Account, "id"> & Partial<Account>) => {
+      setAccount((current) =>
+        current?.id === next.id &&
+        session.current.accountId === next.id &&
+        session.current.csrfToken &&
+        !loggingOut.current
+          ? { ...current, ...next }
+          : current,
+      );
+    },
+    [],
+  );
   const captureSession = useCallback(() => {
     const generation = session.current.generation;
     return () =>

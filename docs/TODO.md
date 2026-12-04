@@ -39,13 +39,13 @@ CGP/
 |
 |-- Gaming profiles and FACEIT identity/ [Brief sections 3, 8, 11]
 |   `-- [x] PROF-01 Decide which gaming fields are public, self-declared, or provider-verified; define editing and privacy rules; see the gaming profile rules in ARCHITECTURE.md.
-|       |-- [x] PROF-02 Add CS2 role (entry, support, AWPer, IGL, or flex), availability, spoken languages, and level fields to profile editing and public display.
-|       |   `-- [ ] PROF-03 Distinguish declared and verified information, and keep spoken language separate from interface language.
-|       `-- [ ] ID-01 Define how players prove ownership of a FACEIT account and how linking, unlinking, and relinking work.
-|           `-- [ ] ID-02 Link an immutable FACEIT player ID to a CGP account; do not identify a player by nickname alone.
-|               |-- [ ] ID-03 Prevent the same external identity from being attached to multiple active CGP accounts.
-|               |-- [ ] ID-04 Display and refresh permitted nickname/level data, including stale or unavailable-data states.
-|               `-- [ ] ID-05 Record identity changes and prevent relinking from rewriting historical tournament lineups.
+|       |-- [x] PROF-02 Let players edit their CS2 role, availability and spoken languages. Display those fields publicly alongside the CS2 level supplied by a linked FACEIT account.
+|       |   `-- [x] PROF-03 Distinguish declared and verified information, and keep spoken language separate from interface language.
+|       `-- [x] ID-01 Define how players prove ownership of a FACEIT account and how linking, unlinking, and relinking work.
+|           `-- [x] ID-02 Link an immutable FACEIT player ID to a CGP account.
+|               |-- [x] ID-03 Prevent the same external identity from being attached to multiple active CGP accounts.
+|               |-- [x] ID-04 Display and refresh permitted nickname/level data, including stale or unavailable-data states.
+|               `-- [x] ID-05 Retain separate ownership records across relinks so future tournament lineups can reference the identity used at registration (TOUR-06).
 |
 |-- Teams, invitations, and rosters/ [Brief sections 4, 11]
 |   `-- [ ] TEAM-01 Decide team name/tag rules, membership limits, and starter/substitute rules; the brief suggests five starters and up to two substitutes.

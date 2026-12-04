@@ -1,10 +1,27 @@
 import { DurableObject } from "cloudflare:workers";
 import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import type { Context } from "hono";
+import { fail, type AppEnv } from "./core";
 
 const parameters = { N: 16384, r: 8, p: 5, maxmem: 32 * 1024 * 1024 };
 const recordPattern = /^scrypt\$16384\$8\$5\$([a-f0-9]{32})\$([a-f0-9]{64})$/;
 
 export const dummyPasswordHash = `scrypt$16384$8$5$${"0".repeat(32)}$${"0".repeat(64)}`;
+
+export async function verifyPassword(
+  c: Context<AppEnv>,
+  password: string,
+  hash: string,
+): Promise<boolean> {
+  try {
+    return await c.env.PASSWORD_HASHER.getByName("passwords").verify(
+      password,
+      hash,
+    );
+  } catch {
+    return fail(503, "SERVICE_UNAVAILABLE");
+  }
+}
 
 export class PasswordHasher extends DurableObject {
   async hash(password: string): Promise<string> {

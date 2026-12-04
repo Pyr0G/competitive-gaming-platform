@@ -9,6 +9,7 @@ import { Avatar, Alert, useAction, PageHeading } from "../../components/ui";
 import { BrandLogo } from "../../components/BrandLogo";
 import { FlagSelect, flagRegions } from "../../components/FlagSelect";
 import { GamingProfileForm } from "../players/gaming";
+import { FaceitSettings } from "../players/faceit";
 
 export function AuthPage({ register = false }: { register?: boolean }) {
   const { t, preferences, language, locale } = useLocale();
@@ -299,7 +300,15 @@ export function AccountPage() {
         }),
       );
       if (!isCurrentSession()) return;
-      updateAccount(result.account);
+      const saved = result.account;
+      updateAccount({
+        id: saved.id,
+        username: saved.username,
+        bio: saved.bio,
+        language: saved.language,
+        locale: saved.locale,
+        timeZone: saved.timeZone,
+      });
     }, "common.saved");
   }
   function changePassword(event: FormEvent) {
@@ -380,6 +389,7 @@ export function AccountPage() {
           </form>
         </section>
         <div className="account-side">
+          <FaceitSettings />
           <GamingProfileForm />
           <section className="panel security-panel">
             <div className="form-section-heading">
