@@ -71,7 +71,7 @@ All endpoints use `/api`. Shared response types live in `shared/contracts.ts`; f
 | Health | `GET /health` checks schema access |
 | Authentication | `GET /auth/me`; `POST /auth/register`, `/auth/login`, `/auth/logout` |
 | Account | `PATCH /account`; `PUT /account/gaming`; `POST /account/password` |
-| FACEIT | Authenticated `POST /account/faceit/link` starts authorization. `GET /account/faceit/callback` completes it in the initiating session. Owners can `POST /account/faceit/refresh` or `POST /account/faceit/unlink` with their current password for unlinking. |
+| FACEIT | Authenticated `POST /account/faceit/link` starts authorization. `GET /account/faceit/callback` completes it in the initiating session. Owners can refresh with `POST /account/faceit/refresh`. `POST /account/faceit/unlink` requires the current password and the owner-only `linkId` for the confirmed ownership period. A stale confirmation returns HTTP 409. |
 | Players | `GET /players/:id` |
 | Search | `GET /search?q=...` returns players and teams. Use `category=players` or `category=teams` with the corresponding cursor to load more. |
 | Conversations | `POST /conversations`; `GET /sync`; `GET` and `POST /conversations/:id/messages`; `POST /conversations/:id/read` |

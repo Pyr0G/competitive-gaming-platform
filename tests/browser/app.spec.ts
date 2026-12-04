@@ -1410,9 +1410,10 @@ test("connects through FACEIT and shows cached public details until the owner un
     await expect(panel.getByRole("status")).toContainText("cancelled");
     const retry = new Date(Date.now() + 3600000).toISOString();
     const old = new Date(Date.now() - 25 * 3600000).toISOString();
+    const linkId = crypto.randomUUID();
     sql(
       "INSERT INTO faceit_links(id,user_id,player_id,nickname,level,checked_at,retry_after) VALUES('" +
-        crypto.randomUUID() +
+        linkId +
         "','" +
         account.id +
         "','" +
@@ -1428,11 +1429,11 @@ test("connects through FACEIT and shows cached public details until the owner un
     await expect(publicPanel).toContainText("Poziom FACEIT");
     await expect(publicPanel.getByText("8", { exact: true })).toBeVisible();
     await expect(
+      publicPanel.getByText("BrowserFixture", { exact: true }),
+    ).toBeVisible();
+    await expect(
       publicPanel.getByRole("link", { name: "BrowserFixture" }),
-    ).toHaveAttribute(
-      "href",
-      "https://www.faceit.com/pl/players/BrowserFixture",
-    );
+    ).toHaveCount(0);
     await expect(publicPanel).toContainText("nieaktualne");
     await expectNoHorizontalOverflow(profile, publicPanel);
     await page.reload();
@@ -1441,6 +1442,7 @@ test("connects through FACEIT and shows cached public details until the owner un
       route.fulfill({
         json: {
           faceit: {
+            linkId,
             nickname: "BrowserFixture",
             level: 9,
             checkedAt: new Date().toISOString(),
@@ -1459,13 +1461,29 @@ test("connects through FACEIT and shows cached public details until the owner un
     await input.fill("wrong password");
     await dialog.getByRole("button", { name: "Unlink FACEIT" }).click();
     await expect(dialog.getByRole("alert")).toBeVisible();
+    sql(
+      `UPDATE faceit_links SET unlinked_at = CURRENT_TIMESTAMP WHERE id = '${linkId}';
+       INSERT INTO faceit_links(id,user_id,player_id,nickname,level,checked_at)
+       VALUES('${crypto.randomUUID()}','${account.id}','${crypto.randomUUID()}','NewBrowserFixture',6,'${new Date().toISOString()}')`,
+    );
+    await input.fill(password);
+    await dialog.getByRole("button", { name: "Unlink FACEIT" }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(panel.getByRole("alert")).toContainText(
+      "Your FACEIT connection changed",
+    );
+    await expect(
+      panel.getByText("NewBrowserFixture", { exact: true }),
+    ).toBeVisible();
+    await panel.getByRole("button", { name: "Unlink FACEIT" }).click();
+    await expect(input).toHaveValue("");
     await input.fill(password);
     await dialog.getByRole("button", { name: "Unlink FACEIT" }).click();
     await expect(dialog).toHaveCount(0);
     await expect(panel).toContainText("Unknown");
     await profile.reload();
     await expect(publicPanel).toContainText("Nieznany");
-    await expect(publicPanel.getByRole("link")).toHaveCount(0);
+    await expect(publicPanel.getByText("BrowserFixture")).toHaveCount(0);
   } finally {
     await Promise.all([context.close(), guest.close()]);
   }

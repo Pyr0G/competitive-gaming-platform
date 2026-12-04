@@ -30,7 +30,7 @@ import {
   toPlayer,
 } from "./core";
 import type { AppEnv, GamingRow, SessionAccount, UserRow } from "./core";
-import { faceitConfigured, readFaceit } from "./faceit";
+import { faceitConfigured, readFaceit, readOwnFaceit } from "./faceit";
 import { dummyPasswordHash, verifyPassword } from "./passwords";
 
 const usernameSchema = z
@@ -136,7 +136,7 @@ async function accountDetails(
 ): Promise<Account> {
   return {
     ...account,
-    faceit: await readFaceit(c, account.id),
+    faceit: await readOwnFaceit(c, account.id),
     faceitLinkAvailable: faceitConfigured(c.env),
   };
 }
@@ -395,7 +395,7 @@ authRouter.get("/players/:id", async (c) => {
   const response: PlayerResponse = {
     player: toPlayer(player),
     gaming: toGaming(player),
-    faceit: await readFaceit(c, player.id, true),
+    faceit: await readFaceit(c, player.id),
     relationship,
   };
   return c.json(response);

@@ -177,6 +177,14 @@ async function profile(client: Client) {
   return (await response.json()) as PlayerResponse;
 }
 
+async function currentLinkId(client: Client) {
+  const response = await call("/auth/me", client);
+  expect(response.status).toBe(200);
+  const { account } = (await response.json()) as AuthResponse;
+  expect(account?.faceit?.linkId).toBeTypeOf("string");
+  return account!.faceit!.linkId;
+}
+
 afterEach(() => vi.unstubAllGlobals());
 
 describe("FACEIT account linking", () => {
@@ -253,6 +261,19 @@ describe("FACEIT account linking", () => {
     expect((await profile(owner)).faceit).toBeNull();
   });
 
+  it("keeps the nickname and treats a zero CS2 skill level as unknown", async () => {
+    const mock = provider();
+    const owner = await register("UnrankedPlayer");
+    mock.fixture.level = 0;
+    expect(await mock.link(owner)).toBe("linked");
+    expect((await profile(owner)).faceit).toEqual({
+      nickname: mock.fixture.nickname,
+      level: null,
+      checkedAt: expect.any(String),
+      status: "current",
+    });
+  });
+
   it("handles absent CS2 data and preserves the last good data across a failed refresh and retries", async () => {
     const mock = provider();
     const owner = await register("RefreshingOwner");
@@ -293,6 +314,9 @@ describe("FACEIT account linking", () => {
     mock.fixture.nickname = "NewNickname";
     const refresh = await call("/account/faceit/refresh", owner, {});
     expect(refresh.status).toBe(200);
+    expect(await refresh.json()).toMatchObject({
+      faceit: { linkId: await currentLinkId(owner) },
+    });
     expect((await profile(owner)).faceit).toEqual({
       nickname: "NewNickname",
       level: 9,
@@ -350,10 +374,12 @@ describe("FACEIT account linking", () => {
     await env.DB.prepare("UPDATE users SET banned_at = NULL WHERE id = ?")
       .bind(owner.account.id)
       .run();
+    const firstLinkId = await currentLinkId(owner);
     expect(
       (
         await call("/account/faceit/unlink", owner, {
           currentPassword: "incorrect",
+          linkId: firstLinkId,
         })
       ).status,
     ).toBe(401);
@@ -362,16 +388,38 @@ describe("FACEIT account linking", () => {
       (
         await call("/account/faceit/unlink", owner, {
           currentPassword: password,
+          linkId: firstLinkId,
         })
       ).status,
     ).toBe(200);
     expect((await profile(owner)).faceit).toBeNull();
     expect(await mock.link(other)).toBe("conflict");
-    expect(await mock.link(owner)).toBe("linked");
+    const nextLink = await mock.start(owner);
+    const staleConfirmation = {
+      currentPassword: password,
+      linkId: firstLinkId,
+    };
+    expect(
+      (await call("/account/faceit/unlink", owner, staleConfirmation)).status,
+    ).toBe(409);
+    expect(await mock.callback(owner, nextLink)).toBe("linked");
+    const secondLinkId = await currentLinkId(owner);
+    expect(secondLinkId).not.toBe(firstLinkId);
+    const stale = await call(
+      "/account/faceit/unlink",
+      owner,
+      staleConfirmation,
+    );
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toEqual({
+      error: { code: "FACEIT_LINK_CHANGED" },
+    });
+    expect(await currentLinkId(owner)).toBe(secondLinkId);
     expect(
       (
         await call("/account/faceit/unlink", owner, {
           currentPassword: password,
+          linkId: secondLinkId,
         })
       ).status,
     ).toBe(200);

@@ -453,6 +453,7 @@ const en = {
   "faceit.callback.unavailable": "Couldn’t complete the FACEIT connection. Try again later.",
   "error.faceit_unavailable": "FACEIT linking is currently unavailable. Try again later.",
   "error.faceit_already_linked": "Your CGP account already has a linked FACEIT account.",
+  "error.faceit_link_changed": "Your FACEIT connection changed. Check the current connection before unlinking.",
   "gaming.availability": "Availability",
   "gaming.languages": "Spoken languages",
   "gaming.languagesHelp":
@@ -1034,6 +1035,7 @@ const pl: Record<keyof typeof en, string> = {
   "faceit.callback.unavailable": "Nie udało się połączyć konta FACEIT. Spróbuj ponownie później.",
   "error.faceit_unavailable": "Łączenie z FACEIT jest obecnie niedostępne. Spróbuj ponownie później.",
   "error.faceit_already_linked": "Twoje konto CGP jest już połączone z kontem FACEIT.",
+  "error.faceit_link_changed": "Połączenie z FACEIT uległo zmianie. Sprawdź aktualne połączenie przed odłączeniem konta.",
   "gaming.availability": "Dostępność",
   "gaming.languages": "Języki komunikacji",
   "gaming.languagesHelp":

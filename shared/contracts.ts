@@ -51,6 +51,10 @@ export interface FaceitProfile {
   status: "current" | "stale" | "unavailable";
 }
 
+export interface OwnFaceitProfile extends FaceitProfile {
+  linkId: string;
+}
+
 export interface Player {
   id: string;
   username: string;
@@ -65,7 +69,7 @@ export interface Account extends Player {
   timeZone: string;
   isAdmin: boolean;
   gaming: GamingProfile;
-  faceit: FaceitProfile | null;
+  faceit: OwnFaceitProfile | null;
   faceitLinkAvailable: boolean;
 }
 

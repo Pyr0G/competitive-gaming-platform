@@ -6,8 +6,11 @@ import {
   type ReactNode,
 } from "react";
 import { useSearchParams } from "react-router-dom";
-import { ArrowUpRight } from "lucide-react";
-import type { FaceitProfile } from "../../../shared/contracts";
+import type {
+  Account,
+  AuthResponse,
+  FaceitProfile,
+} from "../../../shared/contracts";
 import { useSession } from "../../app/contexts";
 import { Alert, Dialog, useAction } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
@@ -20,7 +23,7 @@ export function FaceitDetails({
   faceit: FaceitProfile | null;
   children?: ReactNode;
 }) {
-  const { t, date, number, language } = useLocale();
+  const { t, date, number } = useLocale();
   let level = t("faceit.unknown");
   if (faceit?.level != null) level = number(faceit.level);
   else if (faceit?.status === "current") level = t("faceit.noLevel");
@@ -35,15 +38,7 @@ export function FaceitDetails({
         {faceit?.nickname && (
           <div>
             <dt>{t("faceit.nickname")}</dt>
-            <dd>
-              <a
-                className="text-link"
-                href={`https://www.faceit.com/${language}/players/${encodeURIComponent(faceit.nickname)}`}
-              >
-                {faceit.nickname}
-                <ArrowUpRight size={14} aria-hidden="true" />
-              </a>
-            </dd>
+            <dd>{faceit.nickname}</dd>
           </div>
         )}
         <div>
@@ -95,7 +90,8 @@ export function FaceitSettings() {
   const [notice, setNotice] = useState(() =>
     callbackMessage(params.get("faceit"), Boolean(account?.faceit)),
   );
-  const [confirming, setConfirming] = useState(false);
+  const [unlinkTarget, setUnlinkTarget] = useState<string | null>(null);
+  const confirming = unlinkTarget !== null;
   const [password, setPassword] = useState("");
   const passwordInput = useRef<HTMLInputElement>(null);
   const panel = useRef<HTMLDivElement>(null);
@@ -144,7 +140,7 @@ export function FaceitSettings() {
     setNotice(null);
     void action.run(async () => {
       const current = captureSession();
-      const result = await request<{ faceit: FaceitProfile | null }>(
+      const result = await request<Pick<Account, "faceit">>(
         "/account/faceit/refresh",
         json("POST"),
       );
@@ -164,24 +160,36 @@ export function FaceitSettings() {
 
   function unlink(event: FormEvent) {
     event.preventDefault();
+    if (!unlinkTarget) return;
     void action.run(async () => {
       const current = captureSession();
       try {
         await request(
           "/account/faceit/unlink",
-          json("POST", { currentPassword: password }),
+          json("POST", { currentPassword: password, linkId: unlinkTarget }),
         );
       } catch (failure) {
+        if (!current()) return;
         if (
           failure instanceof RequestError &&
           failure.code === "INVALID_CREDENTIALS"
         )
           throw new RequestError("PASSWORD_INCORRECT");
+        if (
+          failure instanceof RequestError &&
+          failure.code === "FACEIT_LINK_CHANGED"
+        ) {
+          setPassword("");
+          setUnlinkTarget(null);
+          const result = await request<AuthResponse>("/auth/me");
+          if (!current() || result.account?.id !== id) return;
+          updateAccount({ id, faceit: result.account.faceit });
+        }
         throw failure;
       }
       if (!current()) return;
       setPassword("");
-      setConfirming(false);
+      setUnlinkTarget(null);
       updateAccount({ id, faceit: null });
       setNotice("faceit.disconnected");
     });
@@ -189,7 +197,7 @@ export function FaceitSettings() {
 
   function close() {
     if (action.busy) return;
-    setConfirming(false);
+    setUnlinkTarget(null);
     setPassword("");
     action.setError("");
   }
@@ -223,7 +231,7 @@ export function FaceitSettings() {
                 onClick={() => {
                   setNotice(null);
                   action.setError("");
-                  setConfirming(true);
+                  setUnlinkTarget(faceit.linkId);
                 }}
               >
                 {t("faceit.unlink")}

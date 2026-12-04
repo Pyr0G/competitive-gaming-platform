@@ -22,6 +22,7 @@ import {
 import { verifyPassword } from "./passwords";
 
 export { faceitConfigured, readFaceit };
+export { readOwnFaceit } from "./faceit-cache";
 export const faceitRouter = new Hono<AppEnv>();
 
 const callbackPath = "/account/faceit/callback";
@@ -87,7 +88,7 @@ async function finishLink(
   ]);
   if (!pending.results.length) return "invalid";
   if (!linked.meta.changes) return "conflict";
-  await readFaceit(c, id, true);
+  await readFaceit(c, id);
   return "linked";
 }
 
@@ -148,9 +149,14 @@ faceitRouter.post(
     const { id } = c.get("account");
     const { token_hash } = c.get("session");
     await throttle(c, `faceit:unlink:${id}`, 10, 3600);
-    const { currentPassword } = await readJson(
+    const { currentPassword, linkId } = await readJson(
       c,
-      z.object({ currentPassword: z.string().min(1).max(1024) }).strict(),
+      z
+        .object({
+          currentPassword: z.string().min(1).max(1024),
+          linkId: z.uuid(),
+        })
+        .strict(),
     );
     const user = await c.env.DB.prepare(
       `SELECT password_hash ${activeSessionSql}`,
@@ -162,18 +168,19 @@ faceitRouter.post(
       fail(401, "INVALID_CREDENTIALS");
     const authenticated = `EXISTS (SELECT 1 ${activeSessionSql} AND users.password_hash = ?)`;
     const args = [id, token_hash, user.password_hash];
-    const [session] = await c.env.DB.batch([
+    const [session, link] = await c.env.DB.batch([
       c.env.DB.prepare(`SELECT 1 WHERE ${authenticated}`).bind(...args),
-      c.env.DB.prepare(
-        `DELETE FROM faceit_link_requests WHERE user_id = ? AND ${authenticated}`,
-      ).bind(id, ...args),
       c.env.DB.prepare(
         `UPDATE faceit_links SET unlinked_at = ${currentTime}, nickname = NULL, level = NULL, checked_at = NULL,
        refresh_id = NULL, retry_after = NULL, refresh_failed = 0
-       WHERE user_id = ? AND unlinked_at IS NULL AND ${authenticated}`,
-      ).bind(id, ...args),
+       WHERE id = ? AND user_id = ? AND unlinked_at IS NULL AND ${authenticated}`,
+      ).bind(linkId, id, ...args),
+      c.env.DB.prepare(
+        "DELETE FROM faceit_link_requests WHERE user_id = ? AND changes() = 1",
+      ).bind(id),
     ]);
     if (!session.results.length) fail(401, "UNAUTHENTICATED");
+    if (!link.meta.changes) fail(409, "FACEIT_LINK_CHANGED");
     return c.json({ ok: true });
   },
 );

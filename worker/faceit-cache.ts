@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import type { FaceitProfile } from "../shared/contracts";
+import type { FaceitProfile, OwnFaceitProfile } from "../shared/contracts";
 import { activeSessionSql, newId, now } from "./core";
 import type { AppEnv } from "./core";
 import { fetchPlayerDetails } from "./faceit-provider";
@@ -23,8 +23,7 @@ function isExpired(row: LinkRow) {
   return !row.checked_at || Date.parse(row.checked_at) <= Date.now() - day;
 }
 
-function profile(row: LinkRow | null): FaceitProfile | null {
-  if (!row) return null;
+function profile(row: LinkRow): FaceitProfile {
   let status: FaceitProfile["status"] = "current";
   if (!row.checked_at) status = "unavailable";
   else if (row.refresh_failed || isExpired(row)) status = "stale";
@@ -34,6 +33,10 @@ function profile(row: LinkRow | null): FaceitProfile | null {
     checkedAt: row.checked_at,
     status,
   };
+}
+
+function ownProfile(row: LinkRow | null): OwnFaceitProfile | null {
+  return row && { ...profile(row), linkId: row.id };
 }
 
 function loadLink(c: Context<AppEnv>, userId: string) {
@@ -47,9 +50,8 @@ function loadLink(c: Context<AppEnv>, userId: string) {
 
 async function refresh(c: Context<AppEnv>, userId: string, manual: boolean) {
   const row = await loadLink(c, userId);
-  if (!row || (!manual && !isExpired(row) && !row.refresh_failed))
-    return profile(row);
-  if (row.retry_after && row.retry_after > now()) return profile(row);
+  if (!row || (!manual && !isExpired(row) && !row.refresh_failed)) return row;
+  if (row.retry_after && row.retry_after > now()) return row;
 
   const sessionCheck = manual
     ? `AND EXISTS (SELECT 1 ${activeSessionSql})`
@@ -93,18 +95,18 @@ async function refresh(c: Context<AppEnv>, userId: string, manual: boolean) {
       .bind(...values, row.id, leaseId, ...sessionArgs)
       .run();
   }
-  return profile(await loadLink(c, userId));
+  return loadLink(c, userId);
 }
 
-export async function readFaceit(
-  c: Context<AppEnv>,
-  userId: string,
-  refreshIfStale = false,
-) {
-  if (refreshIfStale) return refresh(c, userId, false);
-  return profile(await loadLink(c, userId));
+export async function readFaceit(c: Context<AppEnv>, userId: string) {
+  const row = await refresh(c, userId, false);
+  return row && profile(row);
+}
+
+export async function readOwnFaceit(c: Context<AppEnv>, userId: string) {
+  return ownProfile(await loadLink(c, userId));
 }
 
 export async function refreshOwnFaceit(c: Context<AppEnv>) {
-  return refresh(c, c.get("account").id, true);
+  return ownProfile(await refresh(c, c.get("account").id, true));
 }

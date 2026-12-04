@@ -17,7 +17,7 @@ const playerDetails = z.object({
   games: z
     .object({
       cs2: z
-        .object({ skill_level: z.number().int().min(1).max(10).nullish() })
+        .object({ skill_level: z.number().int().min(0).max(10).nullish() })
         .nullish(),
     })
     .nullish(),
@@ -131,6 +131,6 @@ export async function fetchPlayerDetails(env: Bindings, id: string) {
   if (details.player_id !== id) throw new Error("FACEIT identity mismatch");
   return {
     nickname: details.nickname,
-    level: details.games?.cs2?.skill_level ?? null,
+    level: details.games?.cs2?.skill_level || null,
   };
 }
