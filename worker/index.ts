@@ -11,6 +11,7 @@ import {
 } from "./core";
 import type { AppEnv } from "./core";
 import { demoRouter } from "./demo";
+import { faceitRouter } from "./faceit";
 import { postsRouter } from "./posts";
 import { searchRouter } from "./search";
 import { socialRouter } from "./social";
@@ -47,6 +48,7 @@ app.get("/api/health", async (c) => {
 });
 
 app.route("/api", authRouter);
+app.route("/api", faceitRouter);
 app.route("/api", searchRouter);
 app.route("/api", socialRouter);
 app.route("/api", postsRouter);
