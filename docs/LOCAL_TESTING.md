@@ -41,6 +41,14 @@ pnpm preview
 
 Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Preview does not publish the application.
 
+## Optional FACEIT linking
+
+The app and automated tests run without credentials. For an interactive provider test, configure a FACEIT Connect client, an OAuth consent screen and a server-side Data API key. Register the exact callback URL formed from the origin you use for CGP plus `/api/account/faceit/callback`. For the default local development origin this is `http://127.0.0.1:5173/api/account/faceit/callback`. See [FACEIT account linking](https://docs.faceit.com/getting-started/authentication/oauth2/) and [Data API authentication](https://docs.faceit.com/docs/data-api/).
+
+Set `FACEIT_CLIENT_ID`, `FACEIT_CLIENT_SECRET` and `FACEIT_DATA_API_KEY` in the ignored `.dev.vars` file next to `wrangler.local.jsonc`, then restart the dev server. Ordinary registration and profile editing work with the integration disabled. Keep the two credentials in server-side bindings.
+
+In account settings, connect a test identity you control. Check its public nickname and CS2 level from another browser, then refresh it as the owner. After a successful lookup, a linked account with no CS2 level shows “No CS2 level available.” Unlink using the current CGP password. The public level returns to “Unknown” and the original owner can authorize the same identity again immediately. A different CGP account can claim it after seven days.
+
 ## Automated checks
 
 ```sh
@@ -69,7 +77,7 @@ Use two browser profiles or a regular window and a private window so cookies sta
 
 1. Create a different account in each window. Confirm both are active immediately and can sign out and sign back in using username or email.
 2. Check that home shows the updates panel and section shortcuts. Open Tournaments, Teams, Recruitment and Rankings from the sidebar. Create a team in one window, and use the other window to find it in the team directory by partial name and tag. Open its public page and confirm the founder is shown as captain. Guide remains a separate preview.
-3. Change English/Polish language, region, and time zone. Check labels and dates. Update username and bio, reload, and confirm persistence. Email stays private and read-only. Set a CS2 role, FACEIT level, availability, and spoken languages, save the gaming profile, and confirm the other window sees them as self-declared on the public profile. A sixth spoken language cannot be selected.
+3. Change English/Polish language, region, and time zone. Check labels and dates. Update username and bio, reload, and confirm persistence. Email stays private and read-only. Set a CS2 role, availability, and spoken languages, save the gaming profile, and confirm the other window sees them as self-declared on the public profile. A sixth spoken language cannot be selected. Confirm the level is “Unknown” before linking FACEIT.
 4. Search for the team by name and tag in the top search, and check the Overview and Teams results. Search for the other username in the Players category, open its profile, and start a conversation. Send messages both ways, reload, and confirm history. Check top-bar unread counts and chat notifications in the receiving window.
 5. Open the receiving conversation and confirm its unread count clears. Check earlier history when enough messages exist. A failed send should retain the draft and permit retry.
 6. Block the other player. Confirm sending stops in both directions, then unblock and retry. Report a received message with a synthetic reason.

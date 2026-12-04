@@ -38,9 +38,15 @@ Sessions use random tokens in HttpOnly, SameSite cookies. D1 stores token hashes
 
 All writes require the trusted same origin. Authenticated writes also require the session's CSRF token. The API validates JSON shape and body size, uses prepared SQL, limits sensitive requests in SQLite, and returns stable error codes without database errors or stack traces. Production cookies are Secure; HTTP cookies require explicit loopback development. Production fails closed without a trusted HTTPS origin.
 
-Public player responses contain only ID, username, bio, and join date. The public profile response adds the player's gaming profile. The account response adds the owner's email, language, locale, time zone, administrator flag, and gaming profile.
+Public player summaries contain ID, username, bio, and join date. The public profile adds gaming details and the current FACEIT profile when linked. The account response includes these fields together with the owner's email, language, locale, time zone, administrator flag, and availability of FACEIT linking.
 
-Gaming profiles are public and self-declared: an optional CS2 role (entry, support, AWPer, IGL, or flex), an optional FACEIT level from 1 to 10, availability periods, and up to five spoken languages. Only the owner edits them, through a separate endpoint that accepts the full profile. Allowed values are shared in `shared/contracts.ts`, validated by the API, and constrained by SQLite checks. Spoken languages are independent of the interface language. The level remains unverified until FACEIT identity linking exists. Search returns non-banned players and public teams. Tournament search remains unavailable.
+Players declare their CS2 role (entry, support, AWPer, IGL, or flex), availability periods, and up to five spoken languages. Only the owner edits these fields. Allowed values are shared in `shared/contracts.ts`, validated by the API, and constrained by SQLite checks. Spoken languages are independent of the interface language.
+
+An authenticated player can connect one FACEIT account through the authorization code flow with PKCE. The Worker ties a one-use authorization request to the initiating CGP session, exchanges the code on the server and obtains the immutable player ID from FACEIT. The Data API supplies the public nickname and CS2 skill level for that ID. A successful authorization can establish ownership even when the player has no CS2 level. Unlinked profiles show “Unknown.” A linked player with no recorded CS2 level sees “No CS2 level available” after a successful lookup. Migration 0007 removes the previous manual level from existing accounts.
+
+CGP refreshes FACEIT data on linking, on owner request and when a visitor opens a public profile with data at least 24 hours old. Failed lookups retain the last successful values and their timestamp. The public profile distinguishes stale values from data that has never been available. Unlinking requires the current CGP password and removes the public association immediately. The same owner can reconnect immediately with fresh FACEIT approval. Another owner must wait seven days after unlinking. An active link stays reserved during a CGP ban.
+
+Each period of ownership has a separate persistent record with the CGP account, immutable FACEIT player ID, and link and unlink times. Future tournament registration must snapshot the identity at registration or reference that specific ownership record. Public responses expose only the current profile data. Link history and provider credentials stay private.
 
 Player and team search use bound literal substring queries on normalized usernames, team names and tags. Queries accept 2–64 Unicode code points and use `instr` to avoid D1's small `LIKE` pattern limit. General search returns up to 20 players and 20 teams with independent pagination cursors (`nextCursor` for players and `nextTeamCursor` for teams). Supply the corresponding `category` and `cursor` to load more. Existing requests with a cursor and no category continue to page players. The team directory uses the same filtered team query. Team results include public team summaries and are ordered by creation date and immutable ID. Banned accounts are excluded from public rosters and member counts. Teams remain public with `captainId` and `captainUsername` set to `null` while their captain is banned. Membership and captain assignments stay in D1 so an unban restores visibility. Team detail reads the summary and roster within one D1 batch.
 
@@ -65,6 +71,7 @@ All endpoints use `/api`. Shared response types live in `shared/contracts.ts`; f
 | Health | `GET /health` checks schema access |
 | Authentication | `GET /auth/me`; `POST /auth/register`, `/auth/login`, `/auth/logout` |
 | Account | `PATCH /account`; `PUT /account/gaming`; `POST /account/password` |
+| FACEIT | Authenticated `POST /account/faceit/link` starts authorization. `GET /account/faceit/callback` completes it in the initiating session. Owners can `POST /account/faceit/refresh` or `POST /account/faceit/unlink` with their current password for unlinking. |
 | Players | `GET /players/:id` |
 | Search | `GET /search?q=...` returns players and teams. Use `category=players` or `category=teams` with the corresponding cursor to load more. |
 | Conversations | `POST /conversations`; `GET /sync`; `GET` and `POST /conversations/:id/messages`; `POST /conversations/:id/read` |
@@ -73,7 +80,7 @@ All endpoints use `/api`. Shared response types live in `shared/contracts.ts`; f
 | Teams | `GET /teams` with optional `q` and `cursor`, `GET /teams/:id` and authenticated `POST /teams` |
 | Administration | `GET /admin/users`, `/admin/reports`, `/admin/actions`; `POST /admin/users/:id/ban`, `/admin/users/:id/unban`, `/admin/reports/:id/resolve` |
 
-Registration accepts `username`, `email`, `password`, `passwordConfirmation`, and optional `language`, `locale`, and `timeZone`. Sign-in accepts `identifier` and `password`. Authentication results contain `account` and `csrfToken`; anonymous requests return both as `null`. Account updates accept username, bio, and formatting preferences, never email or privileges. Gaming updates accept `role`, `level`, `availability`, and `languages`; `role` and `level` may be `null`, and both lists may be empty.
+Registration accepts `username`, `email`, `password`, `passwordConfirmation`, and optional `language`, `locale`, and `timeZone`. Sign-in accepts `identifier` and `password`. Authentication results contain `account` and `csrfToken`; anonymous requests return both as `null`. Account updates accept username, bio, and formatting preferences, never email or privileges. Gaming updates accept `role`, `availability`, and `languages`. The role may be `null`, and both lists may be empty.
 
 ## Persistence and verification
 
