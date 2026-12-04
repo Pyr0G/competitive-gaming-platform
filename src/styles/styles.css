@@ -1842,6 +1842,7 @@ svg {
 }
 .profile-gaming-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   margin-block-end: 16px;
@@ -1872,6 +1873,35 @@ svg {
   font-size: 15px;
   font-weight: 600;
   overflow-wrap: anywhere;
+}
+.faceit-section {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.public-profile-content > .faceit-section {
+  padding-block-end: 33px;
+}
+.faceit-section .profile-gaming-heading {
+  margin: 0;
+}
+.faceit-section .gaming-facts {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+}
+.faceit-section .text-link {
+  display: inline;
+}
+.faceit-section .text-link svg {
+  margin-inline-start: 4px;
+  vertical-align: middle;
+}
+.faceit-updated {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+.faceit-section .faceit-actions {
+  justify-content: flex-start;
 }
 .gaming-tags {
   display: flex;

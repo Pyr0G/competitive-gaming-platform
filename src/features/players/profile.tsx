@@ -8,6 +8,7 @@ import {
   UserRound,
 } from "lucide-react";
 import type {
+  FaceitProfile,
   GamingProfile,
   Player,
   PlayerResponse,
@@ -17,6 +18,7 @@ import { useLocale } from "../../i18n";
 import { useSession, useChat } from "../../app/contexts";
 import { Avatar, Alert, useAction, Loading } from "../../components/ui";
 import { GamingProfileDetails } from "./gaming";
+import { FaceitDetails } from "./faceit";
 
 export function ProfilePage() {
   const { id } = useParams();
@@ -25,6 +27,7 @@ export function ProfilePage() {
   const chat = useChat();
   const [player, setPlayer] = useState<Player | null>(null);
   const [gaming, setGaming] = useState<GamingProfile | null>(null);
+  const [faceit, setFaceit] = useState<FaceitProfile | null>(null);
   const [relationship, setRelationship] = useState<{
     blockedByMe: boolean;
     blockedByOther: boolean;
@@ -41,6 +44,7 @@ export function ProfilePage() {
         if (!controller.signal.aborted) {
           setPlayer(result.player);
           setGaming(result.gaming);
+          setFaceit(result.faceit);
           setRelationship(result.relationship);
         }
       })
@@ -117,6 +121,7 @@ export function ProfilePage() {
             </p>
           </div>
           {gaming && <GamingProfileDetails gaming={gaming} />}
+          <FaceitDetails faceit={faceit} />
           {!isSelf && account && (
             <div className="profile-controls">
               <button

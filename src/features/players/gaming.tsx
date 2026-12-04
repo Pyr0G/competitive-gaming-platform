@@ -16,8 +16,6 @@ import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
 import { Alert, useAction } from "../../components/ui";
 
-const levels = Array.from({ length: 10 }, (_, index) => index + 1);
-
 function useLanguageName() {
   const { language } = useLocale();
   const names = new Intl.DisplayNames([language], { type: "language" });
@@ -35,7 +33,7 @@ function toggle<T>(values: T[], value: T): T[] {
 
 export function GamingProfileForm() {
   const { account, request, updateAccount, captureSession } = useSession();
-  const { t, number } = useLocale();
+  const { t } = useLocale();
   const languageName = useLanguageName();
   const [gaming, setGaming] = useState<GamingProfile>(account!.gaming);
   const action = useAction();
@@ -48,7 +46,7 @@ export function GamingProfileForm() {
         json("PUT", gaming),
       );
       if (!isCurrentSession()) return;
-      updateAccount(result.account);
+      updateAccount({ id: result.account.id, gaming: result.account.gaming });
       setGaming(result.account.gaming);
     }, "gaming.saved");
   }
@@ -79,27 +77,6 @@ export function GamingProfileForm() {
               </option>
             ))}
           </select>
-        </label>
-        <label>
-          {t("gaming.level")}
-          <select
-            value={gaming.level ?? ""}
-            disabled={action.busy}
-            onChange={(event) =>
-              setGaming({
-                ...gaming,
-                level: event.target.value ? Number(event.target.value) : null,
-              })
-            }
-          >
-            <option value="">{t("gaming.notSet")}</option>
-            {levels.map((level) => (
-              <option key={level} value={level}>
-                {number(level)}
-              </option>
-            ))}
-          </select>
-          <small>{t("gaming.levelHelp")}</small>
         </label>
         <fieldset className="choice-group" disabled={action.busy}>
           <legend>{t("gaming.availability")}</legend>
@@ -161,21 +138,16 @@ export function GamingProfileForm() {
 }
 
 export function GamingProfileDetails({ gaming }: { gaming: GamingProfile }) {
-  const { t, number } = useLocale();
+  const { t } = useLocale();
   const languageName = useLanguageName();
   const empty =
     !gaming.role &&
-    !gaming.level &&
     !gaming.availability.length &&
     !gaming.languages.length;
   const facts = [
     {
       label: t("gaming.role"),
       values: gaming.role ? [t(`gaming.role.${gaming.role}`)] : [],
-    },
-    {
-      label: t("gaming.level"),
-      values: gaming.level ? [number(gaming.level)] : [],
     },
     {
       label: t("gaming.availability"),
