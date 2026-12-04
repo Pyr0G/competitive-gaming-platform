@@ -7,10 +7,18 @@ import {
   type Locator,
 } from "@playwright/test";
 import { sql } from "./database";
+import { createHash } from "node:crypto";
 import type { AuthResponse } from "../../shared/contracts";
 
 const password = "A synthetic browser password 42!";
 const origin = "http://127.0.0.1:5174";
+
+test.beforeEach(() => {
+  const registrationKey = createHash("sha256")
+    .update("register:ip:local")
+    .digest("hex");
+  sql(`DELETE FROM rate_limits WHERE key = '${registrationKey}'`);
+});
 
 async function expectClearBackdrop(dialog: Locator) {
   expect(
