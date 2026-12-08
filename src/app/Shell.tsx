@@ -8,6 +8,7 @@ import {
   ChevronRight,
   CircleHelp,
   Globe2,
+  House,
   LogIn,
   LogOut,
   Menu,
@@ -20,8 +21,9 @@ import {
   UserRound,
   UserRoundSearch,
   ChartNoAxesColumnIncreasing,
+  type LucideIcon,
 } from "lucide-react";
-import { useLocale } from "../i18n";
+import { useLocale, type MessageKey } from "../i18n";
 import { BrandLogo } from "../components/BrandLogo";
 import { useSession, useChat } from "./contexts";
 import {
@@ -47,36 +49,68 @@ import { RecruitmentPage } from "../features/recruitment/recruitment";
 import { TeamPage, TeamsPage } from "../features/teams/teams";
 import { TournamentsPage } from "../features/tournaments/tournaments";
 
-const primaryNavigation = [
+type NavigationItem = {
+  key: MessageKey;
+  icon: LucideIcon;
+  to: string;
+  end?: boolean;
+};
+
+const navigationItems: NavigationItem[] = [
+  { key: "nav.home", icon: House, to: "/", end: true },
   { key: "nav.tournaments", icon: Trophy, to: "/tournaments" },
   { key: "nav.teams", icon: Users, to: "/teams" },
-  { key: "nav.recruitment", icon: UserRoundSearch, to: "/recruitment" },
   { key: "nav.rankings", icon: ChartNoAxesColumnIncreasing, to: "/rankings" },
-] as const;
+  { key: "nav.recruitment", icon: UserRoundSearch, to: "/recruitment" },
+  { key: "nav.guide", icon: BookOpen, to: "/guide" },
+];
 
+const adminNavigationItem: NavigationItem = {
+  key: "nav.admin",
+  icon: Shield,
+  to: "/admin",
+};
+
+function useNavigationItems() {
+  const { account } = useSession();
+  return account?.isAdmin
+    ? [...navigationItems, adminNavigationItem]
+    : navigationItems;
+}
 export function Navigation({ close }: { close?: () => void }) {
   const { t } = useLocale();
+  const items = useNavigationItems();
   return (
     <>
       <Link to="/" className="brand" onClick={close} aria-label={t("nav.home")}>
         <BrandLogo variant="wordmark" />
       </Link>
       <nav aria-label={t("nav.main")} className="navigation">
-        {primaryNavigation.map(({ key, icon: Icon, to }) => (
-          <NavLink key={key} to={to} onClick={close}>
+        {items.map(({ key, icon: Icon, to, end }) => (
+          <NavLink key={key} to={to} end={end} onClick={close}>
             <Icon size={19} />
             <span>{t(key)}</span>
           </NavLink>
         ))}
-        <NavLink to="/guide" onClick={close}>
-          <BookOpen size={19} />
-          <span>{t("nav.guide")}</span>
-        </NavLink>
       </nav>
     </>
   );
 }
 
+function SiteNavigation() {
+  const { t } = useLocale();
+  const items = useNavigationItems();
+  return (
+    <nav aria-label={t("nav.main")} className="site-nav">
+      {items.map(({ key, icon: Icon, to, end }) => (
+        <NavLink key={key} to={to} end={end}>
+          <Icon size={16} aria-hidden="true" />
+          <span>{t(key)}</span>
+        </NavLink>
+      ))}
+    </nav>
+  );
+}
 export function Shell() {
   const { t } = useLocale();
   const { account, logout, loading } = useSession();
@@ -132,7 +166,11 @@ export function Shell() {
   }, []);
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (!navigation && (event.metaKey || event.ctrlKey) && event.key === "k") {
+      if (
+        !navigation &&
+        (event.metaKey || event.ctrlKey) &&
+        event.key === "k"
+      ) {
         event.preventDefault();
         setSearch((value) => !value);
       }
@@ -146,138 +184,141 @@ export function Shell() {
         {t("nav.skip")}
       </a>
       <div className="workspace">
-        <header className="topbar">
-          <button
-            ref={navigationTrigger}
-            className="icon-button menu-toggle"
-            onClick={() => setNavigation(true)}
-            aria-label={t("nav.menu")}
-            aria-expanded={navigation}
-            aria-haspopup="dialog"
-          >
-            <Menu size={22} />
-          </button>
-          <Link to="/" className="topbar-brand" aria-label={t("nav.home")}>
-            <BrandLogo variant="mark" />
-          </Link>
-          <Link to="/" className="topbar-home">
-            {t("nav.home")}
-          </Link>
-          <div className="topbar-search" ref={searchContainer}>
+        <header className="site-header">
+          <div className="site-header-inner">
             <button
-              className={`search-trigger${search ? " is-open" : ""}`}
-              onClick={() => setSearch((value) => !value)}
-              aria-expanded={search}
+              ref={navigationTrigger}
+              className="icon-button site-burger"
+              onClick={() => setNavigation(true)}
+              aria-label={t("nav.menu")}
+              aria-expanded={navigation}
+              aria-haspopup="dialog"
             >
-              <Search size={18} />
-              <span>{t("search.placeholder")}</span>
+              <Menu size={22} />
             </button>
-            <SearchPanel
-              open={search}
-              close={() => setSearch(false)}
-              containerRef={searchContainer}
-            />
-          </div>
-          <div className="topbar-actions">
-            <button
-              className={`icon-button ${notifications ? "is-active" : ""}`}
-              onClick={() => {
-                if (account) setNotifications(true);
-              }}
-              aria-label={t("notifications.open")}
-              disabled={!account}
-            >
-              <Bell size={20} />
-              {chat.unread > 0 && <span className="unread-dot" />}
-            </button>
-            <button
-              className="icon-button"
-              onClick={chat.show}
-              aria-label={
-                chat.unread
-                  ? t("chat.unread", { count: chat.unread })
-                  : t("chat.open")
-              }
-            >
-              <MessageCircle size={20} />
-              {chat.unread > 0 && (
-                <span className="badge">
-                  {chat.unread > 99 ? "99+" : chat.unread}
-                </span>
-              )}
-            </button>
-            <span className="topbar-divider" />
-            <button
-              className="icon-button"
-              onClick={() => setLocale(true)}
-              aria-label={t("locale.title")}
-            >
-              <Globe2 size={20} />
-            </button>
-            {account ? (
-              <details className="account-menu" ref={accountMenu}>
-                <summary aria-label={t("account.title")}>
-                  <Avatar name={account.username} />
-                  <ChevronDown size={14} />
-                </summary>
-                <div className="menu-panel">
-                  <div className="menu-identity">
-                    <strong>{account.username}</strong>
-                    <small>
-                      {account.isAdmin ? t("admin.admin") : t("admin.member")}
-                    </small>
-                  </div>
-                  <Link
-                    to="/account"
-                    onClick={(event) =>
-                      event.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open")
-                    }
-                  >
-                    <Settings size={17} />
-                    {t("account.title")}
-                  </Link>
-                  <Link
-                    to={`/players/${account.id}`}
-                    onClick={(event) =>
-                      event.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open")
-                    }
-                  >
-                    <UserRound size={17} />
-                    {t("account.publicProfile")}
-                  </Link>
-                  {account.isAdmin && (
+            <Link to="/" className="site-brand" aria-label={t("nav.home")}>
+              <BrandLogo variant="mark" />
+              <span className="site-brand-name">{t("app.title")}</span>
+            </Link>
+            <SiteNavigation />
+            <div className="site-search" ref={searchContainer}>
+              <button
+                className={`search-trigger${search ? " is-open" : ""}`}
+                onClick={() => setSearch((value) => !value)}
+                aria-expanded={search}
+                aria-label={t("search.label")}
+              >
+                <Search size={18} />
+                <span>{t("search.placeholder")}</span>
+                <kbd>Ctrl K</kbd>
+              </button>
+              <SearchPanel
+                open={search}
+                close={() => setSearch(false)}
+                containerRef={searchContainer}
+              />
+            </div>
+            <div className="site-actions">
+              <button
+                className={`icon-button site-action-optional ${notifications ? "is-active" : ""}`}
+                onClick={() => {
+                  if (account) setNotifications(true);
+                }}
+                aria-label={t("notifications.open")}
+                disabled={!account}
+              >
+                <Bell size={20} />
+                {chat.unread > 0 && <span className="unread-dot" />}
+              </button>
+              <button
+                className="icon-button"
+                onClick={chat.show}
+                aria-label={
+                  chat.unread
+                    ? t("chat.unread", { count: chat.unread })
+                    : t("chat.open")
+                }
+              >
+                <MessageCircle size={20} />
+                {chat.unread > 0 && (
+                  <span className="badge">
+                    {chat.unread > 99 ? "99+" : chat.unread}
+                  </span>
+                )}
+              </button>
+              <span className="site-divider" />
+              <button
+                className="icon-button site-action-optional"
+                onClick={() => setLocale(true)}
+                aria-label={t("locale.title")}
+              >
+                <Globe2 size={20} />
+              </button>
+              {account ? (
+                <details className="account-menu" ref={accountMenu}>
+                  <summary aria-label={t("account.title")}>
+                    <Avatar name={account.username} />
+                    <ChevronDown size={14} />
+                  </summary>
+                  <div className="menu-panel">
+                    <div className="menu-identity">
+                      <strong>{account.username}</strong>
+                      <small>
+                        {account.isAdmin ? t("admin.admin") : t("admin.member")}
+                      </small>
+                    </div>
                     <Link
-                      to="/admin"
+                      to="/account"
                       onClick={(event) =>
                         event.currentTarget
                           .closest("details")
                           ?.removeAttribute("open")
                       }
                     >
-                      <Shield size={17} />
-                      {t("admin.title")}
+                      <Settings size={17} />
+                      {t("account.title")}
                     </Link>
-                  )}
-                  <button
-                    onClick={() => void action.run(logout)}
-                    disabled={action.busy}
-                  >
-                    <LogOut size={17} />
-                    {t("auth.logout")}
-                  </button>
-                  <Alert code={action.error} />
-                </div>
-              </details>
-            ) : (
-              <Link className="button button-small login-button" to="/login">
-                <LogIn size={16} />
-                <span>{t("auth.login")}</span>
-              </Link>
-            )}
+                    <Link
+                      to={`/players/${account.id}`}
+                      onClick={(event) =>
+                        event.currentTarget
+                          .closest("details")
+                          ?.removeAttribute("open")
+                      }
+                    >
+                      <UserRound size={17} />
+                      {t("account.publicProfile")}
+                    </Link>
+                    {account.isAdmin && (
+                      <Link
+                        to="/admin"
+                        onClick={(event) =>
+                          event.currentTarget
+                            .closest("details")
+                            ?.removeAttribute("open")
+                        }
+                      >
+                        <Shield size={17} />
+                        {t("admin.title")}
+                      </Link>
+                    )}
+                    <button
+                      onClick={() => void action.run(logout)}
+                      disabled={action.busy}
+                    >
+                      <LogOut size={17} />
+                      {t("auth.logout")}
+                    </button>
+                    <Alert code={action.error} />
+                  </div>
+                </details>
+              ) : (
+                <Link className="site-login" to="/login">
+                  <LogIn size={16} aria-hidden="true" />
+                  <span>{t("auth.login")}</span>
+                </Link>
+              )}
+            </div>
           </div>
         </header>
         <main id="main-content" className="main-content" tabIndex={-1}>
@@ -361,6 +402,27 @@ export function Shell() {
           className="navigation-dialog"
         >
           <Navigation close={() => setNavigation(false)} />
+          <div className="menu-utilities">
+            <button
+              disabled={!account}
+              onClick={() => {
+                setNavigation(false);
+                setNotifications(true);
+              }}
+            >
+              <Bell size={18} />
+              {t("notifications.open")}
+            </button>
+            <button
+              onClick={() => {
+                setNavigation(false);
+                setLocale(true);
+              }}
+            >
+              <Globe2 size={18} />
+              {t("locale.title")}
+            </button>
+          </div>
         </Dialog>
       )}
       {locale && (

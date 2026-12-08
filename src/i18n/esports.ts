@@ -1,4 +1,5 @@
 export const esportsEn = {
+  "nav.admin": "Admin panel",
   "status.live": "Live",
   "status.open": "Open",
   "status.upcoming": "Upcoming",
@@ -8,6 +9,7 @@ export const esportsEn = {
 };
 
 export const esportsPl: Record<keyof typeof esportsEn, string> = {
+  "nav.admin": "Panel admina",
   "status.live": "Na żywo",
   "status.open": "Otwarte",
   "status.upcoming": "Wkrótce",
