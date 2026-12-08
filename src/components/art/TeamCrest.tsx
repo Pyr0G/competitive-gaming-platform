@@ -167,6 +167,16 @@ export function TeamCrest({
           <stop offset="0" stopColor="#fff" stopOpacity="0.38" />
           <stop offset="1" stopColor="#fff" stopOpacity="0" />
         </linearGradient>
+        <linearGradient id={`${uid}-text`} x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#ffffff" />
+          <stop offset="0.45" stopColor={`hsl(${hue} 40% 86%)`} />
+          <stop offset="0.55" stopColor={`hsl(${hue} 30% 62%)`} />
+          <stop offset="1" stopColor={`hsl(${hue} 45% 80%)`} />
+        </linearGradient>
+        <radialGradient id={`${uid}-glow`}>
+          <stop offset="0" stopColor={accent} stopOpacity="0.55" />
+          <stop offset="1" stopColor={accent} stopOpacity="0" />
+        </radialGradient>
         <clipPath id={`${uid}-clip`}>
           <path d={shape} />
         </clipPath>
@@ -226,18 +236,41 @@ export function TeamCrest({
           transform="translate(50 60) scale(0.87) translate(-50 -60)"
         />
       )}
+      <g clipPath={`url(#${uid}-clip)`}>
+        <ellipse cx="50" cy="62" rx="44" ry="22" fill={`url(#${uid}-glow)`} />
+        <path
+          d="M0 44 H100 L94 50 V76 L100 82 H0 L6 76 V50 Z"
+          fill="#05080d"
+          fillOpacity="0.62"
+        />
+        <path d="M0 44 H100" stroke={accent} strokeWidth="1.6" />
+        <path d="M0 82 H100" stroke={accent} strokeWidth="1.6" />
+        <path d="M0 45.5 H100" stroke="#fff" strokeOpacity="0.35" />
+      </g>
       <text
         x="50"
-        y="72"
+        y="73.5"
         textAnchor="middle"
         fontFamily="Chakra Petch, Segoe UI, sans-serif"
         fontWeight="700"
         fontSize={fontSize}
         letterSpacing="1"
-        fill="#fff"
-        stroke="#000"
-        strokeOpacity="0.7"
-        strokeWidth="5"
+        fill="#000"
+        fillOpacity="0.6"
+      >
+        {label}
+      </text>
+      <text
+        x="50"
+        y="71"
+        textAnchor="middle"
+        fontFamily="Chakra Petch, Segoe UI, sans-serif"
+        fontWeight="700"
+        fontSize={fontSize}
+        letterSpacing="1"
+        fill={`url(#${uid}-text)`}
+        stroke="#05080d"
+        strokeWidth="4.5"
         paintOrder="stroke"
         strokeLinejoin="round"
       >
