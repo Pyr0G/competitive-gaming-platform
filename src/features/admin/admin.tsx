@@ -6,6 +6,8 @@ import type {
   AdminUser,
   Post,
   Report,
+  TeamSummary,
+  TeamsResponse,
 } from "../../../shared/contracts";
 import { json, RequestError } from "../../lib/api";
 import {
@@ -33,15 +35,16 @@ interface AdminPageResponse {
 
 export function AdminPage() {
   const { t, date } = useLocale();
-  const { request, account } = useSession();
-  const [tab, setTab] = useState<"users" | "reports" | "posts" | "audit">(
-    "users",
-  );
+  const { request, account, localDev } = useSession();
+  const [tab, setTab] = useState<
+    "users" | "reports" | "posts" | "teams" | "audit"
+  >("users");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [reports, setReports] = useState<Report[]>([]);
   const [posts, setPosts] = useState<Post[]>([]);
+  const [pendingTeams, setPendingTeams] = useState<TeamSummary[]>([]);
   const [actions, setActions] = useState<AdminAction[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -60,6 +63,9 @@ export function AdminPage() {
   } | null>(null);
   const [postDeleteId, setPostDeleteId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [reviewUser, setReviewUser] = useState<AdminUser | null>(null);
+  const [reviewMeeting, setReviewMeeting] = useState("");
+  const [reviewMessage, setReviewMessage] = useState("");
   const action = useAction();
   const moreAction = useAction();
   const pageEpoch = useRef(0);
@@ -76,6 +82,7 @@ export function AdminPage() {
     setUsers([]);
     setReports([]);
     setPosts([]);
+    setPendingTeams([]);
     setActions([]);
     setCursor(null);
   }
@@ -90,17 +97,22 @@ export function AdminPage() {
         ? `/admin/reports?status=${status}`
         : tab === "posts"
           ? "/admin/posts"
-          : "/admin/actions";
+          : tab === "teams"
+            ? "/admin/teams/pending"
+            : "/admin/actions";
   useEffect(() => {
     const controller = new AbortController();
     const timer = setTimeout(
       () => {
-        request<AdminPageResponse>(endpoint, { signal: controller.signal })
+        request<AdminPageResponse & TeamsResponse>(endpoint, {
+          signal: controller.signal,
+        })
           .then((result) => {
             if (controller.signal.aborted) return;
             setUsers(result.users || []);
             setReports(result.reports || []);
             setPosts(result.posts || []);
+            setPendingTeams(result.teams || []);
             setActions(result.actions || []);
             setCursor(result.nextCursor ?? null);
           })
@@ -125,13 +137,14 @@ export function AdminPage() {
     if (!cursor) return;
     const currentEpoch = pageEpoch.current;
     const separator = endpoint.includes("?") ? "&" : "?";
-    const result = await request<AdminPageResponse>(
+    const result = await request<AdminPageResponse & TeamsResponse>(
       `${endpoint}${separator}cursor=${encodeURIComponent(cursor)}`,
     );
     if (currentEpoch !== pageEpoch.current) return;
     setUsers((current) => [...current, ...(result.users || [])]);
     setReports((current) => [...current, ...(result.reports || [])]);
     setPosts((current) => [...current, ...(result.posts || [])]);
+    setPendingTeams((current) => [...current, ...(result.teams || [])]);
     setActions((current) => [...current, ...(result.actions || [])]);
     setCursor(result.nextCursor);
   }
@@ -190,8 +203,30 @@ export function AdminPage() {
   return (
     <div className="page-container admin-page">
       <PageHeading eyebrow="admin.label" title="admin.title" />
+      {localDev && (
+        <div className="demo-banner">
+          <div>
+            <strong>{t("admin.demoSeed")}</strong>
+            <p className="muted">{t("admin.demoSeedHelp")}</p>
+          </div>
+          <button
+            className="button button-small"
+            disabled={action.busy}
+            onClick={() =>
+              void action.run(async () => {
+                await request("/admin/demo-seed", json("POST", {}));
+                refreshPage();
+              }, "admin.demoSeedDone")
+            }
+          >
+            {t("admin.demoSeed")}
+          </button>
+        </div>
+      )}
       <div className="tabs admin-tabs">
-        {(["users", "reports", "posts", "audit"] as const).map((value) => (
+        {(
+          ["users", "reports", "posts", "teams", "audit"] as const
+        ).map((value) => (
           <button
             className={tab === value ? "active" : ""}
             onClick={() => {
@@ -243,6 +278,8 @@ export function AdminPage() {
             >
               {t("admin.newPost")}
             </button>
+          ) : tab === "teams" ? (
+            <h2>{t("admin.pendingTeams")}</h2>
           ) : (
             <h2>{t("admin.audit")}</h2>
           )}
@@ -293,15 +330,29 @@ export function AdminPage() {
                       <td>{date(user.createdAt)}</td>
                       <td>
                         {!user.isAdmin && user.id !== account!.id && (
-                          <button
-                            className="button button-secondary button-small"
-                            onClick={() => {
-                              setModeration({ user });
-                              setReason("");
-                            }}
-                          >
-                            {t(user.bannedAt ? "admin.unban" : "admin.ban")}
-                          </button>
+                          <div className="button-row">
+                            <button
+                              className="button button-secondary button-small"
+                              onClick={() => {
+                                setModeration({ user });
+                                setReason("");
+                              }}
+                            >
+                              {t(user.bannedAt ? "admin.unban" : "admin.ban")}
+                            </button>
+                            {!user.bannedAt && (
+                              <button
+                                className="button button-secondary button-small"
+                                onClick={() => {
+                                  setReviewUser(user);
+                                  setReviewMeeting("");
+                                  setReviewMessage("");
+                                }}
+                              >
+                                {t("admin.reviewPlayer")}
+                              </button>
+                            )}
+                          </div>
                         )}
                       </td>
                     </tr>
@@ -368,6 +419,63 @@ export function AdminPage() {
             </div>
           ) : (
             <p className="empty-table">{t("admin.noPosts")}</p>
+          )
+        ) : tab === "teams" ? (
+          pendingTeams.length ? (
+            <div className="entity-list">
+              {pendingTeams.map((team) => (
+                <article className="entity-card" key={team.id}>
+                  {team.iconUrl ? (
+                    <img className="team-icon" src={team.iconUrl} alt="" />
+                  ) : (
+                    <span className="team-tag">{team.tag}</span>
+                  )}
+                  <div>
+                    <strong>{team.name}</strong>
+                    <small>
+                      {team.captainUsername
+                        ? t("teams.captain", { name: team.captainUsername })
+                        : t("teams.captainUnavailable")}{" "}
+                      · {date(team.createdAt)}
+                    </small>
+                    <div className="button-row">
+                      <button
+                        className="button button-small"
+                        disabled={action.busy}
+                        onClick={() =>
+                          void action.run(async () => {
+                            await request(
+                              `/admin/teams/${team.id}/approve`,
+                              json("POST", {}),
+                            );
+                            refreshPage();
+                          }, "admin.teamApproved")
+                        }
+                      >
+                        {t("admin.approveTeam")}
+                      </button>
+                      <button
+                        className="button button-secondary button-small"
+                        disabled={action.busy}
+                        onClick={() =>
+                          void action.run(async () => {
+                            await request(
+                              `/admin/teams/${team.id}/reject`,
+                              json("POST", {}),
+                            );
+                            refreshPage();
+                          }, "admin.teamRejected")
+                        }
+                      >
+                        {t("admin.rejectTeam")}
+                      </button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <p className="empty-table">{t("admin.noPendingTeams")}</p>
           )
         ) : tab === "reports" ? (
           reports.length ? (
@@ -452,7 +560,9 @@ export function AdminPage() {
                           ? "admin.action.user_banned"
                           : item.action === "unban"
                             ? "admin.action.user_unbanned"
-                            : "admin.action.report_resolved",
+                            : item.action === "review_notice"
+                              ? "admin.action.review_notice"
+                              : "admin.action.report_resolved",
                       )}
                     </td>
                     <td>{item.actorUsername}</td>
@@ -623,6 +733,68 @@ export function AdminPage() {
                       : "admin.ban"
                     : "admin.resolve",
                 )}
+              </button>
+            </div>
+          </form>
+        </Dialog>
+      )}
+      {reviewUser && (
+        <Dialog
+          title={t("admin.reviewPlayer")}
+          close={() => {
+            if (!action.busy) setReviewUser(null);
+          }}
+        >
+          <form
+            className="form-stack"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void action.run(async () => {
+                await request(
+                  `/admin/users/${reviewUser.id}/review`,
+                  json("POST", {
+                    meetingAt: reviewMeeting,
+                    message: reviewMessage,
+                  }),
+                );
+                setReviewUser(null);
+                refreshPage();
+              }, "admin.reviewSent");
+            }}
+          >
+            <p className="muted">{reviewUser.username}</p>
+            <label>
+              {t("admin.reviewMeeting")}
+              <input
+                type="datetime-local"
+                required
+                value={reviewMeeting}
+                onChange={(event) => setReviewMeeting(event.target.value)}
+              />
+            </label>
+            <label>
+              {t("admin.reviewMessage")}
+              <textarea
+                rows={4}
+                required
+                minLength={3}
+                maxLength={800}
+                value={reviewMessage}
+                onChange={(event) => setReviewMessage(event.target.value)}
+              />
+            </label>
+            <Alert code={action.error} />
+            <div className="button-row">
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={action.busy}
+                onClick={() => setReviewUser(null)}
+              >
+                {t("common.cancel")}
+              </button>
+              <button className="button" disabled={action.busy}>
+                {t(action.busy ? "common.saving" : "admin.reviewPlayer")}
               </button>
             </div>
           </form>
