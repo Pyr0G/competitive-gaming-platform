@@ -125,7 +125,7 @@ export function CreateTeamDialog({ close }: { close: () => void }) {
       </Dialog>
       {prompt && (
         <LoginPrompt
-          subject={name}
+          subject={t("funnel.teamSubject", { name })}
           preview={preview}
           close={() => setPrompt(false)}
         />

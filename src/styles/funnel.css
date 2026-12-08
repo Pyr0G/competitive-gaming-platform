@@ -201,3 +201,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+.create-team:has(.listing-preview) {
+  width: min(860px, 100%);
+}
+
+.create-team:has(.listing-preview) .create-team-grid {
+  grid-template-columns: minmax(0, 1fr) 320px;
+}
+
+.listing-preview {
+  text-align: start;
+}

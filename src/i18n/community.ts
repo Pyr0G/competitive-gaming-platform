@@ -8,6 +8,7 @@ export const communityEn = {
   "demo.badge": "Demo data",
   "funnel.title": "Save your work",
   "funnel.message": "Sign in or create an account to save {subject}.",
+  "funnel.teamSubject": "your team {name}",
   "funnel.saved":
     "Your draft is stored in this browser and will be finished automatically right after you sign in.",
   "funnel.createAccount": "Create account",
@@ -38,8 +39,8 @@ export const communityPl: Record<keyof typeof communityEn, string> = {
   "filters.all": "Wszystkie",
   "demo.badge": "Dane pokazowe",
   "funnel.title": "Zapisz swoją pracę",
-  "funnel.message":
-    "Zaloguj się lub utwórz konto, aby zapisać swoją drużynę: {subject}.",
+  "funnel.message": "Zaloguj się lub utwórz konto, aby zapisać {subject}.",
+  "funnel.teamSubject": "swoją drużynę [{name}]",
   "funnel.saved":
     "Twój szkic jest zapisany w tej przeglądarce i zostanie dokończony automatycznie zaraz po zalogowaniu.",
   "funnel.createAccount": "Utwórz konto",
