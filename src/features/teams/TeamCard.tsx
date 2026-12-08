@@ -1,16 +1,21 @@
 import { Link } from "react-router-dom";
+import { StatusBadge } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
+import { useModeration } from "../preview/store";
 import { gameLabels, winRate, type ShowcaseTeam } from "../showcase";
 
 export function TeamCard({ team }: { team: ShowcaseTeam }) {
   const { t } = useLocale();
+  const moderation = useModeration(team.id);
+  const name = moderation.name ?? team.name;
+  const tag = moderation.tag ?? team.tag;
   return (
     <Link to={`/teams/${team.id}`} className="team-card cgp-lift">
       <div className="team-card-head">
-        <TeamCrest name={team.name} tag={team.tag} size={64} />
+        <TeamCrest name={name} tag={tag} size={64} />
         <div>
-          <strong>{team.name}</strong>
+          <strong>{name}</strong>
           <small>
             <img
               src={`/flags/${team.country}.svg`}
@@ -18,10 +23,17 @@ export function TeamCard({ team }: { team: ShowcaseTeam }) {
               width={16}
               height={12}
             />
-            [{team.tag}] · {gameLabels[team.game]}
+            [{tag}] · {gameLabels[team.game]}
           </small>
         </div>
       </div>
+      {moderation.status !== "active" && (
+        <div className="team-card-status">
+          <StatusBadge
+            status={moderation.status === "review" ? "review" : "closed"}
+          />
+        </div>
+      )}
       <div className="team-card-stats">
         <div>
           <b>

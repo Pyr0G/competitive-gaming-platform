@@ -10,11 +10,17 @@ import {
 import { guideEn, guidePl } from "./guide";
 import { esportsEn, esportsPl } from "./esports";
 import { pagesEn, pagesPl } from "./pages";
+import { communityEn, communityPl } from "./community";
+import { moderationEn, moderationPl } from "./moderation";
+import { competitionEn, competitionPl } from "./competition";
 
 const en = {
   ...guideEn,
   ...esportsEn,
   ...pagesEn,
+  ...communityEn,
+  ...moderationEn,
+  ...competitionEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -441,23 +447,31 @@ const en = {
   "faceit.checked": "Last successful check: {date}",
   "faceit.stale": "These FACEIT details may be out of date.",
   "faceit.unavailable": "FACEIT profile data is currently unavailable.",
-  "faceit.publicHelp": "Connect your FACEIT account to share your nickname and CS2 level on your public profile.",
+  "faceit.publicHelp":
+    "Connect your FACEIT account to share your nickname and CS2 level on your public profile.",
   "faceit.disabled": "FACEIT linking is currently unavailable.",
   "faceit.connect": "Connect FACEIT",
   "faceit.unlink": "Unlink FACEIT",
   "faceit.password": "Current CGP password",
-  "faceit.unlinkHelp": "Your public profile will show an unknown level. You can reconnect here immediately. Another CGP account must wait seven days before linking this FACEIT account.",
+  "faceit.unlinkHelp":
+    "Your public profile will show an unknown level. You can reconnect here immediately. Another CGP account must wait seven days before linking this FACEIT account.",
   "faceit.connected": "FACEIT account connected.",
   "faceit.disconnected": "FACEIT account unlinked.",
   "faceit.refreshed": "FACEIT details refreshed.",
   "faceit.refreshFailed": "Couldn’t refresh FACEIT details. Try again later.",
   "faceit.callback.cancelled": "FACEIT linking was cancelled.",
-  "faceit.callback.conflict": "This FACEIT account is already linked or is still within its seven-day transfer cooldown.",
-  "faceit.callback.invalid": "This linking request is no longer valid. Connect FACEIT again to start over.",
-  "faceit.callback.unavailable": "Couldn’t complete the FACEIT connection. Try again later.",
-  "error.faceit_unavailable": "FACEIT linking is currently unavailable. Try again later.",
-  "error.faceit_already_linked": "Your CGP account already has a linked FACEIT account.",
-  "error.faceit_link_changed": "Your FACEIT connection changed. Check the current connection before unlinking.",
+  "faceit.callback.conflict":
+    "This FACEIT account is already linked or is still within its seven-day transfer cooldown.",
+  "faceit.callback.invalid":
+    "This linking request is no longer valid. Connect FACEIT again to start over.",
+  "faceit.callback.unavailable":
+    "Couldn’t complete the FACEIT connection. Try again later.",
+  "error.faceit_unavailable":
+    "FACEIT linking is currently unavailable. Try again later.",
+  "error.faceit_already_linked":
+    "Your CGP account already has a linked FACEIT account.",
+  "error.faceit_link_changed":
+    "Your FACEIT connection changed. Check the current connection before unlinking.",
   "gaming.availability": "Availability",
   "gaming.languages": "Spoken languages",
   "gaming.languagesHelp":
@@ -593,6 +607,9 @@ const pl: Record<keyof typeof en, string> = {
   ...guidePl,
   ...esportsPl,
   ...pagesPl,
+  ...communityPl,
+  ...moderationPl,
+  ...competitionPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",
@@ -1025,23 +1042,32 @@ const pl: Record<keyof typeof en, string> = {
   "faceit.checked": "Ostatnie udane sprawdzenie: {date}",
   "faceit.stale": "Dane z FACEIT mogą być nieaktualne.",
   "faceit.unavailable": "Dane profilu FACEIT są obecnie niedostępne.",
-  "faceit.publicHelp": "Połącz konto FACEIT, aby pokazać swój pseudonim i poziom w CS2 na profilu publicznym.",
+  "faceit.publicHelp":
+    "Połącz konto FACEIT, aby pokazać swój pseudonim i poziom w CS2 na profilu publicznym.",
   "faceit.disabled": "Łączenie kont z FACEIT jest obecnie niedostępne.",
   "faceit.connect": "Połącz z FACEIT",
   "faceit.unlink": "Odłącz FACEIT",
   "faceit.password": "Obecne hasło CGP",
-  "faceit.unlinkHelp": "Poziom na Twoim profilu publicznym zmieni się na nieznany. Możesz od razu ponownie połączyć tutaj to samo konto FACEIT. Połączenie go z innym kontem CGP będzie możliwe po siedmiu dniach.",
+  "faceit.unlinkHelp":
+    "Poziom na Twoim profilu publicznym zmieni się na nieznany. Możesz od razu ponownie połączyć tutaj to samo konto FACEIT. Połączenie go z innym kontem CGP będzie możliwe po siedmiu dniach.",
   "faceit.connected": "Połączono konto FACEIT.",
   "faceit.disconnected": "Odłączono konto FACEIT.",
   "faceit.refreshed": "Odświeżono dane z FACEIT.",
-  "faceit.refreshFailed": "Nie udało się odświeżyć danych z FACEIT. Spróbuj ponownie później.",
+  "faceit.refreshFailed":
+    "Nie udało się odświeżyć danych z FACEIT. Spróbuj ponownie później.",
   "faceit.callback.cancelled": "Anulowano łączenie z FACEIT.",
-  "faceit.callback.conflict": "To konto FACEIT jest już połączone lub od jego odłączenia minęło mniej niż siedem dni.",
-  "faceit.callback.invalid": "Ta próba połączenia wygasła lub jest nieprawidłowa. Wybierz ponownie „Połącz z FACEIT”.",
-  "faceit.callback.unavailable": "Nie udało się połączyć konta FACEIT. Spróbuj ponownie później.",
-  "error.faceit_unavailable": "Łączenie z FACEIT jest obecnie niedostępne. Spróbuj ponownie później.",
-  "error.faceit_already_linked": "Twoje konto CGP jest już połączone z kontem FACEIT.",
-  "error.faceit_link_changed": "Połączenie z FACEIT uległo zmianie. Sprawdź aktualne połączenie przed odłączeniem konta.",
+  "faceit.callback.conflict":
+    "To konto FACEIT jest już połączone lub od jego odłączenia minęło mniej niż siedem dni.",
+  "faceit.callback.invalid":
+    "Ta próba połączenia wygasła lub jest nieprawidłowa. Wybierz ponownie „Połącz z FACEIT”.",
+  "faceit.callback.unavailable":
+    "Nie udało się połączyć konta FACEIT. Spróbuj ponownie później.",
+  "error.faceit_unavailable":
+    "Łączenie z FACEIT jest obecnie niedostępne. Spróbuj ponownie później.",
+  "error.faceit_already_linked":
+    "Twoje konto CGP jest już połączone z kontem FACEIT.",
+  "error.faceit_link_changed":
+    "Połączenie z FACEIT uległo zmianie. Sprawdź aktualne połączenie przed odłączeniem konta.",
   "gaming.availability": "Dostępność",
   "gaming.languages": "Języki komunikacji",
   "gaming.languagesHelp":

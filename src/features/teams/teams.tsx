@@ -1,25 +1,26 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { Plus, Search, Users, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
+import { Plus, Search, X } from "lucide-react";
 import {
   maxSearchLength,
   minSearchLength,
   normalizeSearchQuery,
-  type TeamDetails,
   type TeamSummary,
   type TeamsResponse,
 } from "../../../shared/contracts";
-import { json, RequestError } from "../../lib/api";
-import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import {
-  Alert,
-  Avatar,
-  Dialog,
-  Loading,
-  PageHeading,
-  useAction,
-} from "../../components/ui";
+import { TeamCrest } from "../../components/art/TeamCrest";
+import { PageBanner } from "../../components/esports/PageBanner";
+import { Alert, Loading, useAction } from "../../components/ui";
+import { useLocale } from "../../i18n";
+import { RequestError } from "../../lib/api";
+import { clearDraft, draftStore, teamGamesStore } from "../funnel/drafts";
+import { useModerationMap } from "../preview/store";
+import { gameLabels, showcaseTeams, type Game } from "../showcase";
+import { CreateTeamDialog } from "./CreateTeamDialog";
+import { TeamCard } from "./TeamCard";
+
+export { TeamPage } from "./TeamProfile";
 
 function teamListPath(query: string, cursor?: string): string {
   const params = new URLSearchParams();
@@ -29,19 +30,57 @@ function teamListPath(query: string, cursor?: string): string {
   return search ? `/teams?${search}` : "/teams";
 }
 
+function RealTeamCard({ team }: { team: TeamSummary }) {
+  const { t } = useLocale();
+  const games = teamGamesStore.use();
+  const game = games[team.id];
+  return (
+    <Link to={`/teams/${team.id}`} className="team-card cgp-lift">
+      <div className="team-card-head">
+        <TeamCrest name={team.name} tag={team.tag} size={64} />
+        <div>
+          <strong>{team.name}</strong>
+          <small>
+            [{team.tag}]{game ? ` · ${gameLabels[game]}` : ""}
+          </small>
+        </div>
+      </div>
+      <div className="team-card-foot">
+        <span className="roster-pips" aria-hidden="true">
+          {Array.from({ length: Math.min(team.memberCount, 5) }, (_, index) => (
+            <i key={index} />
+          ))}
+        </span>
+        <small className="muted">
+          {team.captainUsername === null
+            ? t("teams.captainUnavailable")
+            : t("teams.captain", { name: team.captainUsername })}
+          {" · "}
+          {t("teams.members", { count: team.memberCount })}
+        </small>
+      </div>
+    </Link>
+  );
+}
+
 export function TeamsPage() {
-  const { t, date } = useLocale();
-  const { request, account, requireLogin } = useSession();
+  const { t } = useLocale();
+  const { request, account } = useSession();
   const [query, setQuery] = useState("");
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
+  const [game, setGame] = useState<Game | "all">("all");
+  const [recruiting, setRecruiting] = useState(false);
   const queryEpoch = useRef(0);
   const more = useAction();
+  const moderation = useModerationMap();
+  const drafts = draftStore.use();
   const term = normalizeSearchQuery(query);
   const shortQuery = term.length > 0 && [...term].length < minSearchLength;
+  const dialogOpen = createOpen || Boolean(account && drafts.team?.error);
   function changeQuery(value: string) {
     queryEpoch.current++;
     const next = normalizeSearchQuery(value);
@@ -103,24 +142,48 @@ export function TeamsPage() {
       }
     });
   }
-  function openCreate() {
-    if (!account) {
-      requireLogin();
-      return;
-    }
-    setCreateOpen(true);
+  function closeCreate() {
+    setCreateOpen(false);
+    if (drafts.team?.error) clearDraft("team");
   }
+  const needle = query.trim().toLowerCase();
+  const demo = showcaseTeams.filter(
+    (team) =>
+      !moderation[team.id]?.deleted &&
+      (game === "all" || team.game === game) &&
+      (!recruiting || team.recruiting) &&
+      (!needle ||
+        team.name.toLowerCase().includes(needle) ||
+        team.tag.toLowerCase().includes(needle)),
+  );
+  const total = teams.length + showcaseTeams.length;
   return (
-    <div className="page-container section-page">
-      <PageHeading eyebrow="nav.teams" title="teams.title" />
-      <div className="section-toolbar">
-        <p className="muted">{t("teams.help")}</p>
-        <button className="button" onClick={openCreate}>
-          <Plus size={17} />
-          {t("teams.create")}
-        </button>
-      </div>
-      <section className="panel">
+    <div className="page-container section-page teams-page">
+      <PageBanner
+        eyebrow={t("nav.teams")}
+        title={t("teams.title")}
+        description={t("teams.help")}
+        icon="teams"
+        tone="cyan"
+        backdrop="hex"
+        stats={[
+          { label: t("teams.statTeams"), value: String(total) },
+          {
+            label: t("teams.statRecruiting"),
+            value: String(
+              showcaseTeams.filter((item) => item.recruiting).length,
+            ),
+          },
+          { label: t("teams.statGames"), value: "2" },
+        ]}
+        actions={
+          <button className="button" onClick={() => setCreateOpen(true)}>
+            <Plus size={17} />
+            {t("teams.create")}
+          </button>
+        }
+      />
+      <div className="filter-strip">
         <div className="input-with-icon team-search">
           <Search size={18} />
           <input
@@ -140,200 +203,72 @@ export function TeamsPage() {
             </button>
           )}
         </div>
-        {shortQuery ? (
-          <div className="empty-state compact">
-            <Search size={28} />
-            <p>{t("search.minimum")}</p>
-          </div>
-        ) : loading ? (
-          <Loading />
-        ) : error ? (
-          <Alert code={error} />
-        ) : teams.length ? (
-          <div className="entity-list">
-            {teams.map((team) => (
-              <Link
-                to={`/teams/${team.id}`}
-                className="entity-card"
-                key={team.id}
-              >
-                <span className="team-tag">{team.tag}</span>
-                <div>
-                  <strong>{team.name}</strong>
-                  <small>
-                    {team.captainUsername === null
-                      ? t("teams.captainUnavailable")
-                      : t("teams.captain", { name: team.captainUsername })}{" "}
-                    · {t("teams.members", { count: team.memberCount })} ·{" "}
-                    {date(team.createdAt)}
-                  </small>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : term ? (
-          <div className="empty-state compact">
-            <Users size={28} />
-            <h3>{t("teams.noMatches")}</h3>
-          </div>
-        ) : (
-          <div className="empty-state compact">
-            <Users size={28} />
-            <h3>{t("teams.empty")}</h3>
-            <p>{t("teams.emptyHelp")}</p>
-            <button className="button" onClick={openCreate}>
-              <Plus size={17} />
-              {t("teams.create")}
+        <div className="chip-group" role="group" aria-label={t("funnel.game")}>
+          {(["all", "cs2", "valorant"] as const).map((item) => (
+            <button
+              key={item}
+              className={`chip${game === item ? " is-active" : ""}`}
+              aria-pressed={game === item}
+              onClick={() => setGame(item)}
+            >
+              {item === "all" ? t("filters.all") : gameLabels[item]}
             </button>
-          </div>
-        )}
-        {cursor && (
-          <button
-            className="button button-secondary load-more"
-            disabled={more.busy}
-            onClick={loadMore}
-          >
-            {t("common.more")}
-          </button>
-        )}
-        <Alert code={more.error} />
-      </section>
-      {createOpen && <CreateTeamDialog close={() => setCreateOpen(false)} />}
-    </div>
-  );
-}
-
-function CreateTeamDialog({ close }: { close: () => void }) {
-  const { t } = useLocale();
-  const { request } = useSession();
-  const navigate = useNavigate();
-  const [name, setName] = useState("");
-  const [tag, setTag] = useState("");
-  const action = useAction();
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    void action.run(async () => {
-      const result = await request<{ team: TeamSummary }>(
-        "/teams",
-        json("POST", { name, tag }),
-      );
-      close();
-      navigate(`/teams/${result.team.id}`);
-    });
-  }
-  return (
-    <Dialog title={t("teams.create")} close={close}>
-      <form className="form-stack" onSubmit={submit}>
-        <label>
-          {t("teams.name")}
-          <input
-            required
-            minLength={3}
-            maxLength={32}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-          />
-          <small>{t("teams.nameHelp")}</small>
-        </label>
-        <label>
-          {t("teams.tag")}
-          <input
-            required
-            minLength={2}
-            maxLength={5}
-            value={tag}
-            onChange={(event) => setTag(event.target.value.toUpperCase())}
-          />
-          <small>{t("teams.tagHelp")}</small>
-        </label>
-        <Alert code={action.error} />
-        <button className="button" disabled={action.busy}>
-          {t(action.busy ? "common.saving" : "teams.create")}
-        </button>
-      </form>
-    </Dialog>
-  );
-}
-
-export function TeamPage() {
-  const { id } = useParams();
-  const { t, date } = useLocale();
-  const { request } = useSession();
-  const [team, setTeam] = useState<TeamDetails | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    request<{ team: TeamDetails }>(`/teams/${encodeURIComponent(id || "")}`, {
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (!controller.signal.aborted) setTeam(result.team);
-      })
-      .catch((failure) => {
-        if (!controller.signal.aborted)
-          setError(failure instanceof RequestError ? failure.code : "generic");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [id, request]);
-  if (loading) return <Loading />;
-  if (!team)
-    return (
-      <div className="empty-state">
-        <Users size={32} />
-        <h1>{t("teams.notFound")}</h1>
-        <Alert code={error} />
-        <Link to="/teams" className="button button-secondary">
-          {t("nav.teams")}
-        </Link>
-      </div>
-    );
-  return (
-    <div className="page-container section-page">
-      <section className="panel">
-        <div className="team-header">
-          <span className="team-tag large">{team.tag}</span>
-          <div>
-            <h1>{team.name}</h1>
-            <p className="muted">
-              {team.captainUsername === null
-                ? t("teams.captainUnavailable")
-                : t("teams.captain", { name: team.captainUsername })}{" "}
-              · {t("teams.created", { date: date(team.createdAt) })}
-            </p>
-          </div>
+          ))}
         </div>
-        <h2>{t("teams.roster")}</h2>
-        {team.members.length > 0 ? (
-          <div className="entity-list">
-            {team.members.map((member) => (
-              <Link
-                to={`/players/${member.id}`}
-                className="entity-card"
-                key={member.id}
-              >
-                <Avatar name={member.username} />
-                <div>
-                  <strong>{member.username}</strong>
-                  <small>
-                    {t(
-                      member.role === "captain"
-                        ? "teams.roleCaptain"
-                        : "teams.roleMember",
-                    )}{" "}
-                    · {date(member.joinedAt)}
-                  </small>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">{t("teams.rosterEmpty")}</p>
-        )}
-      </section>
+        <button
+          className={`chip${recruiting ? " is-active" : ""}`}
+          aria-pressed={recruiting}
+          onClick={() => setRecruiting((value) => !value)}
+        >
+          {t("teams.recruiting")}
+        </button>
+      </div>
+      {shortQuery ? (
+        <p className="muted">{t("search.minimum")}</p>
+      ) : loading ? (
+        <Loading />
+      ) : error ? (
+        <Alert code={error} />
+      ) : (
+        <>
+          {teams.length > 0 && (
+            <section className="home-block">
+              <h2 className="section-title">{t("teams.registered")}</h2>
+              <div className="card-grid cgp-stagger">
+                {teams.map((team) => (
+                  <RealTeamCard team={team} key={team.id} />
+                ))}
+              </div>
+              {cursor && (
+                <button
+                  className="button button-secondary load-more"
+                  disabled={more.busy}
+                  onClick={loadMore}
+                >
+                  {t("common.more")}
+                </button>
+              )}
+              <Alert code={more.error} />
+            </section>
+          )}
+          <section className="home-block">
+            <h2 className="section-title">
+              {t("teams.showcase")}
+              <span className="demo-chip">{t("demo.badge")}</span>
+            </h2>
+            {demo.length ? (
+              <div className="card-grid cgp-stagger">
+                {demo.map((team) => (
+                  <TeamCard team={team} key={team.id} />
+                ))}
+              </div>
+            ) : (
+              <p className="muted">{t("teams.noMatches")}</p>
+            )}
+          </section>
+        </>
+      )}
+      {dialogOpen && <CreateTeamDialog close={closeCreate} />}
     </div>
   );
 }
