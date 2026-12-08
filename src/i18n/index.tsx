@@ -275,7 +275,7 @@ const en = {
   "teams.notFound": "Team not found",
   "tournaments.title": "Tournaments",
   "tournaments.help":
-    "Event listings and registration will connect here. The page is ready for live data.",
+    "Follow live events, register your team while slots are open and see what starts next.",
   "tournaments.empty": "No tournaments yet",
   "tournaments.emptyHelp":
     "Open brackets, registration and results will appear in this section.",
@@ -288,7 +288,7 @@ const en = {
   "tournaments.seeGuide": "See guide examples",
   "rankings.title": "Rankings",
   "rankings.help":
-    "Standings tables are ready. Results will fill them after confirmed matches exist.",
+    "The strongest teams ranked by rating, win rate and round balance.",
   "rankings.global": "Global ranking",
   "rankings.tournament": "Tournament ranking",
   "rankings.pickTournament": "Tournament",
@@ -309,7 +309,7 @@ const en = {
   "recruitment.seeTeams": "Browse teams",
   "recruitment.seeGuide": "See recruitment examples in the Guide",
   "recruitment.help":
-    "Filters and listing flow are ready. Live ads will appear here next.",
+    "Teams looking for players and players looking for a team. Filter by game and role, then apply.",
   "recruitment.create": "Create listing",
   "recruitment.filters": "Listing filters",
   "recruitment.role": "Role",
@@ -868,7 +868,7 @@ const pl: Record<keyof typeof en, string> = {
   "teams.notFound": "Nie znaleziono drużyny",
   "tournaments.title": "Turnieje",
   "tournaments.help":
-    "Lista wydarzeń i zapisy pojawią się tutaj. Ta strona jest już gotowa pod dane.",
+    "Śledź trwające wydarzenia, zapisz drużynę, gdy są wolne sloty, i sprawdź, co startuje następne.",
   "tournaments.empty": "Brak turniejów",
   "tournaments.emptyHelp":
     "W tej sekcji pojawią się drabinki, zapisy i wyniki.",
@@ -881,7 +881,7 @@ const pl: Record<keyof typeof en, string> = {
   "tournaments.seeGuide": "Zobacz przykłady w przewodniku",
   "rankings.title": "Rankingi",
   "rankings.help":
-    "Tabele są przygotowane. Wypełnią się po potwierdzonych wynikach.",
+    "Najlepsze drużyny według ratingu, procentu wygranych i bilansu rund.",
   "rankings.global": "Ranking globalny",
   "rankings.tournament": "Ranking turniejowy",
   "rankings.pickTournament": "Turniej",
@@ -902,7 +902,7 @@ const pl: Record<keyof typeof en, string> = {
   "recruitment.seeTeams": "Przeglądaj drużyny",
   "recruitment.seeGuide": "Zobacz przykłady rekrutacji w przewodniku",
   "recruitment.help":
-    "Filtry i przebieg ogłoszeń są gotowe. Żywe ogłoszenia dojdą w kolejnym kroku.",
+    "Drużyny szukające graczy i gracze szukający drużyny. Filtruj po grze i roli, a potem zgłoś się.",
   "recruitment.create": "Dodaj ogłoszenie",
   "recruitment.filters": "Filtry ogłoszeń",
   "recruitment.role": "Rola",

@@ -213,3 +213,15 @@
 .listing-preview {
   text-align: start;
 }
+
+.filter-strip select {
+  width: auto;
+  min-width: 160px;
+}
+
+.dialog-inner > .login-prompt-body,
+.dialog-inner > .create-team-grid {
+  min-height: 0;
+  padding: var(--dialog-padding);
+  overflow-y: auto;
+}
