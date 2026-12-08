@@ -17,6 +17,8 @@ import "./styles/cards.css";
 import "./styles/home.css";
 import "./styles/funnel.css";
 import "./styles/profile.css";
+import "./styles/ext-moderation.css";
+import "./styles/ext-competition.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

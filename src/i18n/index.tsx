@@ -13,6 +13,8 @@ import { pagesEn, pagesPl } from "./pages";
 import { communityEn, communityPl } from "./community";
 import { moderationEn, moderationPl } from "./moderation";
 import { competitionEn, competitionPl } from "./competition";
+import { extModerationEn, extModerationPl } from "./ext-moderation";
+import { extCompetitionEn, extCompetitionPl } from "./ext-competition";
 
 const en = {
   ...guideEn,
@@ -21,6 +23,8 @@ const en = {
   ...communityEn,
   ...moderationEn,
   ...competitionEn,
+  ...extModerationEn,
+  ...extCompetitionEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -610,6 +614,8 @@ const pl: Record<keyof typeof en, string> = {
   ...communityPl,
   ...moderationPl,
   ...competitionPl,
+  ...extModerationPl,
+  ...extCompetitionPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",

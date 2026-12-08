@@ -45,6 +45,11 @@ import { AdminPage } from "../features/admin/admin";
 import { GuidePage } from "../features/guide/guide";
 import { DesignPage } from "../features/design/design";
 import { HomePage } from "../features/home/home";
+import { competitionRoutes } from "../features/extensions/competition";
+import {
+  ModerationHost,
+  moderationRoutes,
+} from "../features/extensions/moderation";
 import { FlashHost } from "../components/Flash";
 import { DraftFinalizer } from "../features/funnel/DraftFinalizer";
 import {
@@ -330,6 +335,7 @@ export function Shell() {
           </div>
         </header>
         <CaptainAlertStrip />
+        <ModerationHost />
         <main id="main-content" className="main-content" tabIndex={-1}>
           {loading ? (
             <Loading />
@@ -345,6 +351,13 @@ export function Shell() {
               />
               <Route path="/recruitment" element={<RecruitmentPage />} />
               <Route path="/rankings" element={<RankingsPage />} />
+              {[...moderationRoutes, ...competitionRoutes].map((route) => (
+                <Route
+                  key={route.path}
+                  path={route.path}
+                  element={route.element}
+                />
+              ))}
               <Route path="/guide" element={<GuidePage />} />
               {import.meta.env.DEV && (
                 <Route path="/design" element={<DesignPage />} />
