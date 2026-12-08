@@ -10,6 +10,7 @@ import "./styles/esports.css";
 import "./styles/news.css";
 import "./styles/team-admin.css";
 import "./styles/shell-esports.css";
+import "./styles/surface.css";
 import "./styles/guide.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
