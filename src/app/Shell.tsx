@@ -43,6 +43,7 @@ import { SearchPanel } from "../features/search/search";
 import { ProfilePage } from "../features/players/profile";
 import { AdminPage } from "../features/admin/admin";
 import { GuidePage } from "../features/guide/guide";
+import { DesignPage } from "../features/design/design";
 import { HomePage } from "../features/home/home";
 import { RankingsPage } from "../features/rankings/rankings";
 import { RecruitmentPage } from "../features/recruitment/recruitment";
@@ -336,6 +337,9 @@ export function Shell() {
               <Route path="/recruitment" element={<RecruitmentPage />} />
               <Route path="/rankings" element={<RankingsPage />} />
               <Route path="/guide" element={<GuidePage />} />
+              {import.meta.env.DEV && (
+                <Route path="/design" element={<DesignPage />} />
+              )}
               <Route path="/login" element={<AuthPage />} />
               <Route path="/register" element={<AuthPage register />} />
               <Route

@@ -1,4 +1,17 @@
 export const esportsEn = {
+  "design.title": "CGP design system",
+  "design.lead":
+    "Foundations of the visual language: crests, ranks, trophies, backdrops, status badges and colour tokens.",
+  "design.crests": "Procedural team crests",
+  "design.ranks": "Rank badges",
+  "design.trophies": "Trophies",
+  "design.backdrops": "Banner backdrops",
+  "design.backdrop.tactical": "Tactical",
+  "design.backdrop.hex": "Hex grid",
+  "design.backdrop.arena": "Arena",
+  "design.backdrop.radar": "Radar",
+  "design.status": "Status badges",
+  "design.palette": "Colour tokens",
   "nav.admin": "Admin panel",
   "status.live": "Live",
   "status.open": "Open",
@@ -9,6 +22,19 @@ export const esportsEn = {
 };
 
 export const esportsPl: Record<keyof typeof esportsEn, string> = {
+  "design.title": "System designu CGP",
+  "design.lead":
+    "Fundamenty języka wizualnego: herby, rangi, trofea, tła, statusy i tokeny kolorów.",
+  "design.crests": "Proceduralne herby drużyn",
+  "design.ranks": "Odznaki rang",
+  "design.trophies": "Trofea",
+  "design.backdrops": "Tła banerów",
+  "design.backdrop.tactical": "Taktyczne",
+  "design.backdrop.hex": "Siatka heksów",
+  "design.backdrop.arena": "Arena",
+  "design.backdrop.radar": "Radar",
+  "design.status": "Odznaki statusu",
+  "design.palette": "Tokeny kolorów",
   "nav.admin": "Panel admina",
   "status.live": "Na żywo",
   "status.open": "Otwarte",
