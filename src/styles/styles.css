@@ -255,14 +255,6 @@ svg {
 .brand-logo-full {
   width: 240px;
 }
-.topbar-brand {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  width: 38px;
-  min-height: 44px;
-}
 .navigation {
   display: flex;
   flex-direction: column;
@@ -324,49 +316,7 @@ svg {
   display: flex;
   flex-direction: column;
 }
-.topbar {
-  height: var(--topbar);
-  flex-shrink: 0;
-  position: sticky;
-  inset-block-start: 0;
-  z-index: 25;
-  background: #070c12d8;
-  border-block-end: 1px solid var(--line);
-  backdrop-filter: blur(16px);
-  padding-inline: 20px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.menu-toggle {
-  color: var(--text);
-}
-.topbar-home {
-  display: none;
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  white-space: nowrap;
-  min-height: 44px;
-  align-items: center;
-  padding-inline: 8px;
-}
-.topbar-home:hover {
-  color: var(--accent-hover);
-}
-@media (min-width: 900px) {
-  .topbar-home {
-    display: inline-flex;
-  }
-}
-.topbar-search {
-  position: relative;
-  flex: 1;
-  max-width: 560px;
-  min-width: 0;
-}
+
 .topbar-search-panel {
   position: absolute;
   inset-inline: 0;
@@ -416,18 +366,6 @@ svg {
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-}
-.topbar-actions {
-  margin-inline-start: auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.topbar-divider {
-  width: 1px;
-  height: 25px;
-  background: var(--line);
-  margin-inline: 6px;
 }
 .icon-button {
   display: inline-flex;
@@ -2378,23 +2316,13 @@ tbody tr:last-child td {
   margin-block-start: 5px;
 }
 
-@media (min-width: 1101px) {
-  .topbar > .search-trigger {
-    width: min(560px, 46vw);
-  }
-}
+
 @media (min-width: 1500px) {
-  .topbar {
-    padding-inline: 28px;
-  }
   .navigation-dialog .dialog-inner {
     padding-inline: 20px;
   }
   .page-container {
     padding-block: 55px;
-  }
-  .topbar > .search-trigger {
-    width: 600px;
   }
 }
 @media (max-width: 1100px) {
@@ -2403,16 +2331,6 @@ tbody tr:last-child td {
   }
   .navigation-dialog .dialog-inner {
     padding-inline: 11px;
-  }
-  .topbar {
-    padding-inline: 22px;
-    gap: 16px;
-  }
-  .topbar-actions {
-    gap: 5px;
-  }
-  .topbar-divider {
-    margin-inline: 2px;
   }
   .search-trigger {
     max-width: 450px;
@@ -2450,30 +2368,10 @@ tbody tr:last-child td {
     gap: 10px;
     font-size: 13px;
   }
-  .topbar {
-    padding-inline: 18px;
-    gap: 12px;
-  }
-  .topbar-actions {
-    gap: 2px;
-  }
-  .topbar .icon-button {
-    width: 35px;
-    height: 38px;
-  }
-  .topbar-divider {
-    margin-inline: 4px;
-  }
   .search-trigger {
     font-size: 12px;
     padding-inline: 11px;
     gap: 8px;
-  }
-  .login-button {
-    padding-inline: 10px;
-  }
-  .login-button svg {
-    display: none;
   }
   .account-menu > summary {
     padding-inline-start: 5px;
@@ -2576,16 +2474,6 @@ tbody tr:last-child td {
   .footer-links {
     margin-inline-start: 0;
   }
-  .topbar-brand {
-    width: 34px;
-  }
-  .topbar {
-    padding-inline: 12px;
-    gap: 9px;
-  }
-  .topbar-search {
-    position: static;
-  }
   .topbar-search-panel {
     inset-inline: 12px;
   }
@@ -2597,21 +2485,6 @@ tbody tr:last-child td {
   }
   .search-trigger span {
     font-size: 12px;
-  }
-  .topbar-actions {
-    gap: 1px;
-  }
-  .topbar .icon-button {
-    width: 33px;
-  }
-  .topbar-divider {
-    display: none;
-  }
-  .topbar .login-button {
-    min-height: 35px;
-    font-size: 11px;
-    padding-inline: 10px;
-    white-space: nowrap;
   }
   .account-menu > summary {
     padding-inline: 4px;
@@ -2765,10 +2638,6 @@ tbody tr:last-child td {
   }
 }
 @media (max-width: 420px) {
-  .topbar {
-    gap: 3px;
-    padding-inline: 7px;
-  }
   .search-trigger {
     border: 0;
     background: transparent;
@@ -2780,23 +2649,10 @@ tbody tr:last-child td {
   .search-trigger span {
     max-width: 76px;
   }
-  .topbar-actions .icon-button {
-    width: 32px;
-  }
-  .topbar-actions {
-    gap: 0;
-  }
-  .topbar .login-button {
-    padding-inline: 8px;
-    font-size: 10px;
-  }
   .account-menu > summary .avatar {
     width: 29px;
     height: 29px;
     font-size: 10px;
-  }
-  .mobile-menu {
-    width: 33px;
   }
   .page-container {
     padding: 25px 16px;
