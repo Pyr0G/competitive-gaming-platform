@@ -8,9 +8,11 @@ import {
   type ReactNode,
 } from "react";
 import { guideEn, guidePl } from "./guide";
+import { esportsEn, esportsPl } from "./esports";
 
 const en = {
   ...guideEn,
+  ...esportsEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -587,6 +589,7 @@ const en = {
 
 const pl: Record<keyof typeof en, string> = {
   ...guidePl,
+  ...esportsPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",

@@ -61,3 +61,62 @@ a:hover > .crest,
 .radar-sweep {
   animation: cgp-spin-slow 7s linear infinite;
 }
+
+.status-badge {
+  --status: var(--cgp-text-mute);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--status) 55%, transparent);
+  border-radius: var(--cgp-radius-xs);
+  background: color-mix(in srgb, var(--status) 14%, var(--cgp-ink-1));
+  color: color-mix(in srgb, var(--status) 70%, #fff);
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--cgp-track-wide);
+  line-height: 1;
+  text-transform: uppercase;
+  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+}
+
+.status-live {
+  --status: var(--cgp-red);
+}
+.status-open {
+  --status: var(--cgp-green);
+}
+.status-upcoming {
+  --status: var(--cgp-cyan);
+}
+.status-review {
+  --status: var(--cgp-amber);
+}
+.status-finished {
+  --status: var(--cgp-text-mute);
+}
+.status-closed {
+  --status: #7d8794;
+}
+
+.status-pulse {
+  position: relative;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--status);
+  box-shadow: 0 0 8px var(--status);
+  animation: cgp-pulse 1.4s ease-in-out infinite;
+}
+
+.status-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1px solid var(--status);
+  animation: cgp-ping 1.4s ease-out infinite;
+}
