@@ -12,6 +12,7 @@ import {
   adminPage,
   csrfGuard,
   fail,
+  newId,
   now,
   readJson,
   requireAdmin,
@@ -138,6 +139,72 @@ adminRouter.post("/admin/users/:id/ban", csrfGuard, (c) => moderate(c, "ban"));
 adminRouter.post("/admin/users/:id/unban", csrfGuard, (c) =>
   moderate(c, "unban"),
 );
+
+adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
+  const targetId = parse(idSchema, c.req.param("id"));
+  const body = await readJson(
+    c,
+    z
+      .object({
+        meetingAt: z.string().trim().min(10).max(64),
+        message: z.string().trim().min(3).max(800),
+      })
+      .strict(),
+  );
+  const actorId = c.get("account").id;
+  if (actorId === targetId) fail(403, "FORBIDDEN");
+  await throttle(c, `admin-write:${actorId}`, 30, 60);
+  const target = await c.env.DB.prepare(
+    "SELECT id, username FROM users WHERE id = ? AND banned_at IS NULL AND is_admin = 0",
+  )
+    .bind(targetId)
+    .first<{ id: string; username: string }>();
+  if (!target) fail(404, "NOT_FOUND");
+  const timestamp = now();
+  const reviewId = newId();
+  const notice = `CGP review notice for ${target.username}. Meeting (UTC): ${body.meetingAt}. ${body.message}`;
+  const [low, high] = [actorId, targetId].sort();
+  const conversationId = newId();
+  await c.env.DB.batch([
+    c.env.DB.prepare(
+      `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+    ).bind(
+      reviewId,
+      actorId,
+      targetId,
+      body.meetingAt,
+      body.message,
+      timestamp,
+    ),
+    c.env.DB.prepare(
+      `INSERT INTO admin_actions(actor_id, target_user_id, action, reason, created_at)
+       VALUES (?, ?, 'review_notice', ?, ?)`,
+    ).bind(actorId, targetId, notice.slice(0, 1000), timestamp),
+    c.env.DB.prepare(
+      `INSERT INTO conversations(id, user_low, user_high)
+       SELECT ?, ?, ?
+       WHERE NOT EXISTS(
+         SELECT 1 FROM blocks
+         WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)
+       )
+       ON CONFLICT(user_low, user_high) DO NOTHING`,
+    ).bind(conversationId, low, high, actorId, targetId, targetId, actorId),
+  ]);
+  const conversation = await c.env.DB.prepare(
+    "SELECT id FROM conversations WHERE user_low = ? AND user_high = ?",
+  )
+    .bind(low, high)
+    .first<{ id: string }>();
+  if (!conversation) fail(403, "UNAVAILABLE");
+  await c.env.DB.prepare(
+    `INSERT INTO messages(conversation_id, sender_id, body, client_id)
+     VALUES (?, ?, ?, ?)`,
+  )
+    .bind(conversation.id, actorId, notice, `review:${reviewId}`)
+    .run();
+  return c.json({ ok: true, reviewId });
+});
 
 adminRouter.get("/admin/reports", async (c) => {
   const status = parse(
