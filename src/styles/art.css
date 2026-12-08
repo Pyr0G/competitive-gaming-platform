@@ -1,0 +1,12 @@
+.crest {
+  display: block;
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 6px 10px #0009);
+  transition: transform var(--cgp-base) var(--cgp-ease);
+}
+
+a:hover > .crest,
+.cgp-lift:hover .crest {
+  transform: translateY(-2px) scale(1.04);
+}
