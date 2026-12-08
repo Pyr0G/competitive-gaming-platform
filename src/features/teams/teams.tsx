@@ -12,6 +12,8 @@ import {
 import { json, RequestError } from "../../lib/api";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
+import { EmptyState } from "../../components/esports/EmptyState";
+import { PageBanner } from "../../components/esports/PageBanner";
 import { StatusChip } from "../../components/esports/primitives";
 import { TeamStatusMark } from "../../components/icons/Marks";
 import {
@@ -19,7 +21,6 @@ import {
   Avatar,
   Dialog,
   Loading,
-  PageHeading,
   useAction,
 } from "../../components/ui";
 import { TeamAdminRail } from "./TeamAdminRail";
@@ -115,14 +116,18 @@ export function TeamsPage() {
   }
   return (
     <div className="page-container section-page">
-      <PageHeading eyebrow="nav.teams" title="teams.title" />
-      <div className="section-toolbar">
-        <p className="muted">{t("teams.help")}</p>
-        <button className="button" onClick={openCreate}>
-          <Plus size={17} />
-          {t("teams.create")}
-        </button>
-      </div>
+      <PageBanner
+        eyebrow={t("nav.teams")}
+        title={t("teams.title")}
+        description={t("teams.help")}
+        art="/esports/badge-tournament.jpg"
+        actions={
+          <button className="button" onClick={openCreate}>
+            <Plus size={17} />
+            {t("teams.create")}
+          </button>
+        }
+      />
       <section className="panel">
         <div className="input-with-icon team-search">
           <Search size={18} />
@@ -144,10 +149,11 @@ export function TeamsPage() {
           )}
         </div>
         {shortQuery ? (
-          <div className="empty-state compact">
-            <Search size={28} />
-            <p>{t("search.minimum")}</p>
-          </div>
+          <EmptyState
+            icon={<Search size={28} />}
+            title={t("search.minimum")}
+            help={t("teams.help")}
+          />
         ) : loading ? (
           <Loading />
         ) : error ? (
@@ -157,7 +163,7 @@ export function TeamsPage() {
             {teams.map((team) => (
               <Link
                 to={`/teams/${team.id}`}
-                className="entity-card"
+                className="entity-card cgp-hover-lift"
                 key={team.id}
               >
                 <span className="team-tag">{team.tag}</span>
@@ -175,20 +181,23 @@ export function TeamsPage() {
             ))}
           </div>
         ) : term ? (
-          <div className="empty-state compact">
-            <Users size={28} />
-            <h3>{t("teams.noMatches")}</h3>
-          </div>
+          <EmptyState
+            icon={<Users size={28} />}
+            title={t("teams.noMatches")}
+            help={t("teams.help")}
+          />
         ) : (
-          <div className="empty-state compact">
-            <Users size={28} />
-            <h3>{t("teams.empty")}</h3>
-            <p>{t("teams.emptyHelp")}</p>
-            <button className="button" onClick={openCreate}>
-              <Plus size={17} />
-              {t("teams.create")}
-            </button>
-          </div>
+          <EmptyState
+            icon={<Users size={28} />}
+            title={t("teams.empty")}
+            help={t("teams.emptyHelp")}
+            action={
+              <button className="button" onClick={openCreate}>
+                <Plus size={17} />
+                {t("teams.create")}
+              </button>
+            }
+          />
         )}
         {cursor && (
           <button
