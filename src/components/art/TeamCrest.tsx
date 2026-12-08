@@ -47,8 +47,64 @@ const patterns = [
       <circle cx="50" cy="62" r="18" opacity="0.35" />
     </g>
   ),
+  (accent: string) => (
+    <g fill={accent}>
+      <polygon points="0,20 100,20 100,34 0,34" />
+      <polygon points="0,44 100,44 100,52 0,52" opacity="0.6" />
+      <polygon points="0,62 100,62 100,66 0,66" opacity="0.35" />
+    </g>
+  ),
+  (accent: string) => (
+    <g fill="none" stroke={accent} strokeWidth="7" strokeLinecap="square">
+      <path d="M-5 30 L105 100" />
+      <path d="M-5 10 L105 80" opacity="0.6" />
+      <path d="M-5 50 L105 120" opacity="0.4" />
+    </g>
+  ),
+  (accent: string) => (
+    <g fill={accent}>
+      <polygon points="30,0 44,0 24,70 40,70 20,130 14,130 28,76 12,76" />
+      <polygon
+        points="74,0 88,0 68,70 84,70 64,130 58,130 72,76 56,76"
+        opacity="0.7"
+      />
+    </g>
+  ),
+  (accent: string) => (
+    <g fill={accent}>
+      <polygon points="0,0 100,0 0,100" />
+      <polygon points="0,112 100,28 100,40 0,124" opacity="0.4" />
+    </g>
+  ),
+  (accent: string) => (
+    <g fill="none" stroke={accent} strokeWidth="8">
+      <path d="M0 0 L100 120" />
+      <path d="M100 0 L0 120" />
+    </g>
+  ),
+  (accent: string) => (
+    <g fill={accent}>
+      <path
+        d="M50 14 L62 44 L94 44 L68 64 L78 96 L50 76 L22 96 L32 64 L6 44 L38 44 Z"
+        opacity="0.28"
+      />
+      <path d="M0 78 L50 40 L100 78 V92 L50 54 L0 92 Z" />
+    </g>
+  ),
+  (accent: string) => (
+    <g fill={accent}>
+      <polygon points="50,6 78,34 50,62 22,34" />
+      <polygon points="50,66 70,86 50,106 30,86" opacity="0.55" />
+    </g>
+  ),
+  (accent: string) => (
+    <g fill={accent}>
+      <polygon points="0,0 44,0 44,130 0,130" opacity="0.85" />
+      <polygon points="56,0 62,0 62,130 56,130" />
+      <polygon points="68,0 72,0 72,130 68,130" opacity="0.6" />
+    </g>
+  ),
 ] as const;
-
 export function crestTag(name: string) {
   const words = name
     .normalize("NFKD")
@@ -82,6 +138,7 @@ export function TeamCrest({
   const accentHue = (hue + pick(hueShifts, hash, 3)) % 360;
   const shape = pick(shields, hash, 5);
   const pattern = pick(patterns, hash, 9);
+  const border = (hash >>> 13) % 3;
   const label = (tag?.trim() || crestTag(name)).slice(0, 4).toUpperCase();
   const fontSize = label.length <= 2 ? 36 : label.length === 3 ? 29 : 23;
   const accent = `hsl(${accentHue} 92% 58%)`;
@@ -129,14 +186,46 @@ export function TeamCrest({
         strokeWidth="5"
         strokeLinejoin="round"
       />
-      <path
-        d={shape}
-        fill="none"
-        stroke="#000"
-        strokeOpacity="0.55"
-        strokeWidth="1.2"
-        transform="translate(50 60) scale(0.86) translate(-50 -60)"
-      />
+      {border === 0 && (
+        <path
+          d={shape}
+          fill="none"
+          stroke="#000"
+          strokeOpacity="0.55"
+          strokeWidth="1.2"
+          transform="translate(50 60) scale(0.86) translate(-50 -60)"
+        />
+      )}
+      {border === 1 && (
+        <>
+          <path
+            d={shape}
+            fill="none"
+            stroke={`url(#${uid}-rim)`}
+            strokeWidth="1.8"
+            transform="translate(50 60) scale(0.84) translate(-50 -60)"
+          />
+          <path
+            d={shape}
+            fill="none"
+            stroke="#000"
+            strokeOpacity="0.5"
+            strokeWidth="2"
+            transform="translate(50 60) scale(0.9) translate(-50 -60)"
+          />
+        </>
+      )}
+      {border === 2 && (
+        <path
+          d={shape}
+          fill="none"
+          stroke={accent}
+          strokeOpacity="0.8"
+          strokeWidth="1.6"
+          strokeDasharray="3 3"
+          transform="translate(50 60) scale(0.87) translate(-50 -60)"
+        />
+      )}
       <text
         x="50"
         y="72"
