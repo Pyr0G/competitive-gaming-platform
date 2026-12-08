@@ -7,6 +7,9 @@ import "./styles/tokens.css";
 import "./styles/styles.css";
 import "./styles/motion.css";
 import "./styles/esports.css";
+import "./styles/news.css";
+import "./styles/team-admin.css";
+import "./styles/shell-esports.css";
 import "./styles/guide.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
