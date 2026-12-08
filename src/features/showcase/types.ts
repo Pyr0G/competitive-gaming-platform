@@ -57,12 +57,7 @@ export type ShowcaseTournament = {
 };
 
 export type NewsTheme =
-  | "tournament"
-  | "patch"
-  | "transfer"
-  | "community"
-  | "interview"
-  | "guide";
+  "tournament" | "patch" | "transfer" | "community" | "interview" | "guide";
 
 export type ShowcaseNews = {
   id: string;

@@ -36,12 +36,7 @@ export const showcaseTournaments: ShowcaseTournament[] = [
     format: { en: "Round robin · BO1", pl: "Każdy z każdym · BO1" },
     tone: "violet",
     backdrop: "hex",
-    participants: [
-      "polar-echo",
-      "neon-havoc",
-      "apex-rift",
-      "pixel-reapers",
-    ],
+    participants: ["polar-echo", "neon-havoc", "apex-rift", "pixel-reapers"],
   },
   {
     id: "night-cup",
@@ -52,10 +47,18 @@ export const showcaseTournaments: ShowcaseTournament[] = [
     filled: 14,
     prizePool: 1500,
     startsAt: "2026-12-13T21:00:00+01:00",
-    format: { en: "Single elimination · BO1", pl: "Pojedyncza eliminacja · BO1" },
+    format: {
+      en: "Single elimination · BO1",
+      pl: "Pojedyncza eliminacja · BO1",
+    },
     tone: "cyan",
     backdrop: "arena",
-    participants: ["nova-strike", "black-mamba", "orbital-kings", "dust-runners"],
+    participants: [
+      "nova-strike",
+      "black-mamba",
+      "orbital-kings",
+      "dust-runners",
+    ],
   },
   {
     id: "valorant-showdown",
@@ -94,7 +97,10 @@ export const showcaseTournaments: ShowcaseTournament[] = [
     filled: 6,
     prizePool: 10000,
     startsAt: "2026-12-30T18:00:00+01:00",
-    format: { en: "Group stage + double elimination", pl: "Grupy + podwójna eliminacja" },
+    format: {
+      en: "Group stage + double elimination",
+      pl: "Grupy + podwójna eliminacja",
+    },
     tone: "red",
     backdrop: "arena",
     participants: ["crimson-wolves", "iron-vanguard", "nova-strike"],
