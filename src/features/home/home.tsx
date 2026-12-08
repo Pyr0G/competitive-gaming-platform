@@ -1,58 +1,72 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ComponentType, type SVGProps } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowUpRight,
-  Newspaper,
   Trophy,
   Users,
   UserRoundSearch,
-  ChartNoAxesColumnIncreasing,
 } from "lucide-react";
 import type { Post, PostsResponse } from "../../../shared/contracts";
 import { RequestError } from "../../lib/api";
-import { postBannerUrl } from "../../../shared/post-banner";
 import { BrandLogo } from "../../components/BrandLogo";
+import {
+  CrosshairMark,
+  RankMark,
+  TrophyMark,
+} from "../../components/icons/Marks";
+import {
+  LivePill,
+  RailLink,
+  SectionEyebrow,
+} from "../../components/esports/primitives";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import { Alert, Loading } from "../../components/ui";
+import { NewsPortal } from "./news";
 
-const shortcuts = [
-  { to: "/tournaments", key: "nav.tournaments", icon: Trophy },
-  { to: "/teams", key: "nav.teams", icon: Users },
-  { to: "/recruitment", key: "nav.recruitment", icon: UserRoundSearch },
-  {
-    to: "/rankings",
-    key: "nav.rankings",
-    icon: ChartNoAxesColumnIncreasing,
-  },
-] as const;
+type MarkComponent = ComponentType<SVGProps<SVGSVGElement> & { title?: string }>;
+
+const shortcuts: {
+  to: string;
+  key:
+    | "nav.tournaments"
+    | "nav.teams"
+    | "nav.recruitment"
+    | "nav.rankings";
+  Mark: MarkComponent | typeof Users;
+  lucide?: boolean;
+}[] = [
+  { to: "/tournaments", key: "nav.tournaments", Mark: TrophyMark },
+  { to: "/teams", key: "nav.teams", Mark: CrosshairMark },
+  { to: "/recruitment", key: "nav.recruitment", Mark: Users, lucide: true },
+  { to: "/rankings", key: "nav.rankings", Mark: RankMark },
+];
 
 const rails = [
   {
-    key: "home.rail.find",
-    hint: "home.rail.findHint",
+    key: "home.rail.find" as const,
+    hint: "home.rail.findHint" as const,
     index: "01",
     to: "/recruitment",
     art: "/home/rail-find.jpg",
   },
   {
-    key: "home.rail.build",
-    hint: "home.rail.buildHint",
+    key: "home.rail.build" as const,
+    hint: "home.rail.buildHint" as const,
     index: "02",
     to: "/teams",
     art: "/home/rail-build.jpg",
   },
   {
-    key: "home.rail.compete",
-    hint: "home.rail.competeHint",
+    key: "home.rail.compete" as const,
+    hint: "home.rail.competeHint" as const,
     index: "03",
     to: "/tournaments",
     art: "/home/rail-compete.jpg",
   },
-] as const;
+];
 
 export function HomePage() {
-  const { t, date } = useLocale();
+  const { t } = useLocale();
   const { request, account } = useSession();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,9 +86,6 @@ export function HomePage() {
       });
     return () => controller.abort();
   }, [request]);
-  const featured = posts[0] ?? null;
-  const rest = posts.slice(1, 4);
-  const featuredBannerSrc = postBannerUrl(featured?.bannerUrl);
   return (
     <div className="page-container home-page">
       <section className="home-hero">
@@ -89,9 +100,13 @@ export function HomePage() {
         />
         <div className="home-hero-shade" />
         <div className="home-hero-main">
-          <div className="home-hero-copy">
+          <div className="home-hero-copy cgp-enter">
             <div className="home-hero-brand">
               <BrandLogo variant="full" />
+            </div>
+            <SectionEyebrow>{t("home.stageEyebrow")}</SectionEyebrow>
+            <div className="home-hero-kicker">
+              <LivePill label={t("home.liveDesk")} />
             </div>
             <h1>{t("home.title")}</h1>
             <p className="section-description">{t("home.lead")}</p>
@@ -103,6 +118,7 @@ export function HomePage() {
                     {t("home.ctaTeams")}
                   </Link>
                   <Link to="/recruitment" className="button button-secondary">
+                    <UserRoundSearch size={17} />
                     {t("home.ctaRecruit")}
                   </Link>
                 </>
@@ -119,38 +135,36 @@ export function HomePage() {
                 </>
               )}
               <Link to="/guide" className="button button-secondary">
+                <Trophy size={17} />
                 {t("home.ctaGuide")}
               </Link>
             </div>
           </div>
           <nav className="home-hero-rails" aria-label={t("home.rails")}>
             {rails.map((rail) => (
-              <Link className="home-hero-rail" to={rail.to} key={rail.key}>
-                <img
-                  src={rail.art}
-                  alt=""
-                  width={240}
-                  height={240}
-                  decoding="async"
-                  loading="lazy"
-                />
-                <span className="home-hero-rail-copy">
-                  <small>{rail.index}</small>
-                  <strong>{t(rail.key)}</strong>
-                  <em>{t(rail.hint)}</em>
-                </span>
-              </Link>
+              <RailLink
+                key={rail.key}
+                to={rail.to}
+                index={rail.index}
+                title={t(rail.key)}
+                hint={t(rail.hint)}
+                art={rail.art}
+              />
             ))}
           </nav>
         </div>
       </section>
 
-      <section className="home-news panel" id="updates">
-        <header className="home-section-header">
-          <div>
-            <h2>{t("home.news")}</h2>
-            <p className="muted">{t("home.newsHelp")}</p>
-            {account?.isAdmin && (
+      <section
+        className="home-news-shell cgp-enter cgp-enter-delay-1"
+        id="updates"
+      >
+        <NewsPortal
+          posts={posts}
+          loading={loading}
+          error={error}
+          adminSlot={
+            account?.isAdmin ? (
               <div className="admin-inline">
                 <Link
                   to="/admin"
@@ -159,75 +173,24 @@ export function HomePage() {
                   {t("admin.manageUpdates")}
                 </Link>
               </div>
-            )}
-          </div>
-          <Newspaper size={22} />
-        </header>
-        {loading ? (
-          <Loading />
-        ) : error ? (
-          <Alert code={error} />
-        ) : featured ? (
-          <div className="home-news-grid">
-            <article className="home-news-featured">
-              {featuredBannerSrc && (
-                <img className="post-banner" src={featuredBannerSrc} alt="" />
-              )}
-              <p className="muted">
-                {date(featured.createdAt)} · {featured.authorUsername}
-                {featured.updatedAt !== featured.createdAt
-                  ? ` · ${t("home.newsEdited", { date: date(featured.updatedAt) })}`
-                  : ""}
-              </p>
-              <h3>{featured.title}</h3>
-              <p className="user-content">{featured.body}</p>
-            </article>
-            {rest.length > 0 && (
-              <div className="home-news-list">
-                {rest.map((post) => {
-                  const bannerSrc = postBannerUrl(post.bannerUrl);
-                  return (
-                    <article key={post.id}>
-                      {bannerSrc && (
-                        <img className="post-banner" src={bannerSrc} alt="" />
-                      )}
-                      <p className="muted">
-                        {date(post.createdAt)}
-                        {post.updatedAt !== post.createdAt
-                          ? ` · ${t("home.newsEdited", { date: date(post.updatedAt) })}`
-                          : ""}
-                      </p>
-                      <h4>{post.title}</h4>
-                      <p className="user-content">{post.body}</p>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="home-news-empty">
-            <Newspaper size={28} />
-            <h3>{t("home.newsEmpty")}</h3>
-            <p className="muted">{t("home.newsEmptyHelp")}</p>
-          </div>
-        )}
+            ) : null
+          }
+        />
       </section>
 
-      <section className="home-shortcuts">
-        {shortcuts.map(({ to, key, icon: Icon }) => (
-          <Link to={to} className="home-shortcut panel" key={to}>
-            <Icon size={20} />
+      <section className="home-shortcuts cgp-enter cgp-enter-delay-2">
+        {shortcuts.map(({ to, key, Mark, lucide }) => (
+          <Link to={to} className="home-shortcut panel cgp-hover-lift" key={to}>
+            {lucide ? (
+              <Users size={22} />
+            ) : (
+              <Mark className="cgp-mark" />
+            )}
             <span>{t(key)}</span>
-            <ChevronLabel />
+            <small>{t("home.open")}</small>
           </Link>
         ))}
       </section>
     </div>
   );
-}
-
-function ChevronLabel() {
-  const { t } = useLocale();
-  return <small>{t("home.open")}</small>;
 }
