@@ -1,0 +1,103 @@
+@keyframes cgp-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cgp-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes cgp-slide-right {
+  from {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes cgp-pulse-live {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 0 0 #ff3b4a66;
+  }
+  50% {
+    opacity: 0.72;
+    box-shadow: 0 0 0 8px #ff3b4a00;
+  }
+}
+
+@keyframes cgp-shimmer {
+  0% {
+    background-position: 200% 0;
+  }
+  100% {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes cgp-scan {
+  0%,
+  100% {
+    transform: translateY(-30%);
+  }
+  50% {
+    transform: translateY(140%);
+  }
+}
+
+.cgp-enter {
+  animation: cgp-fade-up var(--cgp-duration-slow) var(--cgp-ease-out) both;
+}
+
+.cgp-enter-delay-1 {
+  animation-delay: 60ms;
+}
+
+.cgp-enter-delay-2 {
+  animation-delay: 120ms;
+}
+
+.cgp-enter-delay-3 {
+  animation-delay: 180ms;
+}
+
+.cgp-hover-lift {
+  transition:
+    transform var(--cgp-duration) var(--cgp-ease-out),
+    border-color var(--cgp-duration) var(--cgp-ease-out),
+    box-shadow var(--cgp-duration) var(--cgp-ease-out),
+    background var(--cgp-duration) var(--cgp-ease-out);
+}
+
+.cgp-hover-lift:hover {
+  transform: translateY(-3px);
+  box-shadow: var(--cgp-shadow-soft);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cgp-enter,
+  .cgp-enter-delay-1,
+  .cgp-enter-delay-2,
+  .cgp-enter-delay-3,
+  .cgp-hover-lift,
+  .cgp-hover-lift:hover {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
