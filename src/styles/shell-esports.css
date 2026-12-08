@@ -1,0 +1,74 @@
+.app-shell.shell-esports .topbar {
+  border-block-end: 1px solid #ff465522;
+  background: linear-gradient(180deg, #0c141de8, #0a1118f2);
+  backdrop-filter: blur(16px);
+}
+
+.app-shell.shell-esports .topbar-home {
+  position: relative;
+}
+
+.app-shell.shell-esports .topbar-home:after {
+  content: "";
+  position: absolute;
+  inset-inline: 8px;
+  inset-block-end: 8px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--cgp-accent), transparent);
+  opacity: 0;
+  transition: opacity var(--cgp-duration) var(--cgp-ease-out);
+}
+
+.app-shell.shell-esports .topbar-home:hover:after {
+  opacity: 1;
+}
+
+.app-shell.shell-esports .search-trigger {
+  border-color: #2f455a;
+  background: linear-gradient(180deg, #101923, #0c141d);
+}
+
+.app-shell.shell-esports .search-trigger.is-open {
+  border-color: #ff465588;
+  box-shadow: var(--cgp-glow-accent);
+}
+
+.app-shell.shell-esports .navigation a {
+  border: 1px solid transparent;
+  border-radius: 10px;
+  transition:
+    background var(--cgp-duration) var(--cgp-ease-out),
+    border-color var(--cgp-duration) var(--cgp-ease-out),
+    transform var(--cgp-duration) var(--cgp-ease-out);
+}
+
+.app-shell.shell-esports .navigation a:hover {
+  border-color: #ff465533;
+  background: #ff465512;
+  transform: translateX(3px);
+}
+
+.app-shell.shell-esports .navigation a.active {
+  border-color: #ff465555;
+  background: linear-gradient(90deg, #ff465522, transparent);
+  box-shadow: inset 3px 0 0 var(--cgp-accent);
+}
+
+.app-shell.shell-esports .workspace {
+  background:
+    radial-gradient(700px 280px at 10% -10%, #ff465514, transparent 55%),
+    radial-gradient(640px 260px at 90% 0%, #4ce1ff10, transparent 50%);
+}
+
+.home-hero-kicker {
+  display: flex;
+  gap: 10px;
+  margin-block: 2px 0;
+}
+
+.home-news-shell {
+  padding: 22px;
+  border: 1px solid var(--cgp-stroke);
+  border-radius: var(--cgp-radius-lg);
+  background: linear-gradient(160deg, #121c28, #0c141d);
+}
