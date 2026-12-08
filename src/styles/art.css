@@ -10,3 +10,14 @@ a:hover > .crest,
 .cgp-lift:hover .crest {
   transform: translateY(-2px) scale(1.04);
 }
+
+.rank-badge {
+  display: block;
+  flex: none;
+  overflow: visible;
+  filter: drop-shadow(0 4px 8px #0009) drop-shadow(0 0 10px color-mix(in srgb, var(--rank-glow) 45%, transparent));
+}
+
+.rank-badge-champion {
+  animation: cgp-float 4s ease-in-out infinite;
+}
