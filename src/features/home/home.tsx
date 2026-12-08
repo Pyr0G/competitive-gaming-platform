@@ -1,32 +1,53 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import {
-  ArrowUpRight,
-  Newspaper,
-  Trophy,
-  Users,
-  UserRoundSearch,
-  ChartNoAxesColumnIncreasing,
-} from "lucide-react";
-import type { Post, PostsResponse } from "../../../shared/contracts";
-import { RequestError } from "../../lib/api";
-import { postBannerUrl } from "../../../shared/post-banner";
+import { ArrowUpRight, Users } from "lucide-react";
 import { BrandLogo } from "../../components/BrandLogo";
+import { EsportsIcon, type IconName } from "../../components/art/EsportsIcon";
+import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import { Alert, Loading } from "../../components/ui";
+import { Loading } from "../../components/ui";
+import { NewsSlider } from "../news/NewsSlider";
+import { useNewsSlides } from "../news/slides";
+import { TournamentCard } from "../tournaments/TournamentCard";
+import { showcaseTeams, showcaseTournaments, winRate } from "../showcase";
+import { MatchTicker } from "./MatchTicker";
 
 const shortcuts = [
-  { to: "/tournaments", key: "nav.tournaments", icon: Trophy },
-  { to: "/teams", key: "nav.teams", icon: Users },
-  { to: "/recruitment", key: "nav.recruitment", icon: UserRoundSearch },
+  {
+    to: "/tournaments",
+    key: "nav.tournaments",
+    hint: "home.tileTournaments",
+    icon: "trophy",
+    tone: "red",
+  },
+  {
+    to: "/teams",
+    key: "nav.teams",
+    hint: "home.tileTeams",
+    icon: "teams",
+    tone: "cyan",
+  },
+  {
+    to: "/recruitment",
+    key: "nav.recruitment",
+    hint: "home.tileRecruitment",
+    icon: "recruit",
+    tone: "green",
+  },
   {
     to: "/rankings",
     key: "nav.rankings",
-    icon: ChartNoAxesColumnIncreasing,
+    hint: "home.tileRankings",
+    icon: "ranking",
+    tone: "gold",
   },
-] as const;
-
+] as const satisfies readonly {
+  to: string;
+  key: string;
+  hint: string;
+  icon: IconName;
+  tone: "red" | "cyan" | "green" | "gold";
+}[];
 const rails = [
   {
     key: "home.rail.find",
@@ -52,31 +73,18 @@ const rails = [
 ] as const;
 
 export function HomePage() {
-  const { t, date } = useLocale();
-  const { request, account } = useSession();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const controller = new AbortController();
-    request<PostsResponse>("/posts", { signal: controller.signal })
-      .then((result) => {
-        if (!controller.signal.aborted) setPosts(result.posts);
-      })
-      .catch((failure) => {
-        if (!controller.signal.aborted)
-          setError(failure instanceof RequestError ? failure.code : "generic");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [request]);
-  const featured = posts[0] ?? null;
-  const rest = posts.slice(1, 4);
-  const featuredBannerSrc = postBannerUrl(featured?.bannerUrl);
+  const { t } = useLocale();
+  const { account } = useSession();
+  const { slides, loading } = useNewsSlides();
+  const featured = showcaseTournaments.filter(
+    (item) => item.status !== "upcoming",
+  );
+  const topTeams = [...showcaseTeams]
+    .sort((a, b) => b.rating - a.rating)
+    .slice(0, 5);
   return (
     <div className="page-container home-page">
+      <MatchTicker />
       <section className="home-hero">
         <img
           className="home-hero-art"
@@ -145,89 +153,81 @@ export function HomePage() {
         </div>
       </section>
 
-      <section className="home-news panel" id="updates">
-        <header className="home-section-header">
+      <section className="home-block" id="updates">
+        <header className="home-block-head">
           <div>
+            <span className="home-block-eyebrow">{t("home.newsEyebrow")}</span>
             <h2>{t("home.news")}</h2>
-            <p className="muted">{t("home.newsHelp")}</p>
-            {account?.isAdmin && (
-              <div className="admin-inline">
-                <Link
-                  to="/admin"
-                  className="button button-secondary button-small"
-                >
-                  {t("admin.manageUpdates")}
-                </Link>
-              </div>
-            )}
           </div>
-          <Newspaper size={22} />
+          {account?.isAdmin && (
+            <Link to="/admin" className="button button-secondary button-small">
+              {t("admin.manageUpdates")}
+            </Link>
+          )}
         </header>
-        {loading ? (
-          <Loading />
-        ) : error ? (
-          <Alert code={error} />
-        ) : featured ? (
-          <div className="home-news-grid">
-            <article className="home-news-featured">
-              {featuredBannerSrc && (
-                <img className="post-banner" src={featuredBannerSrc} alt="" />
-              )}
-              <p className="muted">
-                {date(featured.createdAt)} · {featured.authorUsername}
-                {featured.updatedAt !== featured.createdAt
-                  ? ` · ${t("home.newsEdited", { date: date(featured.updatedAt) })}`
-                  : ""}
-              </p>
-              <h3>{featured.title}</h3>
-              <p className="user-content">{featured.body}</p>
-            </article>
-            {rest.length > 0 && (
-              <div className="home-news-list">
-                {rest.map((post) => {
-                  const bannerSrc = postBannerUrl(post.bannerUrl);
-                  return (
-                    <article key={post.id}>
-                      {bannerSrc && (
-                        <img className="post-banner" src={bannerSrc} alt="" />
-                      )}
-                      <p className="muted">
-                        {date(post.createdAt)}
-                        {post.updatedAt !== post.createdAt
-                          ? ` · ${t("home.newsEdited", { date: date(post.updatedAt) })}`
-                          : ""}
-                      </p>
-                      <h4>{post.title}</h4>
-                      <p className="user-content">{post.body}</p>
-                    </article>
-                  );
-                })}
-              </div>
-            )}
-          </div>
-        ) : (
-          <div className="home-news-empty">
-            <Newspaper size={28} />
-            <h3>{t("home.newsEmpty")}</h3>
-            <p className="muted">{t("home.newsEmptyHelp")}</p>
-          </div>
-        )}
+        {loading ? <Loading /> : <NewsSlider slides={slides} />}
       </section>
 
-      <section className="home-shortcuts">
-        {shortcuts.map(({ to, key, icon: Icon }) => (
-          <Link to={to} className="home-shortcut panel" key={to}>
-            <Icon size={20} />
-            <span>{t(key)}</span>
-            <ChevronLabel />
+      <section className="home-block">
+        <header className="home-block-head">
+          <div>
+            <span className="home-block-eyebrow">{t("home.liveEyebrow")}</span>
+            <h2>{t("home.liveTitle")}</h2>
+          </div>
+          <Link to="/tournaments" className="card-link">
+            {t("home.allTournaments")}
+            <ArrowUpRight size={15} aria-hidden="true" />
+          </Link>
+        </header>
+        <div className="card-grid cgp-stagger">
+          {featured.slice(0, 3).map((item) => (
+            <TournamentCard tournament={item} key={item.id} />
+          ))}
+        </div>
+      </section>
+
+      <section className="home-block">
+        <header className="home-block-head">
+          <div>
+            <span className="home-block-eyebrow">{t("home.topEyebrow")}</span>
+            <h2>{t("home.topTitle")}</h2>
+          </div>
+          <Link to="/rankings" className="card-link">
+            {t("home.fullRanking")}
+            <ArrowUpRight size={15} aria-hidden="true" />
+          </Link>
+        </header>
+        <ol className="top-strip cgp-stagger">
+          {topTeams.map((team, index) => (
+            <li key={team.id}>
+              <Link
+                to={`/teams/${team.id}`}
+                className="top-strip-item cgp-lift"
+              >
+                <span className="top-strip-place">{index + 1}</span>
+                <TeamCrest name={team.name} tag={team.tag} size={52} />
+                <strong>{team.name}</strong>
+                <small>
+                  {team.rating} · {winRate(team)}%
+                </small>
+              </Link>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section className="home-tiles">
+        {shortcuts.map(({ to, key, hint, icon, tone }) => (
+          <Link to={to} className="home-tile cgp-lift" key={to}>
+            <EsportsIcon name={icon} tone={tone} size={56} />
+            <div>
+              <strong>{t(key)}</strong>
+              <small>{t(hint)}</small>
+            </div>
+            <ArrowUpRight size={18} aria-hidden="true" />
           </Link>
         ))}
       </section>
     </div>
   );
-}
-
-function ChevronLabel() {
-  const { t } = useLocale();
-  return <small>{t("home.open")}</small>;
 }

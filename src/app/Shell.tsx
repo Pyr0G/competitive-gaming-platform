@@ -45,6 +45,7 @@ import { AdminPage } from "../features/admin/admin";
 import { GuidePage } from "../features/guide/guide";
 import { DesignPage } from "../features/design/design";
 import { HomePage } from "../features/home/home";
+import { NewsArticlePage } from "../features/news/article";
 import { RankingsPage } from "../features/rankings/rankings";
 import { RecruitmentPage } from "../features/recruitment/recruitment";
 import { TeamPage, TeamsPage } from "../features/teams/teams";
@@ -328,6 +329,7 @@ export function Shell() {
           ) : (
             <Routes>
               <Route path="/" element={<HomePage />} />
+              <Route path="/news/:id" element={<NewsArticlePage />} />
               <Route path="/tournaments" element={<TournamentsPage />} />
               <Route path="/teams" element={<TeamsPage />} />
               <Route

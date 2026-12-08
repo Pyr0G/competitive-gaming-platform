@@ -9,10 +9,12 @@ import {
 } from "react";
 import { guideEn, guidePl } from "./guide";
 import { esportsEn, esportsPl } from "./esports";
+import { pagesEn, pagesPl } from "./pages";
 
 const en = {
   ...guideEn,
   ...esportsEn,
+  ...pagesEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -590,6 +592,7 @@ const en = {
 const pl: Record<keyof typeof en, string> = {
   ...guidePl,
   ...esportsPl,
+  ...pagesPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",

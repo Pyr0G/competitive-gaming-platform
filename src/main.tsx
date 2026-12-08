@@ -10,6 +10,11 @@ import "./styles/motion.css";
 import "./styles/art.css";
 import "./styles/shell.css";
 import "./styles/design.css";
+import "./styles/banner.css";
+import "./styles/ticker.css";
+import "./styles/news.css";
+import "./styles/cards.css";
+import "./styles/home.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
