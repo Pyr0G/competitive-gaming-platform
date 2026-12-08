@@ -2,8 +2,18 @@ import { useId } from "react";
 
 const metals = {
   gold: { light: "#fff3b0", mid: "#ffc800", dark: "#9a6200", glow: "#ffc800" },
-  silver: { light: "#ffffff", mid: "#b6c3d0", dark: "#4a5a6c", glow: "#c9d3dc" },
-  bronze: { light: "#f7c9a0", mid: "#cd8444", dark: "#64310f", glow: "#d08a52" },
+  silver: {
+    light: "#ffffff",
+    mid: "#b6c3d0",
+    dark: "#4a5a6c",
+    glow: "#c9d3dc",
+  },
+  bronze: {
+    light: "#f7c9a0",
+    mid: "#cd8444",
+    dark: "#64310f",
+    glow: "#d08a52",
+  },
 } as const;
 
 export type TrophyMetal = keyof typeof metals;
@@ -47,7 +57,12 @@ export function TrophyArt({
         </linearGradient>
       </defs>
       <ellipse cx="100" cy="226" rx="70" ry="8" fill="#000" opacity="0.5" />
-      <g fill="none" stroke={`url(#${uid}-vertical)`} strokeWidth="9" strokeLinecap="round">
+      <g
+        fill="none"
+        stroke={`url(#${uid}-vertical)`}
+        strokeWidth="9"
+        strokeLinecap="round"
+      >
         <path d="M46 52 C14 52 12 104 62 116" />
         <path d="M154 52 C186 52 188 104 138 116" />
       </g>
@@ -82,10 +97,7 @@ export function TrophyArt({
         strokeLinejoin="round"
       />
       <rect x="90" y="146" width="20" height="30" fill={`url(#${uid}-body)`} />
-      <path
-        d="M76 176 H124 L130 188 H70 Z"
-        fill={`url(#${uid}-vertical)`}
-      />
+      <path d="M76 176 H124 L130 188 H70 Z" fill={`url(#${uid}-vertical)`} />
       <path d="M52 188 H148 L158 218 H42 Z" fill={`url(#${uid}-base)`} />
       <path
         d="M52 188 H148"
@@ -93,11 +105,28 @@ export function TrophyArt({
         strokeWidth="3"
         strokeLinecap="round"
       />
-      <rect x="82" y="198" width="36" height="9" rx="2" fill={palette.mid} opacity="0.85" />
+      <rect
+        x="82"
+        y="198"
+        width="36"
+        height="9"
+        rx="2"
+        fill={palette.mid}
+        opacity="0.85"
+      />
       <g fill="#fff">
-        <path d="M30 20 L33 28 L41 31 L33 34 L30 42 L27 34 L19 31 L27 28 Z" opacity="0.9" />
-        <path d="M170 150 L172 156 L178 158 L172 160 L170 166 L168 160 L162 158 L168 156 Z" opacity="0.7" />
-        <path d="M164 14 L166 19 L171 21 L166 23 L164 28 L162 23 L157 21 L162 19 Z" opacity="0.8" />
+        <path
+          d="M30 20 L33 28 L41 31 L33 34 L30 42 L27 34 L19 31 L27 28 Z"
+          opacity="0.9"
+        />
+        <path
+          d="M170 150 L172 156 L178 158 L172 160 L170 166 L168 160 L162 158 L168 156 Z"
+          opacity="0.7"
+        />
+        <path
+          d="M164 14 L166 19 L171 21 L166 23 L164 28 L162 23 L157 21 L162 19 Z"
+          opacity="0.8"
+        />
       </g>
     </svg>
   );

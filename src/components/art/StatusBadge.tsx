@@ -1,4 +1,11 @@
-import { CircleCheck, Clock3, Lock, ShieldAlert, Swords, Trophy } from "lucide-react";
+import {
+  CircleCheck,
+  Clock3,
+  Lock,
+  ShieldAlert,
+  Swords,
+  Trophy,
+} from "lucide-react";
 import { useLocale, type MessageKey } from "../../i18n";
 
 const statuses = {

@@ -10,11 +10,35 @@ function Tactical({ uid }: { uid: string }) {
   return (
     <>
       <defs>
-        <pattern id={`${uid}-grid`} width="40" height="40" patternUnits="userSpaceOnUse">
-          <path d="M40 0 H0 V40" fill="none" stroke="#fff" strokeOpacity="0.07" />
+        <pattern
+          id={`${uid}-grid`}
+          width="40"
+          height="40"
+          patternUnits="userSpaceOnUse"
+        >
+          <path
+            d="M40 0 H0 V40"
+            fill="none"
+            stroke="#fff"
+            strokeOpacity="0.07"
+          />
         </pattern>
-        <pattern id={`${uid}-hatch`} width="12" height="12" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-          <line x1="0" y1="0" x2="0" y2="12" stroke="currentColor" strokeOpacity="0.35" strokeWidth="3" />
+        <pattern
+          id={`${uid}-hatch`}
+          width="12"
+          height="12"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <line
+            x1="0"
+            y1="0"
+            x2="0"
+            y2="12"
+            stroke="currentColor"
+            strokeOpacity="0.35"
+            strokeWidth="3"
+          />
         </pattern>
         <radialGradient id={`${uid}-glow`} cx="0.82" cy="0.1" r="0.8">
           <stop offset="0" stopColor="currentColor" stopOpacity="0.38" />
@@ -31,8 +55,19 @@ function Tactical({ uid }: { uid: string }) {
       <rect width="1200" height="400" fill={`url(#${uid}-glow)`} />
       <rect width="1200" height="400" fill={`url(#${uid}-grid)`} />
       <g mask={`url(#${uid}-mask)`}>
-        <rect x="760" y="0" width="440" height="400" fill={`url(#${uid}-hatch)`} />
-        <g fill="none" stroke="currentColor" strokeOpacity="0.55" strokeWidth="1.5">
+        <rect
+          x="760"
+          y="0"
+          width="440"
+          height="400"
+          fill={`url(#${uid}-hatch)`}
+        />
+        <g
+          fill="none"
+          stroke="currentColor"
+          strokeOpacity="0.55"
+          strokeWidth="1.5"
+        >
           <circle cx="980" cy="200" r="150" />
           <circle cx="980" cy="200" r="100" strokeDasharray="4 8" />
           <circle cx="980" cy="200" r="48" />
@@ -44,7 +79,12 @@ function Tactical({ uid }: { uid: string }) {
           <rect x="902" y="262" width="8" height="8" />
         </g>
       </g>
-      <g fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="square">
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="3"
+        strokeLinecap="square"
+      >
         <path d="M24 56 V24 H56" />
         <path d="M1176 56 V24 H1144" />
         <path d="M24 344 V376 H56" />
@@ -58,7 +98,12 @@ function Hex({ uid }: { uid: string }) {
   return (
     <>
       <defs>
-        <pattern id={`${uid}-hex`} width="52" height="90" patternUnits="userSpaceOnUse">
+        <pattern
+          id={`${uid}-hex`}
+          width="52"
+          height="90"
+          patternUnits="userSpaceOnUse"
+        >
           <path
             d={`${hexagon(26, 30)} ${hexagon(0, 75)} ${hexagon(52, 75)}`}
             fill="none"
@@ -80,7 +125,12 @@ function Hex({ uid }: { uid: string }) {
         </radialGradient>
       </defs>
       <rect width="1200" height="400" fill={`url(#${uid}-glow)`} />
-      <rect width="1200" height="400" fill={`url(#${uid}-hex)`} mask={`url(#${uid}-mask)`} />
+      <rect
+        width="1200"
+        height="400"
+        fill={`url(#${uid}-hex)`}
+        mask={`url(#${uid}-mask)`}
+      />
       <g fill="currentColor">
         <path d={hexagon(900, 140)} opacity="0.22" />
         <path d={hexagon(952, 170)} opacity="0.12" />
@@ -122,17 +172,39 @@ function Arena({ uid }: { uid: string }) {
           />
         );
       })}
-      <line x1="0" y1="290" x2="1200" y2="290" stroke="currentColor" strokeOpacity="0.9" strokeWidth="1.5" />
+      <line
+        x1="0"
+        y1="290"
+        x2="1200"
+        y2="290"
+        stroke="currentColor"
+        strokeOpacity="0.9"
+        strokeWidth="1.5"
+      />
       <g stroke="currentColor" strokeOpacity="0.5" strokeWidth="1">
         {floor.map((index) => {
           const x = 600 + (index - 6) * 200;
-          return <line key={index} x1={600 + (index - 6) * 24} y1="290" x2={x} y2="400" />;
+          return (
+            <line
+              key={index}
+              x1={600 + (index - 6) * 24}
+              y1="290"
+              x2={x}
+              y2="400"
+            />
+          );
         })}
         {[304, 322, 346, 378].map((y) => (
           <line key={y} x1="0" y1={y} x2="1200" y2={y} />
         ))}
       </g>
-      <rect y="290" width="1200" height="110" fill={`url(#${uid}-floor)`} opacity="0.25" />
+      <rect
+        y="290"
+        width="1200"
+        height="110"
+        fill={`url(#${uid}-floor)`}
+        opacity="0.25"
+      />
     </>
   );
 }
@@ -154,11 +226,20 @@ function Radar({ uid }: { uid: string }) {
       <rect width="1200" height="400" fill={`url(#${uid}-glow)`} />
       <g transform="translate(960 200)" fill="none" stroke="currentColor">
         {[60, 110, 160, 210].map((radius, index) => (
-          <circle key={radius} r={radius} strokeOpacity={0.55 - index * 0.1} strokeWidth="1.4" />
+          <circle
+            key={radius}
+            r={radius}
+            strokeOpacity={0.55 - index * 0.1}
+            strokeWidth="1.4"
+          />
         ))}
         <path d="M-210 0 H210 M0 -210 V210" strokeOpacity="0.35" />
         <g className="radar-sweep">
-          <path d="M0 0 L210 0 A210 210 0 0 0 148 -148 Z" fill={`url(#${uid}-sweep)`} stroke="none" />
+          <path
+            d="M0 0 L210 0 A210 210 0 0 0 148 -148 Z"
+            fill={`url(#${uid}-sweep)`}
+            stroke="none"
+          />
           <path d="M0 0 H210" strokeOpacity="0.9" strokeWidth="2" />
         </g>
         <g strokeOpacity="0.5">

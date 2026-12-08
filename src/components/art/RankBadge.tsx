@@ -11,13 +11,41 @@ export const rankTiers = [
 
 export type RankTier = (typeof rankTiers)[number];
 
-const palettes: Record<RankTier, { light: string; mid: string; dark: string; glow: string }> = {
-  bronze: { light: "#f2b988", mid: "#c07a43", dark: "#5e3216", glow: "#d08a52" },
-  silver: { light: "#f3f7fb", mid: "#a9b7c5", dark: "#46566a", glow: "#c9d3dc" },
+const palettes: Record<
+  RankTier,
+  { light: string; mid: string; dark: string; glow: string }
+> = {
+  bronze: {
+    light: "#f2b988",
+    mid: "#c07a43",
+    dark: "#5e3216",
+    glow: "#d08a52",
+  },
+  silver: {
+    light: "#f3f7fb",
+    mid: "#a9b7c5",
+    dark: "#46566a",
+    glow: "#c9d3dc",
+  },
   gold: { light: "#fff1a8", mid: "#ffc800", dark: "#8a5a00", glow: "#ffc800" },
-  platinum: { light: "#d9fbff", mid: "#57d4e6", dark: "#115a6a", glow: "#35d6ff" },
-  diamond: { light: "#e3e9ff", mid: "#7a8cff", dark: "#27307f", glow: "#6f7dff" },
-  champion: { light: "#ffd9dd", mid: "#ff4655", dark: "#6e0f1b", glow: "#ff4655" },
+  platinum: {
+    light: "#d9fbff",
+    mid: "#57d4e6",
+    dark: "#115a6a",
+    glow: "#35d6ff",
+  },
+  diamond: {
+    light: "#e3e9ff",
+    mid: "#7a8cff",
+    dark: "#27307f",
+    glow: "#6f7dff",
+  },
+  champion: {
+    light: "#ffd9dd",
+    mid: "#ff4655",
+    dark: "#6e0f1b",
+    glow: "#ff4655",
+  },
 };
 
 const hexagon = "M50 3 L91 26 V74 L50 97 L9 74 V26 Z";
@@ -55,7 +83,11 @@ function Glyph({ tier, light }: { tier: RankTier; light: string }) {
       return (
         <g>
           <polygon points="50,28 72,46 50,74 28,46" fill={light} />
-          <polygon points="50,28 61,46 50,74 39,46" fill="#fff" opacity="0.55" />
+          <polygon
+            points="50,28 61,46 50,74 39,46"
+            fill="#fff"
+            opacity="0.55"
+          />
           <polyline
             points="28,46 72,46"
             stroke="#000"

@@ -15,7 +15,8 @@ a:hover > .crest,
   display: block;
   flex: none;
   overflow: visible;
-  filter: drop-shadow(0 4px 8px #0009) drop-shadow(0 0 10px color-mix(in srgb, var(--rank-glow) 45%, transparent));
+  filter: drop-shadow(0 4px 8px #0009)
+    drop-shadow(0 0 10px color-mix(in srgb, var(--rank-glow) 45%, transparent));
 }
 
 .rank-badge-champion {
@@ -29,7 +30,10 @@ a:hover > .crest,
 }
 
 .trophy-art.has-glow {
-  filter: drop-shadow(0 0 22px color-mix(in srgb, var(--trophy-glow) 55%, transparent)) drop-shadow(0 12px 16px #000a);
+  filter: drop-shadow(
+      0 0 22px color-mix(in srgb, var(--trophy-glow) 55%, transparent)
+    )
+    drop-shadow(0 12px 16px #000a);
   animation: cgp-float 5s ease-in-out infinite;
 }
 
@@ -80,7 +84,14 @@ a:hover > .crest,
   letter-spacing: var(--cgp-track-wide);
   line-height: 1;
   text-transform: uppercase;
-  clip-path: polygon(0 0, calc(100% - 7px) 0, 100% 7px, 100% 100%, 7px 100%, 0 calc(100% - 7px));
+  clip-path: polygon(
+    0 0,
+    calc(100% - 7px) 0,
+    100% 7px,
+    100% 100%,
+    7px 100%,
+    0 calc(100% - 7px)
+  );
 }
 
 .status-live {

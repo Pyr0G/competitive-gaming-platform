@@ -120,11 +120,7 @@ export function TeamCrest({
         {pattern(accent)}
         <rect width="100" height="120" fill="#000" opacity="0.18" />
         <rect y="0" width="100" height="56" fill={`url(#${uid}-gloss)`} />
-        <path
-          d="M0 120 L100 60 V120 Z"
-          fill="#000"
-          opacity="0.22"
-        />
+        <path d="M0 120 L100 60 V120 Z" fill="#000" opacity="0.22" />
       </g>
       <path
         d={shape}
