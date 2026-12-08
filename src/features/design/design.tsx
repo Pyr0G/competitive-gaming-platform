@@ -3,6 +3,7 @@ import {
   type BackdropTone,
   type BackdropVariant,
 } from "../../components/art/ArtBackdrop";
+import { EsportsIcon, iconNames } from "../../components/art/EsportsIcon";
 import { RankBadge, rankTiers } from "../../components/art/RankBadge";
 import { StatusBadge, type Status } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
@@ -74,6 +75,25 @@ export function DesignPage() {
         <div className="design-row">
           {[24, 32, 48, 96, 140].map((size) => (
             <TeamCrest key={size} name="Nova Strike" size={size} />
+          ))}
+        </div>
+      </section>
+      <section className="design-section">
+        <h2>{t("design.icons")}</h2>
+        <div className="design-row">
+          {iconNames.map((name, index) => (
+            <figure key={name} className="design-tile">
+              <EsportsIcon
+                name={name}
+                size={56}
+                tone={
+                  (
+                    ["red", "cyan", "violet", "gold", "green", "amber"] as const
+                  )[index % 6]
+                }
+              />
+              <figcaption>{name}</figcaption>
+            </figure>
           ))}
         </div>
       </section>

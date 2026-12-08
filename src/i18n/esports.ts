@@ -3,6 +3,7 @@ export const esportsEn = {
   "design.lead":
     "Foundations of the visual language: crests, ranks, trophies, backdrops, status badges and colour tokens.",
   "design.crests": "Procedural team crests",
+  "design.icons": "Esports icons",
   "design.ranks": "Rank badges",
   "design.trophies": "Trophies",
   "design.backdrops": "Banner backdrops",
@@ -26,6 +27,7 @@ export const esportsPl: Record<keyof typeof esportsEn, string> = {
   "design.lead":
     "Fundamenty języka wizualnego: herby, rangi, trofea, tła, statusy i tokeny kolorów.",
   "design.crests": "Proceduralne herby drużyn",
+  "design.icons": "Ikony esportowe",
   "design.ranks": "Odznaki rang",
   "design.trophies": "Trofea",
   "design.backdrops": "Tła banerów",
