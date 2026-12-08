@@ -45,6 +45,12 @@ import { AdminPage } from "../features/admin/admin";
 import { GuidePage } from "../features/guide/guide";
 import { DesignPage } from "../features/design/design";
 import { HomePage } from "../features/home/home";
+import { FlashHost } from "../components/Flash";
+import { DraftFinalizer } from "../features/funnel/DraftFinalizer";
+import {
+  CaptainAlertStrip,
+  PreviewSwitcher,
+} from "../features/preview/PreviewSwitcher";
 import { NewsArticlePage } from "../features/news/article";
 import { RankingsPage } from "../features/rankings/rankings";
 import { RecruitmentPage } from "../features/recruitment/recruitment";
@@ -323,6 +329,7 @@ export function Shell() {
             </div>
           </div>
         </header>
+        <CaptainAlertStrip />
         <main id="main-content" className="main-content" tabIndex={-1}>
           {loading ? (
             <Loading />
@@ -379,6 +386,9 @@ export function Shell() {
             </Routes>
           )}
         </main>
+        <DraftFinalizer />
+        <FlashHost />
+        <PreviewSwitcher />
         <footer className="app-footer">
           <div className="footer-identity">
             <Link to="/" className="footer-brand" aria-label={t("nav.home")}>
