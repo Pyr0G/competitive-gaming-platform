@@ -141,7 +141,7 @@ export function Shell() {
     return () => window.removeEventListener("keydown", shortcut);
   }, [navigation]);
   return (
-    <div className="app-shell">
+    <div className="app-shell shell-esports">
       <a href="#main-content" className="skip-link">
         {t("nav.skip")}
       </a>
