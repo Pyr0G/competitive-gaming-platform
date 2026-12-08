@@ -10,6 +10,8 @@ import {
   type TeamsResponse,
 } from "../../../shared/contracts";
 import { json, RequestError } from "../../lib/api";
+import { postBannerUrl } from "../../../shared/post-banner";
+import { clearTeamDraft, readTeamDraft, saveTeamDraft } from "../../lib/drafts";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
 import {
@@ -31,7 +33,7 @@ function teamListPath(query: string, cursor?: string): string {
 
 export function TeamsPage() {
   const { t, date } = useLocale();
-  const { request, account, requireLogin } = useSession();
+  const { request, account } = useSession();
   const [query, setQuery] = useState("");
   const [teams, setTeams] = useState<TeamSummary[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -40,6 +42,7 @@ export function TeamsPage() {
   const [createOpen, setCreateOpen] = useState(false);
   const queryEpoch = useRef(0);
   const more = useAction();
+  const resumeDraft = Boolean(account && readTeamDraft());
   const term = normalizeSearchQuery(query);
   const shortQuery = term.length > 0 && [...term].length < minSearchLength;
   function changeQuery(value: string) {
@@ -53,6 +56,7 @@ export function TeamsPage() {
     setLoading(!next || [...next].length >= minSearchLength);
   }
   useEffect(() => {
+    if (!account) return;
     const controller = new AbortController();
     const currentEpoch = queryEpoch.current;
     const isCurrent = () =>
@@ -86,7 +90,7 @@ export function TeamsPage() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [query, request]);
+  }, [query, request, account]);
   function loadMore() {
     if (!cursor) return;
     const currentEpoch = queryEpoch.current;
@@ -104,10 +108,6 @@ export function TeamsPage() {
     });
   }
   function openCreate() {
-    if (!account) {
-      requireLogin();
-      return;
-    }
     setCreateOpen(true);
   }
   return (
@@ -115,108 +115,161 @@ export function TeamsPage() {
       <PageHeading eyebrow="nav.teams" title="teams.title" />
       <div className="section-toolbar">
         <p className="muted">{t("teams.help")}</p>
-        <button className="button" onClick={openCreate}>
-          <Plus size={17} />
-          {t("teams.create")}
-        </button>
+        <div className="button-row">
+          {account?.isAdmin && (
+            <Link to="/admin" className="button button-secondary">
+              {t("admin.openPanel")}
+            </Link>
+          )}
+          <button className="button" onClick={openCreate}>
+            <Plus size={17} />
+            {t("teams.create")}
+          </button>
+        </div>
       </div>
       <section className="panel">
-        <div className="input-with-icon team-search">
-          <Search size={18} />
-          <input
-            value={query}
-            onChange={(event) => changeQuery(event.target.value)}
-            maxLength={maxSearchLength}
-            placeholder={t("teams.search")}
-            aria-label={t("teams.search")}
-          />
-          {query && (
-            <button
-              className="icon-button"
-              onClick={() => changeQuery("")}
-              aria-label={t("search.clear")}
-            >
-              <X size={16} />
-            </button>
-          )}
-        </div>
-        {shortQuery ? (
-          <div className="empty-state compact">
-            <Search size={28} />
-            <p>{t("search.minimum")}</p>
-          </div>
-        ) : loading ? (
-          <Loading />
-        ) : error ? (
-          <Alert code={error} />
-        ) : teams.length ? (
-          <div className="entity-list">
-            {teams.map((team) => (
-              <Link
-                to={`/teams/${team.id}`}
-                className="entity-card"
-                key={team.id}
-              >
-                <span className="team-tag">{team.tag}</span>
-                <div>
-                  <strong>{team.name}</strong>
-                  <small>
-                    {team.captainUsername === null
-                      ? t("teams.captainUnavailable")
-                      : t("teams.captain", { name: team.captainUsername })}{" "}
-                    · {t("teams.members", { count: team.memberCount })} ·{" "}
-                    {date(team.createdAt)}
-                  </small>
-                </div>
-              </Link>
-            ))}
-          </div>
-        ) : term ? (
+        {!account ? (
           <div className="empty-state compact">
             <Users size={28} />
-            <h3>{t("teams.noMatches")}</h3>
-          </div>
-        ) : (
-          <div className="empty-state compact">
-            <Users size={28} />
-            <h3>{t("teams.empty")}</h3>
-            <p>{t("teams.emptyHelp")}</p>
+            <h3>{t("teams.loginRequired")}</h3>
+            <p>{t("teams.loginRequiredHelp")}</p>
             <button className="button" onClick={openCreate}>
               <Plus size={17} />
               {t("teams.create")}
             </button>
           </div>
+        ) : (
+          <>
+            <div className="input-with-icon team-search">
+              <Search size={18} />
+              <input
+                value={query}
+                onChange={(event) => changeQuery(event.target.value)}
+                maxLength={maxSearchLength}
+                placeholder={t("teams.search")}
+                aria-label={t("teams.search")}
+              />
+              {query && (
+                <button
+                  className="icon-button"
+                  onClick={() => changeQuery("")}
+                  aria-label={t("search.clear")}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+            {shortQuery ? (
+              <div className="empty-state compact">
+                <Search size={28} />
+                <p>{t("search.minimum")}</p>
+              </div>
+            ) : loading ? (
+              <Loading />
+            ) : error ? (
+              <Alert code={error} />
+            ) : teams.length ? (
+              <div className="entity-list">
+                {teams.map((team) => (
+                  <Link
+                    to={`/teams/${team.id}`}
+                    className="entity-card"
+                    key={team.id}
+                  >
+                    {team.iconUrl ? (
+                      <img className="team-icon" src={team.iconUrl} alt="" />
+                    ) : (
+                      <span className="team-tag">{team.tag}</span>
+                    )}
+                    <div>
+                      <strong>
+                        {team.name}
+                        {team.status === "pending"
+                          ? ` · ${t("teams.pending")}`
+                          : ""}
+                      </strong>
+                      <small>
+                        {team.captainUsername === null
+                          ? t("teams.captainUnavailable")
+                          : t("teams.captain", {
+                              name: team.captainUsername,
+                            })}{" "}
+                        · {t("teams.members", { count: team.memberCount })} ·{" "}
+                        {date(team.createdAt)}
+                      </small>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : term ? (
+              <div className="empty-state compact">
+                <Users size={28} />
+                <h3>{t("teams.noMatches")}</h3>
+              </div>
+            ) : (
+              <div className="empty-state compact">
+                <Users size={28} />
+                <h3>{t("teams.empty")}</h3>
+                <p>{t("teams.emptyHelp")}</p>
+                <button className="button" onClick={openCreate}>
+                  <Plus size={17} />
+                  {t("teams.create")}
+                </button>
+              </div>
+            )}
+            {cursor && (
+              <button
+                className="button button-secondary load-more"
+                disabled={more.busy}
+                onClick={loadMore}
+              >
+                {t("common.more")}
+              </button>
+            )}
+            <Alert code={more.error} />
+          </>
         )}
-        {cursor && (
-          <button
-            className="button button-secondary load-more"
-            disabled={more.busy}
-            onClick={loadMore}
-          >
-            {t("common.more")}
-          </button>
-        )}
-        <Alert code={more.error} />
       </section>
-      {createOpen && <CreateTeamDialog close={() => setCreateOpen(false)} />}
+      {(createOpen || resumeDraft) && (
+        <CreateTeamDialog
+          close={() => {
+            clearTeamDraft();
+            setCreateOpen(false);
+          }}
+        />
+      )}
     </div>
   );
 }
 
 function CreateTeamDialog({ close }: { close: () => void }) {
   const { t } = useLocale();
-  const { request } = useSession();
+  const { request, account } = useSession();
   const navigate = useNavigate();
-  const [name, setName] = useState("");
-  const [tag, setTag] = useState("");
+  const draft = readTeamDraft();
+  const [name, setName] = useState(draft?.name ?? "");
+  const [tag, setTag] = useState(draft?.tag ?? "");
+  const [iconUrl, setIconUrl] = useState(draft?.iconUrl ?? "");
   const action = useAction();
+  const iconReady = !iconUrl.trim() || Boolean(postBannerUrl(iconUrl));
   function submit(event: FormEvent) {
     event.preventDefault();
+    if (!iconReady) return;
+    if (!account) {
+      saveTeamDraft({ name, tag, iconUrl });
+      navigate("/register?next=/teams");
+      return;
+    }
     void action.run(async () => {
       const result = await request<{ team: TeamSummary }>(
         "/teams",
-        json("POST", { name, tag }),
+        json("POST", {
+          name,
+          tag,
+          iconUrl: iconUrl.trim() || null,
+        }),
       );
+      clearTeamDraft();
       close();
       navigate(`/teams/${result.team.id}`);
     });
@@ -246,8 +299,20 @@ function CreateTeamDialog({ close }: { close: () => void }) {
           />
           <small>{t("teams.tagHelp")}</small>
         </label>
+        <label>
+          {t("teams.iconUrl")}
+          <input
+            type="url"
+            inputMode="url"
+            maxLength={500}
+            placeholder="https://"
+            value={iconUrl}
+            onChange={(event) => setIconUrl(event.target.value)}
+          />
+          <small>{t("teams.iconHelp")}</small>
+        </label>
         <Alert code={action.error} />
-        <button className="button" disabled={action.busy}>
+        <button className="button" disabled={action.busy || !iconReady}>
           {t(action.busy ? "common.saving" : "teams.create")}
         </button>
       </form>
@@ -258,11 +323,12 @@ function CreateTeamDialog({ close }: { close: () => void }) {
 export function TeamPage() {
   const { id } = useParams();
   const { t, date } = useLocale();
-  const { request } = useSession();
+  const { request, account } = useSession();
   const [team, setTeam] = useState<TeamDetails | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
+    if (!account) return;
     const controller = new AbortController();
     request<{ team: TeamDetails }>(`/teams/${encodeURIComponent(id || "")}`, {
       signal: controller.signal,
@@ -278,7 +344,18 @@ export function TeamPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [id, request]);
+  }, [id, request, account]);
+  if (!account)
+    return (
+      <div className="empty-state">
+        <Users size={32} />
+        <h1>{t("teams.loginRequired")}</h1>
+        <p>{t("teams.loginRequiredHelp")}</p>
+        <Link to="/login" className="button">
+          {t("auth.login")}
+        </Link>
+      </div>
+    );
   if (loading) return <Loading />;
   if (!team)
     return (
