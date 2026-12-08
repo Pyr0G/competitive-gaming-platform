@@ -149,15 +149,18 @@
 
 .site-search {
   flex: 1 1 0;
-  min-width: 40px;
+  min-width: 42px;
   max-width: 440px;
   margin-inline-start: auto;
 }
 
 .site-header .search-trigger {
   container-type: inline-size;
+  flex: none;
+  width: 100%;
+  min-width: 0;
   height: 40px;
-  padding: 0 14px;
+  padding: 0 12px;
   border: 1px solid var(--cgp-line);
   border-radius: 10px;
   background: #ffffff09;
