@@ -1,0 +1,87 @@
+.cgp-empty-state {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 12px;
+  padding: 48px 28px;
+}
+
+.cgp-empty-icon {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  border: 1px solid #ff465544;
+  background: #ff465514;
+  color: var(--cgp-accent-bright);
+}
+
+.cgp-empty-action {
+  margin-block-start: 8px;
+}
+
+.cgp-page-banner {
+  position: relative;
+  overflow: hidden;
+  margin-block-end: 22px;
+  padding: 28px 30px;
+  border: 1px solid #ff465544;
+  border-radius: var(--cgp-radius-lg);
+  background: linear-gradient(145deg, #172333, #0d1520);
+}
+
+.cgp-page-banner.has-art {
+  min-height: 210px;
+  display: grid;
+  align-items: end;
+}
+
+.cgp-page-banner-art {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.42;
+}
+
+.cgp-page-banner-shade {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(100deg, #070b12f2 10%, #070b12cc 48%, #070b1240 100%),
+    linear-gradient(180deg, transparent, #070b12e0);
+  pointer-events: none;
+}
+
+.cgp-page-banner-copy {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 12px;
+  max-width: 640px;
+}
+
+.cgp-page-banner-copy h1 {
+  margin: 0;
+  font-size: clamp(28px, 4vw, 42px);
+  line-height: 1.05;
+}
+
+.cgp-page-banner-copy p {
+  margin: 0;
+  color: var(--cgp-text-dim);
+  max-width: 52ch;
+}
+
+.button.button-ghost {
+  background: transparent;
+  border: 1px solid var(--cgp-stroke-strong);
+  box-shadow: none;
+}
+
+.button.button-ghost:hover {
+  border-color: #ff465566;
+  background: #ff465512;
+}
