@@ -12,6 +12,8 @@ import {
 import { json, RequestError } from "../../lib/api";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
+import { StatusChip } from "../../components/esports/primitives";
+import { TeamStatusMark } from "../../components/icons/Marks";
 import {
   Alert,
   Avatar,
@@ -20,6 +22,7 @@ import {
   PageHeading,
   useAction,
 } from "../../components/ui";
+import { TeamAdminRail } from "./TeamAdminRail";
 
 function teamListPath(query: string, cursor?: string): string {
   const params = new URLSearchParams();
@@ -293,10 +296,18 @@ export function TeamPage() {
     );
   return (
     <div className="page-container section-page">
-      <section className="panel">
-        <div className="team-header">
-          <span className="team-tag large">{team.tag}</span>
+      <TeamAdminRail team={team} />
+      <section className="panel team-profile-panel">
+        <div className="team-profile-hero cgp-enter">
+          <div className="team-profile-emblem" aria-hidden="true">
+            {team.tag}
+          </div>
           <div>
+            <div className="team-profile-meta">
+              <StatusChip tone="accent">{team.tag}</StatusChip>
+              <StatusChip tone="ok">{t("teams.publicRoster")}</StatusChip>
+              <TeamStatusMark className="cgp-mark" />
+            </div>
             <h1>{team.name}</h1>
             <p className="muted">
               {team.captainUsername === null
@@ -308,11 +319,11 @@ export function TeamPage() {
         </div>
         <h2>{t("teams.roster")}</h2>
         {team.members.length > 0 ? (
-          <div className="entity-list">
+          <div className="team-roster-grid entity-list">
             {team.members.map((member) => (
               <Link
                 to={`/players/${member.id}`}
-                className="entity-card"
+                className="entity-card cgp-hover-lift"
                 key={member.id}
               >
                 <Avatar name={member.username} />
