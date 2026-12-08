@@ -483,3 +483,32 @@
     padding-inline: 6px;
   }
 }
+
+.card-grid > * {
+  min-width: 0;
+}
+
+.team-card {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.team-card-stats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.team-card-stats > div {
+  min-width: 0;
+  padding-inline: var(--cgp-space-2);
+}
+
+.team-card-stats b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.team-card-foot {
+  flex-wrap: wrap;
+  gap: var(--cgp-space-2);
+  min-width: 0;
+}
