@@ -1,0 +1,316 @@
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  gap: var(--cgp-space-4);
+}
+
+.game-chip {
+  padding: 4px 9px;
+  border: 1px solid var(--cgp-line-strong);
+  border-radius: var(--cgp-radius-xs);
+  background: #ffffff0a;
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.card-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tone, var(--cgp-red-bright));
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-sm);
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.card-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.tournament-card {
+  display: grid;
+  overflow: hidden;
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-lg);
+  background: var(--cgp-gradient-panel);
+  box-shadow: var(--cgp-shadow-1);
+}
+
+.tournament-card:hover {
+  border-color: color-mix(in srgb, var(--tone) 55%, transparent);
+}
+
+.tournament-banner {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  min-height: 118px;
+  padding: var(--cgp-space-4);
+  overflow: hidden;
+  background: var(--cgp-ink-2);
+  border-block-end: 1px solid var(--cgp-line);
+}
+
+.tournament-banner-top {
+  position: absolute;
+  inset-block-start: var(--cgp-space-3);
+  inset-inline: var(--cgp-space-4);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tournament-banner > .esports-icon {
+  position: relative;
+  margin-inline-start: auto;
+}
+
+.tournament-body {
+  display: grid;
+  gap: var(--cgp-space-3);
+  padding: var(--cgp-space-4);
+}
+
+.tournament-body h3 {
+  font-size: var(--cgp-text-lg);
+}
+
+.tournament-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--cgp-space-3);
+  margin: 0;
+}
+
+.tournament-facts > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-areas:
+    "icon label"
+    "icon value";
+  column-gap: var(--cgp-space-2);
+  align-items: center;
+}
+
+.tournament-facts .esports-icon {
+  grid-area: icon;
+}
+
+.tournament-facts dt {
+  grid-area: label;
+  color: var(--cgp-text-mute);
+  font-size: var(--cgp-text-xs);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tournament-facts dd {
+  grid-area: value;
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-sm);
+  font-weight: 700;
+}
+
+.slots {
+  display: grid;
+  gap: 6px;
+}
+
+.slots-head {
+  display: flex;
+  justify-content: space-between;
+  color: var(--cgp-text-soft);
+  font-size: var(--cgp-text-sm);
+}
+
+.slots-bar {
+  height: 8px;
+  overflow: hidden;
+  border-radius: var(--cgp-radius-pill);
+  background: var(--cgp-ink-0);
+  box-shadow: 0 0 0 1px var(--cgp-line-soft) inset;
+}
+
+.slots-bar > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: linear-gradient(
+    90deg,
+    var(--tone),
+    color-mix(in srgb, var(--tone) 55%, #fff)
+  );
+  box-shadow: 0 0 12px var(--tone);
+  animation: news-fill 900ms var(--cgp-ease) both;
+  transform-origin: left;
+}
+
+.slots-bar.is-full > span {
+  background: linear-gradient(90deg, var(--cgp-green), #9bffd6);
+  box-shadow: 0 0 12px var(--cgp-green);
+}
+
+.tournament-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--cgp-space-3);
+  padding-block-start: var(--cgp-space-3);
+  border-block-start: 1px solid var(--cgp-line-soft);
+}
+
+.crest-stack {
+  display: flex;
+  align-items: center;
+}
+
+.crest-stack .crest {
+  margin-inline-end: -8px;
+}
+
+.crest-more {
+  margin-inline-start: 12px;
+  color: var(--cgp-text-mute);
+  font-size: var(--cgp-text-xs);
+}
+
+.team-card {
+  display: grid;
+  gap: var(--cgp-space-4);
+  padding: var(--cgp-space-4);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-lg);
+  background: var(--cgp-gradient-panel);
+  box-shadow: var(--cgp-shadow-1);
+}
+
+.team-card:hover {
+  border-color: #ff465577;
+}
+
+.team-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--cgp-space-4);
+}
+
+.team-card-head > div {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.team-card-head strong {
+  overflow: hidden;
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-card-head small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--cgp-text-mute);
+}
+
+.team-card-head small img {
+  border-radius: 2px;
+}
+
+.team-card-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  overflow: hidden;
+  border-radius: var(--cgp-radius-md);
+  background: var(--cgp-line-soft);
+}
+
+.team-card-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: var(--cgp-space-3);
+  background: #070c13c9;
+  text-align: center;
+}
+
+.team-card-stats b {
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-lg);
+}
+
+.team-card-stats small {
+  color: var(--cgp-text-mute);
+  font-size: var(--cgp-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+.team-card-foot {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--cgp-space-3);
+}
+
+.roster-pips,
+.form-pips {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.roster-pips i {
+  width: 10px;
+  height: 18px;
+  border-radius: 2px;
+  background: var(--cgp-gradient-brand);
+  transform: skewX(-14deg);
+}
+
+.form-pips {
+  margin-inline-start: auto;
+}
+
+.form-pips i {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: var(--cgp-radius-xs);
+  font-family: var(--font-heading);
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.form-pips .is-win {
+  background: #2ee59d26;
+  color: var(--cgp-green);
+}
+
+.form-pips .is-loss {
+  background: #ff465526;
+  color: var(--cgp-red-bright);
+}
+
+.recruiting-chip {
+  padding: 3px 8px;
+  border: 1px solid #2ee59d66;
+  border-radius: var(--cgp-radius-xs);
+  background: #2ee59d14;
+  color: var(--cgp-green);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
