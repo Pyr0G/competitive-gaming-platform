@@ -190,6 +190,9 @@ export function AdminPage() {
   return (
     <div className="page-container admin-page">
       <PageHeading eyebrow="admin.label" title="admin.title" />
+      <Link to="/admin/moderation" className="button button-secondary">
+        {t("mod.open")}
+      </Link>
       <div className="tabs admin-tabs">
         {(["users", "reports", "posts", "audit"] as const).map((value) => (
           <button
