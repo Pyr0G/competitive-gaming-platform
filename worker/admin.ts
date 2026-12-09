@@ -6,6 +6,7 @@ import type {
   Report,
   ReportEvidence,
 } from "../shared/contracts";
+import { reviewNotice } from "../shared/review-notice";
 import {
   ADMIN_PAGE_SIZE,
   activeSessionSql,
@@ -53,6 +54,13 @@ interface ActionRow {
   action: AdminAction["action"];
   reason: string;
   created_at: string;
+}
+
+interface ReviewRow {
+  id: string;
+  target_user_id: string;
+  meeting_at: string;
+  message: string;
 }
 
 const idSchema = z.string().uuid();
@@ -147,10 +155,14 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
     c,
     z
       .object({
+        requestId: z.uuid().transform((value) => value.toLowerCase()),
         meetingAt: z
           .union([z.iso.datetime(), z.iso.datetime({ precision: -1 })])
           .transform((value) => new Date(value).toISOString()),
-        message: z.string().trim().min(3).max(800),
+        message: z
+          .string()
+          .max(800)
+          .refine((value) => value.trim().length >= 3),
       })
       .strict(),
   );
@@ -160,27 +172,36 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
   const db = c.env.DB;
   const target = await db
     .prepare(
-      "SELECT username FROM users WHERE id = ? AND banned_at IS NULL AND is_admin = 0",
+      "SELECT username, language, locale, banned_at, is_admin FROM users WHERE id = ?",
     )
     .bind(targetId)
-    .first<{ username: string }>();
-  if (!target) fail(404, "NOT_FOUND");
+    .first<{
+      username: string;
+      language: "en" | "pl";
+      locale: string;
+      banned_at: string | null;
+      is_admin: number;
+    }>();
   const timestamp = now();
   const reviewId = newId();
-  const notice = `CGP review notice for ${target.username}. Meeting (UTC): ${body.meetingAt}. ${body.message}`;
+  const notice = target
+    ? reviewNotice(target, body.meetingAt, body.message)
+    : "";
   const [low, high] = [actorId, targetId].sort();
-  const [review] = await db.batch([
+  const [, , , , savedRequest] = await db.batch([
     db
       .prepare(
-        `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at)
-       SELECT ?, ?, target.id, ?, ?, ? FROM users AS target
-       WHERE target.id = ? AND target.banned_at IS NULL AND target.is_admin = 0
+        `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at, request_id)
+       SELECT ?, ?, target.id, ?, ?, ?, ? FROM users AS target
+       WHERE target.id = ? AND target.username = ?
+         AND target.banned_at IS NULL AND target.is_admin = 0
          AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)
          AND NOT EXISTS (
            SELECT 1 FROM blocks
            WHERE (blocker_id = ? AND blocked_id = target.id)
               OR (blocker_id = target.id AND blocked_id = ?)
-         )`,
+         )
+       ON CONFLICT(actor_id, request_id) DO NOTHING`,
       )
       .bind(
         reviewId,
@@ -188,7 +209,9 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
         body.meetingAt,
         body.message,
         timestamp,
+        body.requestId,
         targetId,
+        target?.username ?? null,
         actorId,
         c.get("session").token_hash,
         actorId,
@@ -215,9 +238,26 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
        FROM player_reviews WHERE id = ?`,
       )
       .bind(notice.slice(0, 1000), reviewId),
+    db
+      .prepare(
+        `SELECT id, target_user_id, meeting_at, message FROM player_reviews
+       WHERE actor_id = ? AND request_id = ?
+         AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
+      )
+      .bind(actorId, body.requestId, actorId, c.get("session").token_hash),
   ]);
-  if (!review.meta.changes) fail(403, "UNAVAILABLE");
-  return c.json({ ok: true, reviewId });
+  const saved = savedRequest.results[0] as ReviewRow | undefined;
+  if (!saved) {
+    if (!target || target.banned_at || target.is_admin) fail(404, "NOT_FOUND");
+    fail(403, "UNAVAILABLE");
+  }
+  if (
+    saved.target_user_id !== targetId ||
+    saved.meeting_at !== body.meetingAt ||
+    saved.message !== body.message
+  )
+    fail(409, "CONFLICT");
+  return c.json({ ok: true, reviewId: saved.id });
 });
 
 adminRouter.get("/admin/reports", async (c) => {

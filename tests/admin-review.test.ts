@@ -1,3 +1,4 @@
+import { applyD1Migrations, reset } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { SyncResponse } from "../shared/contracts";
@@ -15,11 +16,19 @@ async function reviewParticipants() {
   return { admin, player };
 }
 
-function sendReview(admin: Client, player: Client, timestamp = meetingAt) {
+function sendReview(
+  admin: Client,
+  player: Client,
+  overrides: Partial<{
+    requestId: string;
+    meetingAt: string;
+    message: string;
+  }> = {},
+) {
   return request(
     `/admin/users/${player.account.id}/review`,
     "POST",
-    { meetingAt: timestamp, message },
+    { requestId: crypto.randomUUID(), meetingAt, message, ...overrides },
     admin,
   );
 }
@@ -56,7 +65,12 @@ describe("administrator review notices", () => {
     const sync = await request("/sync", "GET", undefined, player);
     expect(sync.status).toBe(200);
     const { conversations, unreadCount } = (await sync.json()) as SyncResponse;
-    const notice = `CGP review notice for ${player.account.username}. Meeting (UTC): ${canonicalTime}. ${message}`;
+    const formattedTime = new Intl.DateTimeFormat("en-GB", {
+      dateStyle: "medium",
+      timeStyle: "medium",
+      timeZone: "UTC",
+    }).format(new Date(canonicalTime));
+    const notice = `CGP review notice for ${player.account.username}. Meeting (UTC): ${formattedTime}. ${message}`;
     expect(unreadCount).toBe(1);
     expect(conversations).toHaveLength(1);
     expect(conversations[0].lastMessage).toMatchObject({
@@ -83,7 +97,9 @@ describe("administrator review notices", () => {
       "2040-06-15T13:40",
       "2040-06-15T13:40+02:00",
     ]) {
-      const response = await sendReview(admin, player, timestamp);
+      const response = await sendReview(admin, player, {
+        meetingAt: timestamp,
+      });
       expect(response.status).toBe(400);
       expect(await response.json()).toEqual({
         error: { code: "INVALID_INPUT" },
@@ -95,6 +111,132 @@ describe("administrator review notices", () => {
       conversations: 0,
       messages: 0,
     });
+  });
+
+  it("returns the original result for concurrent and later matching requests", async () => {
+    const { admin, player } = await reviewParticipants();
+    const requestId = crypto.randomUUID();
+    const results = await Promise.all(
+      Array.from({ length: 4 }, () => sendReview(admin, player, { requestId })),
+    );
+    const first = await results[0].clone().json();
+    for (const result of results) {
+      expect(result.status).toBe(200);
+      expect(await result.json()).toEqual(first);
+    }
+    const equivalent = await sendReview(admin, player, {
+      requestId,
+      meetingAt: "2040-06-15T13:40:00.000Z",
+    });
+    expect(equivalent.status).toBe(200);
+    expect(await equivalent.json()).toEqual(first);
+
+    for (const changes of [
+      { message: `${message} ` },
+      { meetingAt: "2040-06-15T13:41Z" },
+    ]) {
+      const different = await sendReview(admin, player, {
+        requestId,
+        ...changes,
+      });
+      expect(different.status).toBe(409);
+      expect(await different.json()).toEqual({ error: { code: "CONFLICT" } });
+    }
+    const otherPlayer = await register("OtherReviewPlayer");
+    expect((await sendReview(admin, otherPlayer, { requestId })).status).toBe(
+      409,
+    );
+    expect(await reviewCounts()).toEqual({
+      reviews: 1,
+      audit: 1,
+      conversations: 1,
+      messages: 1,
+    });
+
+    const otherAdmin = await register("OtherReviewAdmin");
+    await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
+      .bind(otherAdmin.account.id)
+      .run();
+    const independent = await sendReview(otherAdmin, player, { requestId });
+    expect(independent.status).toBe(200);
+    expect(await independent.json()).not.toEqual(first);
+  });
+
+  it("uses the recipient's language and preserves the moderator message verbatim", async () => {
+    const { admin, player } = await reviewParticipants();
+    await env.DB.prepare(
+      "UPDATE users SET language = 'pl', locale = 'pl-PL', time_zone = 'Europe/Warsaw' WHERE id = ?",
+    )
+      .bind(player.account.id)
+      .run();
+    const raw = "  Przykładowa treść.\nDrugi wiersz.  ";
+    const response = await sendReview(admin, player, { message: raw });
+    expect(response.status).toBe(200);
+    const stored = await env.DB.prepare(
+      "SELECT message FROM player_reviews",
+    ).first();
+    expect(stored).toEqual({ message: raw });
+    const formattedTime = new Intl.DateTimeFormat("pl-PL", {
+      dateStyle: "medium",
+      timeStyle: "medium",
+      timeZone: "UTC",
+    }).format(new Date(meetingAt));
+    const expected = `Powiadomienie CGP o weryfikacji gracza ${player.account.username}. Termin spotkania (UTC): ${formattedTime}. ${raw}`;
+    const delivered = await env.DB.prepare("SELECT body FROM messages").first();
+    expect(delivered).toEqual({ body: expected });
+    const audit = await env.DB.prepare(
+      "SELECT reason FROM admin_actions",
+    ).first();
+    expect(audit).toEqual({ reason: expected });
+  });
+
+  it("adds request IDs without rewriting pre-existing reviews or their audit rows", async () => {
+    const requestMigrationIndex = env.TEST_MIGRATIONS.findIndex(
+      ({ name }) => name === "0010_review_notice_requests.sql",
+    );
+    expect(requestMigrationIndex).toBeGreaterThan(0);
+    await reset();
+    await applyD1Migrations(
+      env.DB,
+      env.TEST_MIGRATIONS.slice(0, requestMigrationIndex),
+    );
+    const { admin, player } = await reviewParticipants();
+    const oldId = crypto.randomUUID();
+    const canonicalTime = "2040-06-15T13:40:00.000Z";
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message) VALUES (?, ?, ?, ?, ?)",
+      ).bind(
+        oldId,
+        admin.account.id,
+        player.account.id,
+        canonicalTime,
+        message,
+      ),
+      env.DB.prepare(
+        "INSERT INTO admin_actions (actor_id, target_user_id, action, reason) VALUES (?, ?, 'review_notice', ?)",
+      ).bind(admin.account.id, player.account.id, message),
+    ]);
+    await applyD1Migrations(env.DB, [env.TEST_MIGRATIONS[requestMigrationIndex]]);
+
+    const legacy = await env.DB.prepare(
+      "SELECT id, request_id, meeting_at, message FROM player_reviews WHERE id = ?",
+    )
+      .bind(oldId)
+      .first();
+    expect(legacy).toEqual({
+      id: oldId,
+      request_id: null,
+      meeting_at: canonicalTime,
+      message,
+    });
+    const audit = await env.DB.prepare(
+      "SELECT action, reason FROM admin_actions",
+    ).first();
+    expect(audit).toEqual({ action: "review_notice", reason: message });
+    const newer = await sendReview(admin, player);
+    expect(newer.status).toBe(200);
+    expect(await newer.json()).not.toEqual({ ok: true, reviewId: oldId });
   });
 
   it.each([false, true])(
@@ -145,12 +287,15 @@ describe("administrator review notices", () => {
        BEGIN SELECT RAISE(ABORT, 'Synthetic audit failure'); END`,
     ).run();
 
-    expect((await sendReview(admin, player)).status).toBe(500);
+    const requestId = crypto.randomUUID();
+    expect((await sendReview(admin, player, { requestId })).status).toBe(500);
     expect(await reviewCounts()).toEqual({
       reviews: 0,
       audit: 0,
       conversations: 0,
       messages: 0,
     });
+    await env.DB.prepare("DROP TRIGGER reject_review_audit").run();
+    expect((await sendReview(admin, player, { requestId })).status).toBe(200);
   });
 });

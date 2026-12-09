@@ -67,6 +67,11 @@ export function AdminPage() {
   const [reviewUser, setReviewUser] = useState<AdminUser | null>(null);
   const [reviewMeeting, setReviewMeeting] = useState("");
   const [reviewMessage, setReviewMessage] = useState("");
+  const reviewAttempt = useRef<{
+    requestId: string;
+    meetingAt: string;
+    message: string;
+  } | null>(null);
   const action = useAction();
   const moreAction = useAction();
   const pageEpoch = useRef(0);
@@ -353,6 +358,7 @@ export function AdminPage() {
                               <button
                                 className="button button-secondary button-small"
                                 onClick={() => {
+                                  reviewAttempt.current = null;
                                   setReviewUser(user);
                                   setReviewMeeting("");
                                   setReviewMessage("");
@@ -752,12 +758,23 @@ export function AdminPage() {
             onSubmit={(event) => {
               event.preventDefault();
               void action.run(async () => {
+                const meetingAt = new Date(`${reviewMeeting}Z`).toISOString();
+                let attempt = reviewAttempt.current;
+                if (
+                  !attempt ||
+                  attempt.meetingAt !== meetingAt ||
+                  attempt.message !== reviewMessage
+                ) {
+                  attempt = {
+                    requestId: crypto.randomUUID(),
+                    meetingAt,
+                    message: reviewMessage,
+                  };
+                  reviewAttempt.current = attempt;
+                }
                 await request(
                   `/admin/users/${reviewUser.id}/review`,
-                  json("POST", {
-                    meetingAt: new Date(`${reviewMeeting}Z`).toISOString(),
-                    message: reviewMessage,
-                  }),
+                  json("POST", attempt),
                 );
                 setReviewUser(null);
                 refreshPage();
