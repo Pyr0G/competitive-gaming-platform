@@ -235,6 +235,17 @@ const en = {
   "draft.continueTeam": "Finish creating your team after sign-in.",
   "draft.continueRecruit": "Finish your listing after sign-in.",
   "recruitment.demoBadge": "Demo board",
+  "recruitment.demo.teamMeta": "Team · {role} · Level {level}",
+  "recruitment.demo.playerMeta": "Player · {role} · Level {level}",
+  "recruitment.demo.nvg.title": "NVG looking for support",
+  "recruitment.demo.nvg.body":
+    "Practice evenings CET. Prefer IGL communication and utility setups.",
+  "recruitment.demo.freeAgent.title": "AWPer free agent",
+  "recruitment.demo.freeAgent.body":
+    "Looking for a disciplined five-stack for weekend cups.",
+  "recruitment.demo.northline.title": "Northline needs entry",
+  "recruitment.demo.northline.body":
+    "Demo listing for classroom walkthroughs. Contact via CGP chat later.",
   "rankings.demoBadge": "Demo standings",
   "teams.title": "Teams",
   "teams.help": "Create a team or browse public rosters.",
@@ -820,6 +831,17 @@ const pl: Record<keyof typeof en, string> = {
   "draft.continueTeam": "Dokończysz tworzenie drużyny po zalogowaniu.",
   "draft.continueRecruit": "Dokończysz ogłoszenie po zalogowaniu.",
   "recruitment.demoBadge": "Tablica demo",
+  "recruitment.demo.teamMeta": "Drużyna · {role} · Poziom {level}",
+  "recruitment.demo.playerMeta": "Gracz · {role} · Poziom {level}",
+  "recruitment.demo.nvg.title": "NVG szuka gracza wsparcia",
+  "recruitment.demo.nvg.body":
+    "Treningi wieczorami czasu środkowoeuropejskiego. Cenimy komunikację z prowadzącym i zgrane użycie granatów.",
+  "recruitment.demo.freeAgent.title": "Wolny snajper",
+  "recruitment.demo.freeAgent.body":
+    "Szukam zgranej piątki na weekendowe puchary.",
+  "recruitment.demo.northline.title": "Northline szuka entry fraggera",
+  "recruitment.demo.northline.body":
+    "Przykładowe ogłoszenie na potrzeby zajęć. Kontakt przez czat CGP będzie dostępny później.",
   "rankings.demoBadge": "Ranking demo",
   "teams.title": "Drużyny",
   "teams.help": "Załóż drużynę albo przeglądaj publiczne składy.",

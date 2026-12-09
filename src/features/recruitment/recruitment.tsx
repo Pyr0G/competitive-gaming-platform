@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { Plus, Shield, UserRoundSearch } from "lucide-react";
 import { gamingRoles } from "../../../shared/contracts";
@@ -13,24 +13,35 @@ import { Dialog, PageHeading } from "../../components/ui";
 
 const demoListings = [
   {
-    id: "demo-1",
-    title: "NVG looking for support",
-    meta: "Team · Support · Level 7+",
-    body: "Practice evenings CET. Prefer IGL communication and utility setups.",
+    id: "nvg",
+    type: "team",
+    role: "support",
+    minLevel: 7,
+    maxLevel: 10,
+    availability: "evenings",
   },
   {
-    id: "demo-2",
-    title: "AWPer free agent",
-    meta: "Player · AWP · Level 8",
-    body: "Looking for a disciplined five-stack for weekend cups.",
+    id: "freeAgent",
+    type: "player",
+    role: "awp",
+    minLevel: 8,
+    maxLevel: 8,
+    availability: "weekends",
   },
   {
-    id: "demo-3",
-    title: "Northline needs entry",
-    meta: "Team · Entry · Level 6-8",
-    body: "Demo listing for classroom walkthroughs. Contact via CGP chat later.",
+    id: "northline",
+    type: "team",
+    role: "entry",
+    minLevel: 6,
+    maxLevel: 8,
+    availability: null,
   },
 ] as const;
+
+function levelLabel(min: number, max: number) {
+  if (min === max) return String(min);
+  return max === 10 ? `${min}+` : `${min}–${max}`;
+}
 
 export function RecruitmentPage() {
   const { t } = useLocale();
@@ -41,12 +52,18 @@ export function RecruitmentPage() {
   const [previewOpen, setPreviewOpen] = useState(() =>
     Boolean(account && readRecruitDraft(account.id)),
   );
-  const filteredEmpty = useMemo(
-    () => Boolean(role || level || availability),
-    [role, level, availability],
-  );
+  const hasFilters = Boolean(role || level || availability);
+  const [minLevel, maxLevel] = level.split("-").map(Number);
   const showDemo = Boolean(account?.isAdmin);
-  const listings = showDemo && !filteredEmpty ? demoListings : [];
+  const listings = showDemo
+    ? demoListings.filter(
+        (listing) =>
+          (!role || listing.role === role) &&
+          (!level ||
+            (listing.minLevel <= maxLevel && minLevel <= listing.maxLevel)) &&
+          (!availability || listing.availability === availability),
+      )
+    : [];
   return (
     <div className="page-container section-page">
       <PageHeading eyebrow="nav.recruitment" title="recruitment.title" />
@@ -127,10 +144,15 @@ export function RecruitmentPage() {
               <article className="recruit-card" key={listing.id}>
                 <div className="recruit-card-top">
                   <span className="recruit-pill">LFG</span>
-                  <small>{listing.meta}</small>
+                  <small>
+                    {t(`recruitment.demo.${listing.type}Meta`, {
+                      role: t(`gaming.role.${listing.role}`),
+                      level: levelLabel(listing.minLevel, listing.maxLevel),
+                    })}
+                  </small>
                 </div>
-                <h3>{listing.title}</h3>
-                <p>{listing.body}</p>
+                <h3>{t(`recruitment.demo.${listing.id}.title`)}</h3>
+                <p>{t(`recruitment.demo.${listing.id}.body`)}</p>
               </article>
             ))}
           </div>
@@ -141,7 +163,7 @@ export function RecruitmentPage() {
               {t(
                 !account
                   ? "recruitment.loginRequired"
-                  : filteredEmpty
+                  : hasFilters
                     ? "recruitment.noMatches"
                     : "recruitment.empty",
               )}
@@ -150,7 +172,7 @@ export function RecruitmentPage() {
               {t(
                 !account
                   ? "recruitment.loginRequiredHelp"
-                  : filteredEmpty
+                  : hasFilters
                     ? "recruitment.noMatchesHelp"
                     : "recruitment.emptyHelp",
               )}
