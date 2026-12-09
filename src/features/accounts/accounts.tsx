@@ -85,7 +85,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         },
       );
       if (controller.signal.aborted || !isCurrentSession()) return;
-      authenticate(result);
+      authenticate(result, destination);
       setValues({
         username: "",
         email: "",

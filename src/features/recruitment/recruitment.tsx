@@ -39,7 +39,7 @@ export function RecruitmentPage() {
   const [level, setLevel] = useState("");
   const [availability, setAvailability] = useState("");
   const [previewOpen, setPreviewOpen] = useState(() =>
-    Boolean(account && readRecruitDraft()),
+    Boolean(account && readRecruitDraft(account.id)),
   );
   const filteredEmpty = useMemo(
     () => Boolean(role || level || availability),
@@ -165,7 +165,7 @@ export function RecruitmentPage() {
       {previewOpen && (
         <RecruitDialog
           close={() => {
-            clearRecruitDraft();
+            clearRecruitDraft(account?.id);
             setPreviewOpen(false);
           }}
         />
@@ -178,7 +178,7 @@ function RecruitDialog({ close }: { close: () => void }) {
   const { t } = useLocale();
   const { account } = useSession();
   const navigate = useNavigate();
-  const draft = readRecruitDraft();
+  const draft = readRecruitDraft(account?.id);
   const [type, setType] = useState(draft?.type ?? "player");
   const [role, setRole] = useState(draft?.role ?? "entry");
   const [level, setLevel] = useState(draft?.level ?? "6");

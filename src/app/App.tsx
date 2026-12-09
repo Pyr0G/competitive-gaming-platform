@@ -14,6 +14,7 @@ import type {
   SyncResponse,
 } from "../../shared/contracts";
 import { fetchApi, json, RequestError, type Request } from "../lib/api";
+import { changeDraftAccount } from "../lib/drafts";
 import { useLocale } from "../i18n";
 import {
   SessionContext,
@@ -74,6 +75,7 @@ export function App() {
       abortPending();
       cancelValidation();
       loggingOut.current = false;
+      changeDraftAccount(session.current.accountId, null);
       session.current.accountId = null;
       session.current.csrfToken = null;
       setAccount(null);
@@ -98,10 +100,15 @@ export function App() {
     [setPreferences],
   );
   const authenticate = useCallback(
-    (result: AuthResponse) => {
+    (result: AuthResponse, resumePath?: string) => {
       abortPending();
       cancelValidation();
       loggingOut.current = false;
+      changeDraftAccount(
+        session.current.accountId,
+        result.account?.id ?? null,
+        resumePath,
+      );
       session.current.accountId = result.account?.id || null;
       session.current.csrfToken = result.csrfToken;
       setAccount(result.account);
@@ -134,6 +141,10 @@ export function App() {
             session.current.csrfToken !== result.csrfToken
           ) {
             abortPending();
+            changeDraftAccount(
+              session.current.accountId,
+              result.account?.id ?? null,
+            );
             session.current.accountId = result.account?.id || null;
             session.current.csrfToken = result.csrfToken;
             setAccount(result.account);

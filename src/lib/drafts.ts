@@ -3,6 +3,33 @@ import { validTeamIcon } from "../../shared/team-icon";
 const teamKey = "cgp.draft.team";
 const recruitKey = "cgp.draft.recruit";
 
+function draftKey(key: string, accountId?: string | null) {
+  return accountId ? `${key}.${accountId}` : key;
+}
+
+export function changeDraftAccount(
+  previous: string | null,
+  next: string | null,
+  resumePath?: string,
+) {
+  if (previous === next) return;
+  for (const [path, key] of [
+    ["/teams", teamKey],
+    ["/recruitment", recruitKey],
+  ] as const) {
+    try {
+      const source = draftKey(key, previous);
+      const draft = sessionStorage.getItem(source);
+      if (draft === null) continue;
+      sessionStorage.removeItem(source);
+      if (resumePath === path && previous === null && next)
+        sessionStorage.setItem(draftKey(key, next), draft);
+    } catch {
+      continue;
+    }
+  }
+}
+
 export type TeamDraft = {
   name: string;
   tag: string;
@@ -20,9 +47,9 @@ export function saveTeamDraft(draft: TeamDraft) {
   sessionStorage.setItem(teamKey, JSON.stringify(draft));
 }
 
-export function readTeamDraft(): TeamDraft | null {
+export function readTeamDraft(accountId?: string): TeamDraft | null {
   try {
-    const raw = sessionStorage.getItem(teamKey);
+    const raw = sessionStorage.getItem(draftKey(teamKey, accountId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as TeamDraft;
     if (
@@ -40,17 +67,17 @@ export function readTeamDraft(): TeamDraft | null {
   return null;
 }
 
-export function clearTeamDraft() {
-  sessionStorage.removeItem(teamKey);
+export function clearTeamDraft(accountId?: string) {
+  sessionStorage.removeItem(draftKey(teamKey, accountId));
 }
 
 export function saveRecruitDraft(draft: RecruitDraft) {
   sessionStorage.setItem(recruitKey, JSON.stringify(draft));
 }
 
-export function readRecruitDraft(): RecruitDraft | null {
+export function readRecruitDraft(accountId?: string): RecruitDraft | null {
   try {
-    const raw = sessionStorage.getItem(recruitKey);
+    const raw = sessionStorage.getItem(draftKey(recruitKey, accountId));
     if (!raw) return null;
     const parsed = JSON.parse(raw) as RecruitDraft;
     if (
@@ -66,6 +93,6 @@ export function readRecruitDraft(): RecruitDraft | null {
   return null;
 }
 
-export function clearRecruitDraft() {
-  sessionStorage.removeItem(recruitKey);
+export function clearRecruitDraft(accountId?: string) {
+  sessionStorage.removeItem(draftKey(recruitKey, accountId));
 }

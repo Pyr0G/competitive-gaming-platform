@@ -42,7 +42,7 @@ export function TeamsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(() =>
-    Boolean(account && readTeamDraft()),
+    Boolean(account && readTeamDraft(account.id)),
   );
   const queryEpoch = useRef(0);
   const more = useAction();
@@ -234,7 +234,7 @@ export function TeamsPage() {
       {createOpen && (
         <CreateTeamDialog
           close={() => {
-            clearTeamDraft();
+            clearTeamDraft(account?.id);
             setCreateOpen(false);
           }}
         />
@@ -253,9 +253,9 @@ function CreateTeamDialog({
   onResubmit?: (team: TeamDetails) => void;
 }) {
   const { t } = useLocale();
-  const { request, account } = useSession();
+  const { request, account, captureSession } = useSession();
   const navigate = useNavigate();
-  const draft = rejected ? null : readTeamDraft();
+  const draft = rejected ? null : readTeamDraft(account?.id);
   const [name, setName] = useState(rejected?.name ?? draft?.name ?? "");
   const [tag, setTag] = useState(rejected?.tag ?? draft?.tag ?? "");
   const [iconUrl, setIconUrl] = useState(draft?.iconUrl ?? "");
@@ -269,10 +269,12 @@ function CreateTeamDialog({
     event.preventDefault();
     if (!iconReady) return;
     void action.run(async () => {
+      const isCurrentSession = captureSession();
       const iconPixels =
         file || iconUrl.trim()
           ? await snapshotTeamIcon(file, iconUrl)
           : storedIcon;
+      if (!isCurrentSession()) return;
       if (!account) {
         saveTeamDraft({ name, tag, iconUrl: "", iconPixels });
         navigate("/register?next=/teams");
@@ -289,7 +291,6 @@ function CreateTeamDialog({
         return;
       }
       const result = await request<{ team: TeamSummary }>("/teams", payload);
-      clearTeamDraft();
       close();
       navigate(`/teams/${result.team.id}`);
     });

@@ -1,4 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+
+async function register(page: Page, username: string, password: string) {
+  await page.getByLabel(/^Username/).fill(username);
+  await page
+    .getByLabel(/^Email address/)
+    .fill(`${username.toLowerCase()}@example.com`);
+  await page.getByLabel(/^Password/).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+}
 
 test("resumes a guest team draft after signup and a recruitment draft after sign-in", async ({
   page,
@@ -15,11 +25,7 @@ test("resumes a guest team draft after signup and a recruitment draft after sign
   await team.getByLabel(/^Tag/).fill("DRFT");
   await team.getByRole("button", { name: "Create team" }).click();
   await expect(page).toHaveURL(/\/register\?next=\/teams$/);
-  await page.getByLabel(/^Username/).fill(username);
-  await page.getByLabel(/^Email address/).fill("draft-captain@example.com");
-  await page.getByLabel(/^Password/).fill(password);
-  await page.getByLabel("Confirm password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
+  await register(page, username, password);
   await expect(page).toHaveURL(/\/teams$/);
   await expect(team.getByLabel(/^Team name/)).toHaveValue("Draft Roster");
   await expect(team.getByLabel(/^Tag/)).toHaveValue("DRFT");
@@ -66,4 +72,58 @@ test("resumes a guest team draft after signup and a recruitment draft after sign
   await expect(listing).toHaveCount(0);
   await page.goto("/login?next=//example.invalid");
   await expect(page).toHaveURL(/\/account$/);
+});
+
+test("keeps only the requested draft and discards it when the owner signs out from another tab", async ({
+  page,
+  context,
+}) => {
+  const password = "Synthetic handoff password 42!";
+  await page.goto("/recruitment");
+  await page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create listing" })
+    .click();
+  const listing = page.getByRole("dialog", { name: "Create listing" });
+  await listing.getByLabel("Description").fill("An unfinished guest listing.");
+  await listing.getByRole("button", { name: "Create listing" }).click();
+  await expect(page).toHaveURL(/\/register\?next=\/recruitment$/);
+  await page.goto("/teams");
+  await page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create team" })
+    .click();
+  const team = page.getByRole("dialog", { name: "Create team" });
+  await team.getByLabel(/^Team name/).fill("Unpublished Roster");
+  await team.getByLabel(/^Tag/).fill("UNPUB");
+  await team.getByRole("button", { name: "Create team" }).click();
+  await register(page, "HandoffCaptain", password);
+  await expect(team.getByLabel(/^Team name/)).toHaveValue("Unpublished Roster");
+  await page.goto("/recruitment");
+  await expect(
+    page.getByRole("heading", { name: "Recruitment", exact: true }),
+  ).toBeVisible();
+  await expect(listing).toHaveCount(0);
+  await page.goto("/teams");
+  await expect(team.getByLabel(/^Team name/)).toHaveValue("Unpublished Roster");
+
+  const otherTab = await context.newPage();
+  await otherTab.goto("/");
+  await otherTab.locator('summary[aria-label="Your account"]').click();
+  await otherTab.getByRole("button", { name: "Sign out" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Sign in to browse teams" }),
+  ).toBeVisible();
+  await expect(team).toHaveCount(0);
+  await otherTab.goto("/register");
+  await register(otherTab, "HandoffPlayer", password);
+  await expect(otherTab).toHaveURL(/\/account$/);
+  await expect(page.getByLabel("Search teams by name or tag")).toBeVisible();
+  await expect(team).toHaveCount(0);
+  await page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create team" })
+    .click();
+  await expect(team.getByLabel(/^Team name/)).toHaveValue("");
+  await expect(team.getByLabel(/^Tag/)).toHaveValue("");
 });
