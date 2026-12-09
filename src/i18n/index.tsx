@@ -251,8 +251,14 @@ const en = {
   "teams.tag": "Tag",
   "teams.tagHelp": "2–5 letters or numbers. Shown on the roster.",
   "teams.iconUrl": "Team icon URL",
+  "teams.iconFile": "Team icon file (optional)",
   "teams.iconHelp":
-    "Optional HTTPS image. Icon and team stay pending until an admin approves.",
+    "Choose a PNG, JPEG or WebP up to 2 MiB, or enter an HTTPS image URL that allows cross-origin access. CGP saves a 32 × 32 copy for approval.",
+  "teams.removeIcon": "Remove icon",
+  "teams.rejected": "Rejected",
+  "teams.resubmit": "Edit and resubmit",
+  "error.team_icon":
+    "Could not read the team icon. Choose a PNG, JPEG or WebP up to 2 MiB, or a URL that allows cross-origin access.",
   "teams.pending": "Pending approval",
   "teams.captain": "Captain {name}",
   "teams.captainUnavailable": "Captain unavailable",
@@ -831,8 +837,14 @@ const pl: Record<keyof typeof en, string> = {
   "teams.tag": "Tag",
   "teams.tagHelp": "2–5 liter lub cyfr. Widoczny przy składzie.",
   "teams.iconUrl": "Adres URL ikony",
+  "teams.iconFile": "Plik ikony drużyny (opcjonalnie)",
   "teams.iconHelp":
-    "Opcjonalny obraz HTTPS. Ikona i drużyna czekają na akceptację admina.",
+    "Wybierz plik PNG, JPEG lub WebP do 2 MiB albo podaj adres HTTPS obrazu, który zezwala na dostęp z innych witryn. CGP zapisze kopię o wymiarach 32 × 32 do zatwierdzenia.",
+  "teams.removeIcon": "Usuń ikonę",
+  "teams.rejected": "Odrzucona",
+  "teams.resubmit": "Edytuj i prześlij ponownie",
+  "error.team_icon":
+    "Nie udało się odczytać ikony drużyny. Wybierz plik PNG, JPEG lub WebP do 2 MiB albo adres obrazu dostępnego dla innych witryn.",
   "teams.pending": "Oczekuje na akceptację",
   "teams.captain": "Kapitan {name}",
   "teams.captainUnavailable": "Kapitan niedostępny",

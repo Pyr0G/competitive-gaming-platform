@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, Globe2, LoaderCircle, Shield } from "lucide-react";
 import type { Account, AuthResponse } from "../../../shared/contracts";
 import { json } from "../../lib/api";
@@ -15,6 +15,11 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const { t, preferences, language, locale } = useLocale();
   const { request, authenticate, account, captureSession } = useSession();
   const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const next = params.get("next");
+  const destination =
+    next === "/teams" || next === "/recruitment" ? next : "/account";
+  const authSwitchPath = register ? "/login" : "/register";
   const [values, setValues] = useState({
     username: "",
     email: "",
@@ -26,8 +31,8 @@ export function AuthPage({ register = false }: { register?: boolean }) {
   const pendingAuth = useRef<AbortController | null>(null);
   useEffect(() => () => pendingAuth.current?.abort(), [register]);
   useEffect(() => {
-    if (account) navigate("/account", { replace: true });
-  }, [account, navigate]);
+    if (account) navigate(destination, { replace: true });
+  }, [account, destination, navigate]);
   useEffect(() => {
     function dismiss(event: KeyboardEvent) {
       if (
@@ -88,7 +93,6 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         password: "",
         confirmation: "",
       });
-      navigate("/account");
     });
   }
   return (
@@ -193,7 +197,13 @@ export function AuthPage({ register = false }: { register?: boolean }) {
         </form>
         <p className="auth-switch">
           {t(register ? "auth.haveAccount" : "auth.needAccount")}{" "}
-          <Link to={register ? "/login" : "/register"}>
+          <Link
+            to={
+              destination === "/account"
+                ? authSwitchPath
+                : `${authSwitchPath}?next=${destination}`
+            }
+          >
             {t(register ? "auth.login" : "auth.register")}
           </Link>
         </p>

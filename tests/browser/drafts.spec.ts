@@ -1,0 +1,69 @@
+import { expect, test } from "@playwright/test";
+
+test("resumes a guest team draft after signup and a recruitment draft after sign-in", async ({
+  page,
+}) => {
+  const username = "DraftCaptain";
+  const password = "Synthetic draft password 42!";
+  await page.goto("/teams");
+  await page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create team" })
+    .click();
+  const team = page.getByRole("dialog", { name: "Create team" });
+  await team.getByLabel(/^Team name/).fill("Draft Roster");
+  await team.getByLabel(/^Tag/).fill("DRFT");
+  await team.getByRole("button", { name: "Create team" }).click();
+  await expect(page).toHaveURL(/\/register\?next=\/teams$/);
+  await page.getByLabel(/^Username/).fill(username);
+  await page.getByLabel(/^Email address/).fill("draft-captain@example.com");
+  await page.getByLabel(/^Password/).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/teams$/);
+  await expect(team.getByLabel(/^Team name/)).toHaveValue("Draft Roster");
+  await expect(team.getByLabel(/^Tag/)).toHaveValue("DRFT");
+  await team.getByRole("button", { name: "Create team" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Draft Roster" }),
+  ).toBeVisible();
+  await page.locator('summary[aria-label="Your account"]').click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goto("/recruitment");
+  await page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create listing" })
+    .click();
+  const listing = page.getByRole("dialog", { name: "Create listing" });
+  const description = "Available for weekend practices.";
+  await listing.getByLabel("Listing type").selectOption("team");
+  await listing.getByLabel("Role").selectOption("support");
+  await listing.getByLabel("Level").fill("7");
+  await listing.getByLabel("Description").fill(description);
+  await listing.getByRole("button", { name: "Create listing" }).click();
+  await page
+    .locator(".auth-switch")
+    .getByRole("link", { name: "Sign in" })
+    .click();
+  await expect(page).toHaveURL(/\/login\?next=\/recruitment$/);
+  await page.reload();
+  await page.getByLabel("Username or email").fill(username);
+  await page.getByLabel("Password", { exact: true }).fill(password);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/recruitment$/);
+  await expect(listing.getByLabel("Listing type")).toHaveValue("team");
+  await expect(listing.getByLabel("Role")).toHaveValue("support");
+  await expect(listing.getByLabel("Level")).toHaveValue("7");
+  await expect(listing.getByLabel("Description")).toHaveValue(description);
+  await listing.locator("form").getByRole("button", { name: "Close" }).click();
+  await expect(listing).toHaveCount(0);
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Recruitment", exact: true }),
+  ).toBeVisible();
+  await expect(listing).toHaveCount(0);
+  await page.goto("/login?next=//example.invalid");
+  await expect(page).toHaveURL(/\/account$/);
+});

@@ -11,6 +11,8 @@ import {
 } from "../../../shared/contracts";
 import { json, RequestError } from "../../lib/api";
 import { postBannerUrl } from "../../../shared/post-banner";
+import { TeamIcon } from "./team-icon";
+import { snapshotTeamIcon } from "./icon-snapshot";
 import { clearTeamDraft, readTeamDraft, saveTeamDraft } from "../../lib/drafts";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
@@ -39,10 +41,11 @@ export function TeamsPage() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(() =>
+    Boolean(account && readTeamDraft()),
+  );
   const queryEpoch = useRef(0);
   const more = useAction();
-  const resumeDraft = Boolean(account && readTeamDraft());
   const term = normalizeSearchQuery(query);
   const shortQuery = term.length > 0 && [...term].length < minSearchLength;
   function changeQuery(value: string) {
@@ -176,17 +179,15 @@ export function TeamsPage() {
                     className="entity-card"
                     key={team.id}
                   >
-                    {team.iconUrl ? (
-                      <img className="team-icon" src={team.iconUrl} alt="" />
-                    ) : (
-                      <span className="team-tag">{team.tag}</span>
-                    )}
+                    <TeamIcon pixels={team.iconPixels} tag={team.tag} />
                     <div>
                       <strong>
                         {team.name}
                         {team.status === "pending"
                           ? ` · ${t("teams.pending")}`
-                          : ""}
+                          : team.status === "rejected"
+                            ? ` · ${t("teams.rejected")}`
+                            : ""}
                       </strong>
                       <small>
                         {team.captainUsername === null
@@ -230,7 +231,7 @@ export function TeamsPage() {
           </>
         )}
       </section>
-      {(createOpen || resumeDraft) && (
+      {createOpen && (
         <CreateTeamDialog
           close={() => {
             clearTeamDraft();
@@ -242,40 +243,62 @@ export function TeamsPage() {
   );
 }
 
-function CreateTeamDialog({ close }: { close: () => void }) {
+function CreateTeamDialog({
+  close,
+  rejected,
+  onResubmit,
+}: {
+  close: () => void;
+  rejected?: TeamDetails;
+  onResubmit?: (team: TeamDetails) => void;
+}) {
   const { t } = useLocale();
   const { request, account } = useSession();
   const navigate = useNavigate();
-  const draft = readTeamDraft();
-  const [name, setName] = useState(draft?.name ?? "");
-  const [tag, setTag] = useState(draft?.tag ?? "");
+  const draft = rejected ? null : readTeamDraft();
+  const [name, setName] = useState(rejected?.name ?? draft?.name ?? "");
+  const [tag, setTag] = useState(rejected?.tag ?? draft?.tag ?? "");
   const [iconUrl, setIconUrl] = useState(draft?.iconUrl ?? "");
+  const [file, setFile] = useState<File | null>(null);
+  const [storedIcon, setStoredIcon] = useState(
+    rejected?.iconPixels ?? draft?.iconPixels ?? null,
+  );
   const action = useAction();
   const iconReady = !iconUrl.trim() || Boolean(postBannerUrl(iconUrl));
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!iconReady) return;
-    if (!account) {
-      saveTeamDraft({ name, tag, iconUrl });
-      navigate("/register?next=/teams");
-      return;
-    }
     void action.run(async () => {
-      const result = await request<{ team: TeamSummary }>(
-        "/teams",
-        json("POST", {
-          name,
-          tag,
-          iconUrl: iconUrl.trim() || null,
-        }),
-      );
+      const iconPixels =
+        file || iconUrl.trim()
+          ? await snapshotTeamIcon(file, iconUrl)
+          : storedIcon;
+      if (!account) {
+        saveTeamDraft({ name, tag, iconUrl: "", iconPixels });
+        navigate("/register?next=/teams");
+        return;
+      }
+      const payload = json("POST", { name, tag, iconPixels });
+      if (rejected) {
+        const { team } = await request<{ team: TeamSummary }>(
+          `/teams/${rejected.id}/resubmit`,
+          payload,
+        );
+        onResubmit?.({ ...rejected, ...team });
+        close();
+        return;
+      }
+      const result = await request<{ team: TeamSummary }>("/teams", payload);
       clearTeamDraft();
       close();
       navigate(`/teams/${result.team.id}`);
     });
   }
   return (
-    <Dialog title={t("teams.create")} close={close}>
+    <Dialog
+      title={t(rejected ? "teams.resubmit" : "teams.create")}
+      close={close}
+    >
       <form className="form-stack" onSubmit={submit}>
         <label>
           {t("teams.name")}
@@ -299,6 +322,27 @@ function CreateTeamDialog({ close }: { close: () => void }) {
           />
           <small>{t("teams.tagHelp")}</small>
         </label>
+        {storedIcon && !file && !iconUrl && (
+          <div className="button-row">
+            <TeamIcon pixels={storedIcon} tag={tag} />
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setStoredIcon(null)}
+            >
+              {t("teams.removeIcon")}
+            </button>
+          </div>
+        )}
+        <label>
+          {t("teams.iconFile")}
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            disabled={Boolean(iconUrl)}
+            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+          />
+        </label>
         <label>
           {t("teams.iconUrl")}
           <input
@@ -307,13 +351,20 @@ function CreateTeamDialog({ close }: { close: () => void }) {
             maxLength={500}
             placeholder="https://"
             value={iconUrl}
+            disabled={Boolean(file)}
             onChange={(event) => setIconUrl(event.target.value)}
           />
           <small>{t("teams.iconHelp")}</small>
         </label>
         <Alert code={action.error} />
         <button className="button" disabled={action.busy || !iconReady}>
-          {t(action.busy ? "common.saving" : "teams.create")}
+          {t(
+            action.busy
+              ? "common.saving"
+              : rejected
+                ? "teams.resubmit"
+                : "teams.create",
+          )}
         </button>
       </form>
     </Dialog>
@@ -325,6 +376,7 @@ export function TeamPage() {
   const { t, date } = useLocale();
   const { request, account } = useSession();
   const [team, setTeam] = useState<TeamDetails | null>(null);
+  const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
@@ -372,7 +424,7 @@ export function TeamPage() {
     <div className="page-container section-page">
       <section className="panel">
         <div className="team-header">
-          <span className="team-tag large">{team.tag}</span>
+          <TeamIcon pixels={team.iconPixels} tag={team.tag} />
           <div>
             <h1>{team.name}</h1>
             <p className="muted">
@@ -383,6 +435,23 @@ export function TeamPage() {
             </p>
           </div>
         </div>
+        {team.status !== "approved" && (
+          <p>
+            {t(team.status === "pending" ? "teams.pending" : "teams.rejected")}
+          </p>
+        )}
+        {team.status === "rejected" && account.id === team.captainId && (
+          <button className="button" onClick={() => setEditing(true)}>
+            {t("teams.resubmit")}
+          </button>
+        )}
+        {editing && (
+          <CreateTeamDialog
+            rejected={team}
+            close={() => setEditing(false)}
+            onResubmit={setTeam}
+          />
+        )}
         <h2>{t("teams.roster")}</h2>
         {team.members.length > 0 ? (
           <div className="entity-list">

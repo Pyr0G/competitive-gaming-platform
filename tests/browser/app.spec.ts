@@ -6,7 +6,7 @@ import {
   type Page,
   type Locator,
 } from "@playwright/test";
-import { sql } from "./database";
+import { database, sql } from "./database";
 import { createHash } from "node:crypto";
 import type { AuthResponse } from "../../shared/contracts";
 
@@ -66,8 +66,12 @@ async function expectNoHorizontalOverflow(page: Page, ...elements: Locator[]) {
   }
 }
 
-async function createUser(browser: Browser, username: string) {
-  const context = await browser.newContext({ locale: "en-GB" });
+async function createUser(
+  browser: Browser,
+  username: string,
+  timezoneId = "UTC",
+) {
+  const context = await browser.newContext({ locale: "en-GB", timezoneId });
   const response = await context.request.post(`${origin}/api/auth/register`, {
     headers: { Origin: origin },
     data: {
@@ -652,9 +656,9 @@ test("shows flag choices and keeps language and region independent with keyboard
   await search
     .getByRole("textbox", { name: "Szukaj w CGP", exact: true })
     .fill("przykladowa-druzyna");
-  await expect(
-    search.getByText("Nie znaleziono drużyn.", { exact: true }),
-  ).toBeVisible();
+  await expect(search.getByRole("alert")).toHaveText(
+    "Zaloguj się, aby kontynuować.",
+  );
 });
 
 test("changes language without losing a registration draft", async ({
@@ -868,11 +872,14 @@ test("publishes home updates and lets administrators manage older posts with ret
   }
 });
 
-test("creates and searches public teams, exposes their rosters and opens the recruitment preview", async ({
+test("approves a new team, shows its roster to signed-in players and opens the recruitment preview", async ({
   browser,
-  page,
+  page: guestPage,
 }, info) => {
   const captain = await createUser(browser, "BrowserCaptain");
+  const viewer = await createUser(browser, "RosterViewer");
+  const moderator = await createUser(browser, "RosterModerator");
+  const page = viewer.page;
   const teamName = "Browser" + "T".repeat(25);
   try {
     await captain.page.goto("/teams");
@@ -898,16 +905,37 @@ test("creates and searches public teams, exposes their rosters and opens the rec
       captain.page.getByRole("heading", { name: teamName, exact: true }),
     ).toBeVisible();
     const teamPath = new URL(captain.page.url()).pathname;
+    await guestPage.goto(teamPath);
+    await expect(
+      guestPage.getByRole("heading", { name: "Sign in to browse teams" }),
+    ).toBeVisible();
+    await page.goto(teamPath);
+    await expect(
+      page.getByRole("heading", { name: "Team not found" }),
+    ).toBeVisible();
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}'`);
+    await moderator.page.goto("/admin");
+    await moderator.page
+      .getByRole("button", { name: "Teams", exact: true })
+      .click();
+    await moderator.page
+      .locator("article")
+      .filter({ hasText: teamName })
+      .getByRole("button", { name: "Approve", exact: true })
+      .click();
+    await expect(
+      moderator.page.getByText("Team approved.", { exact: true }),
+    ).toBeVisible();
     const extraTeams = Array.from({ length: 21 }, (_, index) => ({
       id: crypto.randomUUID(),
       name: `Browser Search ${String(index + 1).padStart(2, "0")}`,
       tag: `BS${String(index + 1).padStart(2, "0")}`,
     }));
     sql(
-      `INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, created_at) VALUES ${extraTeams
+      `INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, created_at, status) VALUES ${extraTeams
         .map(
           (team) =>
-            `('${team.id}', '${team.name}', '${team.name.toLowerCase()}', '${team.tag}', '${team.tag.toLowerCase()}', '${captain.account.id}', '2026-01-01T12:00:00.000Z')`,
+            `('${team.id}', '${team.name}', '${team.name.toLowerCase()}', '${team.tag}', '${team.tag.toLowerCase()}', '${captain.account.id}', '2026-01-01T12:00:00.000Z', 'approved')`,
         )
         .join(
           ",",
@@ -1061,6 +1089,7 @@ test("creates and searches public teams, exposes their rosters and opens the rec
 
     await captain.page.goto("/recruitment");
     await captain.page
+      .locator(".section-toolbar")
       .getByRole("button", { name: "Create listing", exact: true })
       .click();
     const listing = captain.page.getByRole("dialog", {
@@ -1077,6 +1106,7 @@ test("creates and searches public teams, exposes their rosters and opens the rec
     await close.click();
     await expect(listing).toHaveCount(0);
     await captain.page
+      .locator(".section-toolbar")
       .getByRole("button", { name: "Create listing", exact: true })
       .click();
     await captain.page.setViewportSize({ width: 320, height: 560 });
@@ -1139,6 +1169,67 @@ test("creates and searches public teams, exposes their rosters and opens the rec
     );
   } finally {
     await captain.context.close();
+    await viewer.context.close();
+    await moderator.context.close();
+  }
+});
+
+test("schedules a player review in UTC and delivers the notice to the player", async ({
+  browser,
+}) => {
+  const moderator = await createUser(
+    browser,
+    "ReviewModerator",
+    "Europe/Warsaw",
+  );
+  const player = await createUser(browser, "ReviewPlayer");
+  try {
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}'`);
+    await moderator.page.goto("/admin");
+    await moderator.page
+      .getByRole("textbox", { name: "Search users" })
+      .fill(player.account.username);
+    await moderator.page
+      .getByRole("row")
+      .filter({ hasText: player.account.username })
+      .getByRole("button", { name: "Schedule review" })
+      .click();
+    const form = moderator.page.getByRole("dialog", {
+      name: "Schedule review",
+    });
+    const message = "Please join the scheduled review.";
+    const meetingAt = "2030-07-12T09:30:00.000Z";
+    await form.getByLabel("Meeting time (UTC)").fill("2030-07-12T09:30");
+    await form.getByLabel("Message to player").fill(message);
+    await form.getByRole("button", { name: "Schedule review" }).click();
+    await expect(
+      moderator.page.getByText("Review notice sent.", { exact: true }),
+    ).toBeVisible();
+    const records = JSON.parse(
+      database(
+        "execute",
+        "cgp-local",
+        "--json",
+        "--command",
+        `SELECT meeting_at, message FROM player_reviews WHERE target_user_id = '${player.account.id}'`,
+      ),
+    );
+    expect(records[0].results).toEqual([{ meeting_at: meetingAt, message }]);
+
+    await player.page.goto("/");
+    await player.page
+      .getByRole("button", { name: "Open notifications" })
+      .click();
+    await player.page
+      .getByRole("dialog")
+      .getByRole("button", { name: /New message from ReviewModerator/ })
+      .click();
+    await expect(player.page.getByRole("log")).toContainText(
+      `Meeting (UTC): ${meetingAt}. ${message}`,
+    );
+  } finally {
+    await moderator.context.close();
+    await player.context.close();
   }
 });
 
@@ -1486,5 +1577,123 @@ test("connects through FACEIT and shows cached public details until the owner un
     await expect(publicPanel.getByText("BrowserFixture")).toHaveCount(0);
   } finally {
     await Promise.all([context.close(), guest.close()]);
+  }
+});
+
+test("keeps a team icon through signup and reviews the resubmitted snapshot", async ({
+  page,
+  browser,
+}) => {
+  const name = "Icon Review Team";
+  const source = "https://example.test/team-icon.svg";
+  const moderator = await createUser(browser, "IconModerator");
+  const pixel = (icon: Locator) =>
+    icon.evaluate((element) => {
+      const canvas = element as HTMLCanvasElement;
+      return Array.from(canvas.getContext("2d")!.getImageData(0, 0, 1, 1).data);
+    });
+  let sourceReads = 0;
+  try {
+    await page.route(source, async (route) => {
+      sourceReads++;
+      await route.fulfill({
+        contentType: "image/svg+xml",
+        headers: { "Access-Control-Allow-Origin": "*" },
+        body: '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><rect width="32" height="32" fill="#ff0000"/></svg>',
+      });
+    });
+    let moderatorReads = 0;
+    await moderator.page.route(source, async (route) => {
+      moderatorReads++;
+      await route.abort();
+    });
+    await page.goto("/teams");
+    await page
+      .locator(".section-toolbar")
+      .getByRole("button", { name: "Create team" })
+      .click();
+    const create = page.getByRole("dialog", { name: "Create team" });
+    await create.getByLabel(/^Team name/).fill(name);
+    await create.getByLabel(/^Tag/).fill("SNAP");
+    await create.getByLabel(/^Team icon URL/).fill(source);
+    await create.getByRole("button", { name: "Create team" }).click();
+    await expect(page).toHaveURL(/\/register\?/);
+    await page.getByLabel(/^Username/).fill("IconCaptain");
+    await page.getByLabel(/^Email/).fill("iconcaptain@example.com");
+    await page
+      .locator('input[autocomplete="new-password"]')
+      .first()
+      .fill(password);
+    await page
+      .locator('input[autocomplete="new-password"]')
+      .last()
+      .fill(password);
+    await page
+      .locator("form")
+      .getByRole("button", { name: "Create account" })
+      .click();
+    await expect(create).toBeVisible();
+    await expect
+      .poll(() => pixel(create.locator("canvas")))
+      .toEqual([255, 0, 0, 255]);
+    await create.getByRole("button", { name: "Create team" }).click();
+    await expect(page).toHaveURL(/\/teams\/[a-f0-9-]+$/);
+    const teamPath = new URL(page.url()).pathname;
+
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}'`);
+    await moderator.page.goto("/admin");
+    await moderator.page
+      .getByRole("button", { name: "Teams", exact: true })
+      .click();
+    const card = moderator.page.locator("article").filter({ hasText: name });
+    await expect
+      .poll(() => pixel(card.locator("canvas")))
+      .toEqual([255, 0, 0, 255]);
+    await card.getByRole("button", { name: "Reject" }).click();
+    await expect(card).toHaveCount(0);
+
+    await page.goto("/teams");
+    await page.getByLabel("Search teams by name or tag").fill(name);
+    await page
+      .getByRole("link", { name: new RegExp(name + " · Rejected") })
+      .click();
+    await expect(page).toHaveURL(origin + teamPath);
+    await page.getByRole("button", { name: "Edit and resubmit" }).click();
+    const edit = page.getByRole("dialog", { name: "Edit and resubmit" });
+    await expect(edit.getByLabel(/^Tag/)).toHaveValue("SNAP");
+    const replacement = await page.evaluate(() => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 32;
+      const ctx = canvas.getContext("2d")!;
+      ctx.fillStyle = "#00ff00";
+      ctx.fillRect(0, 0, 32, 32);
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await edit.getByLabel(/^Team icon file/).setInputFiles({
+      name: "team.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(replacement, "base64"),
+    });
+    await edit.getByRole("button", { name: "Edit and resubmit" }).click();
+    await expect(
+      page.getByText("Pending approval", { exact: true }),
+    ).toBeVisible();
+    await moderator.page.reload();
+    await moderator.page
+      .getByRole("button", { name: "Teams", exact: true })
+      .click();
+    await expect
+      .poll(() => pixel(card.locator("canvas")))
+      .toEqual([0, 255, 0, 255]);
+    await card.getByRole("button", { name: "Approve" }).click();
+    await expect(card).toHaveCount(0);
+    await moderator.page.goto(teamPath);
+    await expect
+      .poll(() => pixel(moderator.page.locator("canvas.team-icon")))
+      .toEqual([0, 255, 0, 255]);
+    expect(moderatorReads).toBe(0);
+    expect(sourceReads).toBe(1);
+  } finally {
+    await moderator.context.close();
   }
 });

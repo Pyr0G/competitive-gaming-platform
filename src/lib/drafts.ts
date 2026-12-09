@@ -1,7 +1,14 @@
+import { validTeamIcon } from "../../shared/team-icon";
+
 const teamKey = "cgp.draft.team";
 const recruitKey = "cgp.draft.recruit";
 
-export type TeamDraft = { name: string; tag: string; iconUrl: string };
+export type TeamDraft = {
+  name: string;
+  tag: string;
+  iconUrl: string;
+  iconPixels?: string | null;
+};
 export type RecruitDraft = {
   type: string;
   role: string;
@@ -21,7 +28,10 @@ export function readTeamDraft(): TeamDraft | null {
     if (
       typeof parsed?.name === "string" &&
       typeof parsed?.tag === "string" &&
-      typeof parsed?.iconUrl === "string"
+      typeof parsed?.iconUrl === "string" &&
+      (parsed.iconPixels == null ||
+        (typeof parsed.iconPixels === "string" &&
+          validTeamIcon(parsed.iconPixels)))
     )
       return parsed;
   } catch {

@@ -38,8 +38,9 @@ export function RecruitmentPage() {
   const [role, setRole] = useState("");
   const [level, setLevel] = useState("");
   const [availability, setAvailability] = useState("");
-  const [previewOpen, setPreviewOpen] = useState(false);
-  const resumeDraft = Boolean(account && readRecruitDraft());
+  const [previewOpen, setPreviewOpen] = useState(() =>
+    Boolean(account && readRecruitDraft()),
+  );
   const filteredEmpty = useMemo(
     () => Boolean(role || level || availability),
     [role, level, availability],
@@ -161,7 +162,7 @@ export function RecruitmentPage() {
           </div>
         )}
       </section>
-      {(previewOpen || resumeDraft) && (
+      {previewOpen && (
         <RecruitDialog
           close={() => {
             clearRecruitDraft();
@@ -189,7 +190,6 @@ function RecruitDialog({ close }: { close: () => void }) {
       navigate("/register?next=/recruitment");
       return;
     }
-    clearRecruitDraft();
     close();
   }
   return (
@@ -245,7 +245,11 @@ function RecruitDialog({ close }: { close: () => void }) {
             {t("recruitment.previewReady")}
           </p>
         )}
-        <button className="button" type="submit">
+        <button
+          className="button"
+          type={account ? "button" : "submit"}
+          onClick={account ? close : undefined}
+        >
           {t(account ? "common.close" : "recruitment.create")}
         </button>
       </form>

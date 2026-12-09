@@ -9,6 +9,7 @@ import type {
   TeamSummary,
   TeamsResponse,
 } from "../../../shared/contracts";
+import { TeamIcon } from "../teams/team-icon";
 import { json, RequestError } from "../../lib/api";
 import {
   POST_BANNER_URL_MAX_LENGTH,
@@ -425,11 +426,7 @@ export function AdminPage() {
             <div className="entity-list">
               {pendingTeams.map((team) => (
                 <article className="entity-card" key={team.id}>
-                  {team.iconUrl ? (
-                    <img className="team-icon" src={team.iconUrl} alt="" />
-                  ) : (
-                    <span className="team-tag">{team.tag}</span>
-                  )}
+                  <TeamIcon pixels={team.iconPixels} tag={team.tag} />
                   <div>
                     <strong>{team.name}</strong>
                     <small>
@@ -753,7 +750,7 @@ export function AdminPage() {
                 await request(
                   `/admin/users/${reviewUser.id}/review`,
                   json("POST", {
-                    meetingAt: reviewMeeting,
+                    meetingAt: new Date(`${reviewMeeting}Z`).toISOString(),
                     message: reviewMessage,
                   }),
                 );
