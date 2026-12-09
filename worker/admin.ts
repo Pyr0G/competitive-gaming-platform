@@ -8,6 +8,7 @@ import type {
 } from "../shared/contracts";
 import {
   ADMIN_PAGE_SIZE,
+  activeSessionSql,
   adminCursor,
   adminPage,
   csrfGuard,
@@ -146,7 +147,9 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
     c,
     z
       .object({
-        meetingAt: z.string().trim().min(10).max(64),
+        meetingAt: z
+          .union([z.iso.datetime(), z.iso.datetime({ precision: -1 })])
+          .transform((value) => new Date(value).toISOString()),
         message: z.string().trim().min(3).max(800),
       })
       .strict(),
@@ -154,55 +157,66 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
   const actorId = c.get("account").id;
   if (actorId === targetId) fail(403, "FORBIDDEN");
   await throttle(c, `admin-write:${actorId}`, 30, 60);
-  const target = await c.env.DB.prepare(
-    "SELECT id, username FROM users WHERE id = ? AND banned_at IS NULL AND is_admin = 0",
-  )
+  const db = c.env.DB;
+  const target = await db
+    .prepare(
+      "SELECT username FROM users WHERE id = ? AND banned_at IS NULL AND is_admin = 0",
+    )
     .bind(targetId)
-    .first<{ id: string; username: string }>();
+    .first<{ username: string }>();
   if (!target) fail(404, "NOT_FOUND");
   const timestamp = now();
   const reviewId = newId();
   const notice = `CGP review notice for ${target.username}. Meeting (UTC): ${body.meetingAt}. ${body.message}`;
   const [low, high] = [actorId, targetId].sort();
-  const conversationId = newId();
-  await c.env.DB.batch([
-    c.env.DB.prepare(
-      `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      reviewId,
-      actorId,
-      targetId,
-      body.meetingAt,
-      body.message,
-      timestamp,
-    ),
-    c.env.DB.prepare(
-      `INSERT INTO admin_actions(actor_id, target_user_id, action, reason, created_at)
-       VALUES (?, ?, 'review_notice', ?, ?)`,
-    ).bind(actorId, targetId, notice.slice(0, 1000), timestamp),
-    c.env.DB.prepare(
-      `INSERT INTO conversations(id, user_low, user_high)
-       SELECT ?, ?, ?
-       WHERE NOT EXISTS(
-         SELECT 1 FROM blocks
-         WHERE (blocker_id = ? AND blocked_id = ?) OR (blocker_id = ? AND blocked_id = ?)
-       )
+  const [review] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at)
+       SELECT ?, ?, target.id, ?, ?, ? FROM users AS target
+       WHERE target.id = ? AND target.banned_at IS NULL AND target.is_admin = 0
+         AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)
+         AND NOT EXISTS (
+           SELECT 1 FROM blocks
+           WHERE (blocker_id = ? AND blocked_id = target.id)
+              OR (blocker_id = target.id AND blocked_id = ?)
+         )`,
+      )
+      .bind(
+        reviewId,
+        actorId,
+        body.meetingAt,
+        body.message,
+        timestamp,
+        targetId,
+        actorId,
+        c.get("session").token_hash,
+        actorId,
+        actorId,
+      ),
+    db
+      .prepare(
+        `INSERT INTO conversations(id, user_low, user_high)
+       SELECT ?, ?, ? FROM player_reviews WHERE id = ?
        ON CONFLICT(user_low, user_high) DO NOTHING`,
-    ).bind(conversationId, low, high, actorId, targetId, targetId, actorId),
+      )
+      .bind(newId(), low, high, reviewId),
+    db
+      .prepare(
+        `INSERT INTO messages(conversation_id, sender_id, body, client_id)
+       SELECT (SELECT id FROM conversations WHERE user_low = ? AND user_high = ?), actor_id, ?, ?
+       FROM player_reviews WHERE id = ?`,
+      )
+      .bind(low, high, notice, `review:${reviewId}`, reviewId),
+    db
+      .prepare(
+        `INSERT INTO admin_actions(actor_id, target_user_id, action, reason, created_at)
+       SELECT actor_id, target_user_id, 'review_notice', ?, created_at
+       FROM player_reviews WHERE id = ?`,
+      )
+      .bind(notice.slice(0, 1000), reviewId),
   ]);
-  const conversation = await c.env.DB.prepare(
-    "SELECT id FROM conversations WHERE user_low = ? AND user_high = ?",
-  )
-    .bind(low, high)
-    .first<{ id: string }>();
-  if (!conversation) fail(403, "UNAVAILABLE");
-  await c.env.DB.prepare(
-    `INSERT INTO messages(conversation_id, sender_id, body, client_id)
-     VALUES (?, ?, ?, ?)`,
-  )
-    .bind(conversation.id, actorId, notice, `review:${reviewId}`)
-    .run();
+  if (!review.meta.changes) fail(403, "UNAVAILABLE");
   return c.json({ ok: true, reviewId });
 });
 

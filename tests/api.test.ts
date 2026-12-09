@@ -28,73 +28,25 @@ import type {
   TeamsResponse,
 } from "../shared/contracts";
 
-const origin = "http://127.0.0.1";
-const password = "A long synthetic password 42!";
+import {
+  login,
+  origin,
+  password,
+  register,
+  request,
+  type Client,
+} from "./client";
 
-interface Client {
-  account: Account;
-  csrf: string;
-  cookie: string;
-}
-
-async function request(
-  path: string,
-  method = "GET",
-  data?: unknown,
-  client?: Client,
-  overrides?: Record<string, string>,
-) {
-  const headers = new Headers({ Origin: origin, ...overrides });
-  if (data !== undefined) headers.set("Content-Type", "application/json");
-  if (client) {
-    headers.set("Cookie", client.cookie);
-    headers.set("x-csrf-token", client.csrf);
-  }
-  return SELF.fetch(`${origin}/api${path}`, {
-    method,
-    headers,
-    body: data === undefined ? undefined : JSON.stringify(data),
-  });
-}
-
-async function register(
-  username: string,
-  registrationPassword = password,
-): Promise<Client> {
-  const response = await request("/auth/register", "POST", {
-    username,
-    email: `${username.toLowerCase()}@example.com`,
-    password: registrationPassword,
-    passwordConfirmation: registrationPassword,
-    language: "en",
-    locale: "en-GB",
-    timeZone: "UTC",
-  });
-  expect(response.status).toBe(201);
-  const body = (await response.json()) as AuthResponse;
-  expect(body.account).not.toBeNull();
-  return {
-    account: body.account!,
-    csrf: body.csrfToken!,
-    cookie: response.headers.get("set-cookie")!.split(";")[0],
-  };
-}
-
-async function login(
-  identifier: string,
-  loginPassword = password,
-): Promise<Client> {
-  const response = await request("/auth/login", "POST", {
-    identifier,
-    password: loginPassword,
-  });
-  expect(response.status).toBe(200);
-  const body = (await response.json()) as AuthResponse;
-  return {
-    account: body.account!,
-    csrf: body.csrfToken!,
-    cookie: response.headers.get("set-cookie")!.split(";")[0],
-  };
+async function legacyPlayer(username: string) {
+  const id = crypto.randomUUID();
+  const key = username.toLowerCase();
+  const hash = await env.PASSWORD_HASHER.getByName("passwords").hash(password);
+  await env.DB.prepare(
+    "INSERT INTO users (id, username, username_key, email, email_key, password_hash) VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
+  )
+    .bind(id, username, key, key + "@example.com", hash)
+    .run();
+  return id;
 }
 
 async function approveTeam(teamId: string) {
@@ -150,6 +102,7 @@ describe("accounts and public boundaries", () => {
     const response = await request("/auth/me", "GET", undefined, user);
     const me = (await response.json()) as AuthResponse;
     expect(me.account?.id).toBe(user.account.id);
+    expect(me.localDev).toBe(true);
     const session = await env.DB.prepare(
       "SELECT token_hash FROM sessions WHERE user_id = ?",
     )
@@ -161,6 +114,7 @@ describe("accounts and public boundaries", () => {
       password,
     });
     expect(signedIn.status).toBe(200);
+    expect((await signedIn.json<AuthResponse>()).localDev).toBe(true);
     expect(signedIn.headers.get("set-cookie")).toMatch(/HttpOnly/i);
     expect(signedIn.headers.get("set-cookie")).toMatch(/SameSite=Lax/i);
   });
@@ -289,7 +243,6 @@ describe("accounts and public boundaries", () => {
     const user = await register("GamingPlayer");
     expect(user.account.gaming).toEqual({
       role: null,
-      level: null,
       availability: [],
       languages: [],
     });
@@ -297,12 +250,12 @@ describe("accounts and public boundaries", () => {
       await request(`/players/${user.account.id}`)
     ).json()) as PlayerResponse;
     expect(empty.gaming.availability).toEqual([]);
+    expect(empty.faceit).toBeNull();
     const response = await request(
       "/account/gaming",
       "PUT",
       {
         role: "awp",
-        level: 8,
         availability: ["weekends", "evenings"],
         languages: ["pl", "en"],
       },
@@ -312,7 +265,6 @@ describe("accounts and public boundaries", () => {
     const saved = (await response.json()) as { account: Account };
     expect(saved.account.gaming).toEqual({
       role: "awp",
-      level: 8,
       availability: ["evenings", "weekends"],
       languages: ["en", "pl"],
     });
@@ -335,27 +287,24 @@ describe("accounts and public boundaries", () => {
     const cleared = await request(
       "/account/gaming",
       "PUT",
-      { role: null, level: null, availability: [], languages: [] },
+      { role: null, availability: [], languages: [] },
       user,
     );
     expect(
       ((await cleared.json()) as { account: Account }).account.gaming,
-    ).toEqual({ role: null, level: null, availability: [], languages: [] });
+    ).toEqual({ role: null, availability: [], languages: [] });
   });
 
   it("rejects invalid gaming details and unauthorized gaming updates", async () => {
     const user = await register("StrictGamer");
     const valid = {
       role: "igl",
-      level: 5,
       availability: ["daytime"],
       languages: ["de"],
     };
     for (const invalid of [
       { ...valid, role: "sniper" },
-      { ...valid, level: 0 },
-      { ...valid, level: 11 },
-      { ...valid, level: 5.5 },
+      { ...valid, level: 5 },
       { ...valid, availability: ["evenings", "evenings"] },
       { ...valid, availability: ["always"] },
       { ...valid, languages: ["en", "pl", "de", "fr", "es", "it"] },
@@ -386,13 +335,12 @@ describe("accounts and public boundaries", () => {
       ).status,
     ).toBe(403);
     const row = await env.DB.prepare(
-      "SELECT game_role, game_level, availability, spoken_languages FROM users WHERE id = ?",
+      "SELECT game_role, availability, spoken_languages FROM users WHERE id = ?",
     )
       .bind(user.account.id)
       .first();
     expect(row).toEqual({
       game_role: null,
-      game_level: null,
       availability: "[]",
       spoken_languages: "[]",
     });
@@ -408,7 +356,6 @@ describe("accounts and public boundaries", () => {
     const user = await register("StoredGamer");
     for (const statement of [
       "UPDATE users SET game_role = 'sniper' WHERE id = ?",
-      "UPDATE users SET game_level = 11 WHERE id = ?",
       "UPDATE users SET availability = 'evenings' WHERE id = ?",
       "UPDATE users SET spoken_languages = '{}' WHERE id = ?",
     ]) {
@@ -639,6 +586,7 @@ describe("accounts and public boundaries", () => {
       ctx,
     );
     expect(response.status).toBe(201);
+    expect((await response.json<AuthResponse>()).localDev).toBe(false);
     const cookie = response.headers.get("set-cookie")!;
     expect(cookie).toMatch(/^__Host-cgp_session=/);
     expect(cookie).toMatch(/; Secure/i);
@@ -795,22 +743,23 @@ describe("private conversations and moderation", () => {
   it("backfills inbox state while preserving existing messages and read positions", async () => {
     await reset();
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 1));
-    const a = await register("PlayerOne");
-    const b = await register("PlayerTwo");
-    const id = await openConversation(a, b);
-    const first = await send(a, id, "Read before migration");
-    await send(a, id, "Unread before migration");
-    expect(
-      (
-        await request(
-          `/conversations/${id}/read`,
-          "POST",
-          { messageId: first.id },
-          b,
-        )
-      ).status,
-    ).toBe(200);
+    const aId = await legacyPlayer("PlayerOne");
+    const bId = await legacyPlayer("PlayerTwo");
+    const id = crypto.randomUUID();
+    await env.DB.batch([
+      env.DB.prepare(
+        "INSERT INTO conversations (id, user_low, user_high) VALUES (?1, min(?2, ?3), max(?2, ?3))",
+      ).bind(id, aId, bId),
+      env.DB.prepare(
+        "INSERT INTO messages (id, conversation_id, sender_id, body, client_id) VALUES (1, ?1, ?2, 'Read before migration', 'one'), (2, ?1, ?2, 'Unread before migration', 'two')",
+      ).bind(id, aId),
+      env.DB.prepare(
+        "INSERT INTO conversation_reads (user_id, conversation_id, last_message_id) VALUES (?, ?, 1)",
+      ).bind(bId, id),
+    ]);
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(1));
+    const a = await login("PlayerOne");
+    const b = await login("PlayerTwo");
     const inbox = (await (
       await request(`/sync?conversationId=${id}`, "GET", undefined, b)
     ).json()) as SyncResponse;
@@ -1242,6 +1191,108 @@ describe("private conversations and moderation", () => {
   });
 });
 
+describe("local demo seed", () => {
+  it("requires a local administrator with a valid CSRF token", async () => {
+    const user = await register("SeedOperator");
+    const path = "/admin/demo-seed";
+    expect((await request(path, "POST")).status).toBe(401);
+    expect((await request(path, "POST", undefined, user)).status).toBe(403);
+    await grantAdmin(user);
+    expect(
+      (await request(path, "POST", undefined, { ...user, csrf: "" })).status,
+    ).toBe(403);
+
+    const productionOrigin = "https://cgp.example.com";
+    const ctx = createExecutionContext();
+    const response = await app.fetch(
+      new Request(`${productionOrigin}/api${path}`, {
+        method: "POST",
+        headers: {
+          Origin: productionOrigin,
+          Cookie: `__Host-${user.cookie}`,
+          "X-CSRF-Token": user.csrf,
+        },
+      }),
+      { ...env, LOCAL_DEV: undefined, APP_ORIGIN: productionOrigin },
+      ctx,
+    );
+    expect(response.status).toBe(404);
+    await waitOnExecutionContext(ctx);
+    const teams = await env.DB.prepare(
+      "SELECT COUNT(*) AS count FROM teams",
+    ).first<{ count: number }>();
+    expect(teams?.count).toBe(0);
+  });
+
+  it("seeds players, captained teams and updates once across concurrent requests", async () => {
+    const admin = await register("SeedOperator");
+    await grantAdmin(admin);
+    const path = "/admin/demo-seed";
+    const responses = await Promise.all([
+      request(path, "POST", undefined, admin),
+      request(path, "POST", undefined, admin),
+    ]);
+    expect(responses.map((response) => response.status)).toEqual([200, 200]);
+    const result = await responses[0].json<{
+      ok: boolean;
+      players: string[];
+      teams: string[];
+      posts: number;
+      demoPassword: string;
+    }>();
+    expect(await responses[1].json()).toEqual(result);
+    expect(result).toMatchObject({
+      ok: true,
+      players: ["DemoEntry", "DemoAWP", "DemoIGL", "DemoFlex"],
+      teams: ["NVG", "NLINE", "RDC"],
+      posts: 3,
+    });
+
+    const signedIn = await login("DemoEntry", result.demoPassword);
+    expect(signedIn.account.isAdmin).toBe(false);
+    const teams = (await (
+      await request("/teams", "GET", undefined, signedIn)
+    ).json()) as TeamsResponse;
+    expect(teams.teams).toHaveLength(3);
+    expect(teams.teams).toContainEqual(
+      expect.objectContaining({
+        tag: "NVG",
+        captainId: signedIn.account.id,
+        memberCount: 1,
+      }),
+    );
+    const posts = (await (await request("/posts")).json()) as PostsResponse;
+    expect(posts.posts).toHaveLength(3);
+    expect(posts.posts.every((post) => post.bannerUrl === null)).toBe(true);
+  });
+
+  it("rolls back earlier seed writes if a team conflicts with existing data", async () => {
+    const admin = await register("SeedOperator");
+    await grantAdmin(admin);
+    const created = await request(
+      "/teams",
+      "POST",
+      { name: "Existing team", tag: "NLINE" },
+      admin,
+    );
+    expect(created.status).toBe(201);
+
+    const response = await request(
+      "/admin/demo-seed",
+      "POST",
+      undefined,
+      admin,
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: { code: "CONFLICT" } });
+    const counts = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM users) AS users, (SELECT COUNT(*) FROM teams) AS teams,
+         (SELECT COUNT(*) FROM team_members) AS members, (SELECT COUNT(*) FROM posts) AS posts`,
+    ).first();
+    expect(counts).toEqual({ users: 1, teams: 1, members: 1, posts: 0 });
+  });
+});
+
 describe("home posts and teams", () => {
   it("lets administrators publish updates for the public home feed", async () => {
     const admin = await register("NewsAdmin");
@@ -1651,7 +1702,7 @@ describe("home posts and teams", () => {
       "captainId",
       "captainUsername",
       "createdAt",
-      "iconUrl",
+      "iconPixels",
       "id",
       "memberCount",
       "name",
@@ -1665,13 +1716,18 @@ describe("home posts and teams", () => {
       { type: "tournaments", available: false },
     ]);
     const playersOnly = (await (
-      await request("/search?q=nova&category=players", "GET", undefined, captain)
+      await request(
+        "/search?q=nova&category=players",
+        "GET",
+        undefined,
+        captain,
+      )
     ).json()) as SearchResponse;
     expect(playersOnly.players).toEqual(overview.players);
     expect(playersOnly.teams).toEqual([]);
-    expect((await request("/teams?q=n", "GET", undefined, captain)).status).toBe(
-      400,
-    );
+    expect(
+      (await request("/teams?q=n", "GET", undefined, captain)).status,
+    ).toBe(400);
     expect(
       (await request(`/teams?q=${"a".repeat(65)}`, "GET", undefined, captain))
         .status,
@@ -1752,9 +1808,7 @@ describe("home posts and teams", () => {
         visibleMembers.map((item) => item.account.id),
       );
       const publicData = JSON.stringify([directory, search, details]);
-      const visibleIds = new Set(
-        visibleMembers.map((item) => item.account.id),
-      );
+      const visibleIds = new Set(visibleMembers.map((item) => item.account.id));
       for (const hidden of [captain, member].filter(
         (item) => !visibleIds.has(item.account.id),
       )) {
@@ -1825,7 +1879,7 @@ describe("home posts and teams", () => {
     await env.DB.batch(
       teams.flatMap((team) => [
         env.DB.prepare(
-          "INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status, icon_url, created_at) VALUES (?, ?, ?, ?, ?, ?, 'approved', NULL, ?)",
+          "INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status, icon_pixels, created_at) VALUES (?, ?, ?, ?, ?, ?, 'approved', NULL, ?)",
         ).bind(
           team.id,
           team.name,
@@ -1939,17 +1993,38 @@ describe("home posts and teams", () => {
       ).status,
     ).toBe(400);
     expect(
-      (await request("/teams?q=orbit&cursor=invalid", "GET", undefined, captain))
-        .status,
+      (
+        await request(
+          "/teams?q=orbit&cursor=invalid",
+          "GET",
+          undefined,
+          captain,
+        )
+      ).status,
     ).toBe(400);
   });
 
   it("adds posts and teams through migrations while preserving existing accounts", async () => {
     await reset();
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 3));
-    const existing = await register("ExistingPlayer");
-    await grantAdmin(existing);
+    const existingId = await legacyPlayer("ExistingPlayer");
+    await env.DB.prepare(
+      "UPDATE users SET is_admin = 1, game_role = 'awp', game_level = 6 WHERE id = ?",
+    )
+      .bind(existingId)
+      .run();
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(3));
+    const existing = await login("ExistingPlayer");
+    expect(existing.account.id).toBe(existingId);
+    expect(existing.account.gaming.role).toBe("awp");
+    expect(existing.account.gaming).not.toHaveProperty("level");
+    expect(existing.account.faceit).toBeNull();
+    const columns = await env.DB.prepare("PRAGMA table_info(users)").all<{
+      name: string;
+    }>();
+    expect(columns.results.map((column) => column.name)).not.toContain(
+      "game_level",
+    );
     const me = (await (
       await request("/auth/me", "GET", undefined, existing)
     ).json()) as AuthResponse;
