@@ -201,6 +201,14 @@ export function AdminPage() {
       refreshPage();
     });
   }
+  async function decideTeam(team: TeamSummary, decision: "approve" | "reject") {
+    const { name, tag, iconPixels } = team;
+    await request(
+      `/admin/teams/${team.id}/${decision}`,
+      json("POST", { name, tag, iconPixels }),
+    );
+    refreshPage();
+  }
   return (
     <div className="page-container admin-page">
       <PageHeading eyebrow="admin.label" title="admin.title" />
@@ -440,13 +448,10 @@ export function AdminPage() {
                         className="button button-small"
                         disabled={action.busy}
                         onClick={() =>
-                          void action.run(async () => {
-                            await request(
-                              `/admin/teams/${team.id}/approve`,
-                              json("POST", {}),
-                            );
-                            refreshPage();
-                          }, "admin.teamApproved")
+                          void action.run(
+                            () => decideTeam(team, "approve"),
+                            "admin.teamApproved",
+                          )
                         }
                       >
                         {t("admin.approveTeam")}
@@ -455,13 +460,10 @@ export function AdminPage() {
                         className="button button-secondary button-small"
                         disabled={action.busy}
                         onClick={() =>
-                          void action.run(async () => {
-                            await request(
-                              `/admin/teams/${team.id}/reject`,
-                              json("POST", {}),
-                            );
-                            refreshPage();
-                          }, "admin.teamRejected")
+                          void action.run(
+                            () => decideTeam(team, "reject"),
+                            "admin.teamRejected",
+                          )
                         }
                       >
                         {t("admin.rejectTeam")}

@@ -26,7 +26,8 @@ it("lets only the captain correct a rejected team and preserves its roster and i
   };
   expect(await teams("/admin/teams/pending", admin)).toEqual([team]);
   expect(
-    (await request(`/admin/teams/${team.id}/reject`, "POST", {}, admin)).status,
+    (await request(`/admin/teams/${team.id}/reject`, "POST", submission, admin))
+      .status,
   ).toBe(200);
   expect(await teams("/admin/teams/pending", admin)).toEqual([]);
   expect(await teams("/teams", admin)).toEqual([]);
@@ -48,8 +49,24 @@ it("lets only the captain correct a rejected team and preserves its roster and i
     { ...team, iconPixels },
   ]);
   expect(
-    (await request(`/admin/teams/${team.id}/approve`, "POST", {}, admin))
-      .status,
+    (
+      await request(
+        `/admin/teams/${team.id}/approve`,
+        "POST",
+        submission,
+        admin,
+      )
+    ).status,
+  ).toBe(409);
+  expect(
+    (
+      await request(
+        `/admin/teams/${team.id}/approve`,
+        "POST",
+        { ...submission, iconPixels },
+        admin,
+      )
+    ).status,
   ).toBe(200);
   expect((await resubmit(captain)).status).toBe(409);
   const published = await request(`/teams/${team.id}`, "GET", undefined, admin);

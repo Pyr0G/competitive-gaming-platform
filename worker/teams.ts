@@ -283,7 +283,7 @@ teamsRouter.get(
 );
 
 teamsRouter.post(
-  "/admin/teams/:id/approve",
+  "/admin/teams/:id/:decision",
   requireAuth,
   requireAdmin,
   csrfGuard,
@@ -291,41 +291,31 @@ teamsRouter.post(
     const account = c.get("account");
     await throttle(c, `admin-teams-write:${account.id}`, 30, 60);
     const parsed = z.uuid().safeParse(c.req.param("id"));
-    if (!parsed.success) fail(404, "NOT_FOUND");
+    const decision = c.req.param("decision");
+    if (!parsed.success || (decision !== "approve" && decision !== "reject"))
+      fail(404, "NOT_FOUND");
+    const reviewed = await readJson(c, createSchema);
     const result = await c.env.DB.prepare(
-      `UPDATE teams SET status = 'approved'
-       WHERE id = ? AND status = 'pending'
-         AND EXISTS(SELECT 1 FROM users WHERE id = ? AND is_admin = 1 AND banned_at IS NULL)`,
+      `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending'
+         AND name = ? AND tag = ? AND icon_pixels IS ?
+         AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
     )
-      .bind(parsed.data, account.id)
+      .bind(
+        decision === "approve" ? "approved" : "rejected",
+        parsed.data,
+        reviewed.name,
+        reviewed.tag,
+        reviewed.iconPixels,
+        account.id,
+        c.get("session").token_hash,
+      )
       .run();
     if (!result.meta.changes) fail(409, "CONFLICT");
+    if (decision === "reject") return c.json({ ok: true });
     const team = await c.env.DB.prepare(`${teamSql} WHERE teams.id = ?`)
       .bind(parsed.data)
       .first<TeamRow>();
     if (!team) fail(404, "NOT_FOUND");
     return c.json({ team: toTeam(team) });
-  },
-);
-
-teamsRouter.post(
-  "/admin/teams/:id/reject",
-  requireAuth,
-  requireAdmin,
-  csrfGuard,
-  async (c) => {
-    const account = c.get("account");
-    await throttle(c, `admin-teams-write:${account.id}`, 30, 60);
-    const parsed = z.uuid().safeParse(c.req.param("id"));
-    if (!parsed.success) fail(404, "NOT_FOUND");
-    const result = await c.env.DB.prepare(
-      `UPDATE teams SET status = 'rejected'
-       WHERE id = ? AND status = 'pending'
-         AND EXISTS(SELECT 1 FROM users WHERE id = ? AND is_admin = 1 AND banned_at IS NULL)`,
-    )
-      .bind(parsed.data, account.id)
-      .run();
-    if (!result.meta.changes) fail(409, "CONFLICT");
-    return c.json({ ok: true });
   },
 );
