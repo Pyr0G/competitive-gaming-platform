@@ -434,7 +434,10 @@ export function AdminPage() {
             <div className="entity-list">
               {pendingTeams.map((team) => (
                 <article className="entity-card" key={team.id}>
-                  <TeamIcon pixels={team.iconPixels} tag={team.tag} />
+                  {team.iconPixels && (
+                    <TeamIcon pixels={team.iconPixels} tag={team.tag} />
+                  )}
+                  <span className="team-tag">{team.tag}</span>
                   <div>
                     <strong>{team.name}</strong>
                     <small>

@@ -1646,6 +1646,7 @@ test("keeps a team icon through signup and reviews the resubmitted snapshot", as
       .getByRole("button", { name: "Teams", exact: true })
       .click();
     const card = moderator.page.locator("article").filter({ hasText: name });
+    await expect(card.getByText("SNAP", { exact: true })).toBeVisible();
     await expect
       .poll(() => pixel(card.locator("canvas")))
       .toEqual([255, 0, 0, 255]);
