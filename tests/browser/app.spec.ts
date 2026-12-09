@@ -1174,7 +1174,68 @@ test("approves a new team, shows its roster to signed-in players and opens the r
   }
 });
 
-test("schedules a player review in UTC and delivers the notice to the player", async ({
+test("shows team decision failures and refreshes the queue after a stale decision", async ({
+  browser,
+}) => {
+  const captain = await createUser(browser, "QueueCaptain");
+  const moderator = await createUser(browser, "QueueModerator");
+  const submission = {
+    name: "Queue Test Team",
+    tag: "QUEUE",
+    iconPixels: null,
+  };
+  try {
+    const created = await captain.context.request.post(`${origin}/api/teams`, {
+      headers: { Origin: origin, "X-CSRF-Token": captain.csrf },
+      data: submission,
+    });
+    expect(created.status()).toBe(201);
+    const { team } = await created.json();
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}'`);
+    const { page } = moderator;
+    await page.goto("/admin");
+    await page.getByRole("button", { name: "Teams", exact: true }).click();
+    const card = page.getByRole("article").filter({ hasText: submission.name });
+    const endpoint = `${origin}/api/admin/teams/${team.id}`;
+    await page.route(
+      `${endpoint}/approve`,
+      (route) =>
+        route.fulfill({
+          status: 429,
+          json: { error: { code: "RATE_LIMITED" } },
+        }),
+      { times: 1 },
+    );
+    await card.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByRole("alert")).toHaveText(
+      "Too many requests. Please wait and try again.",
+    );
+    await expect(card).toBeVisible();
+
+    const decision = await moderator.context.request.post(
+      `${endpoint}/approve`,
+      {
+        headers: { Origin: origin, "X-CSRF-Token": moderator.csrf },
+        data: submission,
+      },
+    );
+    expect(decision.status()).toBe(200);
+    const [queue] = await Promise.all([
+      page.waitForResponse(`${origin}/api/admin/teams/pending`),
+      card.getByRole("button", { name: "Reject" }).click(),
+    ]);
+    expect(queue.status()).toBe(200);
+    await expect(page.getByRole("alert")).toHaveText(
+      "This submission changed. Check the current queue before making a decision.",
+    );
+    await expect(card).toHaveCount(0);
+  } finally {
+    await moderator.context.close();
+    await captain.context.close();
+  }
+});
+
+test("retries a committed UTC review and delivers one localized notice to the player", async ({
   browser,
 }) => {
   const moderator = await createUser(
@@ -1184,7 +1245,8 @@ test("schedules a player review in UTC and delivers the notice to the player", a
   );
   const player = await createUser(browser, "ReviewPlayer");
   try {
-    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}'`);
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}';
+      UPDATE users SET language = 'pl', locale = 'pl-PL' WHERE id = '${player.account.id}'`);
     await moderator.page.goto("/admin");
     await moderator.page
       .getByRole("textbox", { name: "Search users" })
@@ -1201,6 +1263,20 @@ test("schedules a player review in UTC and delivers the notice to the player", a
     const meetingAt = "2030-07-12T09:30:00.000Z";
     await form.getByLabel("Meeting time (UTC)").fill("2030-07-12T09:30");
     await form.getByLabel("Message to player").fill(message);
+    const reviewUrl = `${origin}/api/admin/users/${player.account.id}/review`;
+    await moderator.page.route(
+      reviewUrl,
+      async (route) => {
+        const committed = await route.fetch();
+        expect(committed.status()).toBe(200);
+        await route.abort("connectionreset");
+      },
+      { times: 1 },
+    );
+    await form.getByRole("button", { name: "Schedule review" }).click();
+    await expect(form.getByRole("alert")).toHaveText(
+      "Could not connect to CGP. Check your connection and try again.",
+    );
     await form.getByRole("button", { name: "Schedule review" }).click();
     await expect(
       moderator.page.getByText("Review notice sent.", { exact: true }),
@@ -1218,15 +1294,16 @@ test("schedules a player review in UTC and delivers the notice to the player", a
 
     await player.page.goto("/");
     await player.page
-      .getByRole("button", { name: "Open notifications" })
+      .getByRole("button", { name: "Otwórz powiadomienia" })
       .click();
     await player.page
       .getByRole("dialog")
-      .getByRole("button", { name: /New message from ReviewModerator/ })
+      .getByRole("button", { name: /Nowa wiadomość od: ReviewModerator/ })
       .click();
-    await expect(player.page.getByRole("log")).toContainText(
-      `Meeting (UTC): ${meetingAt}. ${message}`,
-    );
+    const log = player.page.getByRole("log");
+    await expect(log).toContainText("Termin spotkania (UTC)");
+    await expect(log).toContainText("09:30");
+    await expect(log.getByText(message, { exact: false })).toHaveCount(1);
   } finally {
     await moderator.context.close();
     await player.context.close();
@@ -1655,10 +1732,21 @@ test("keeps a team icon through signup and reviews the resubmitted snapshot", as
 
     await page.goto("/teams");
     await page.getByLabel("Search teams by name or tag").fill(name);
-    await page
-      .getByRole("link", { name: new RegExp(name + " · Rejected") })
-      .click();
+    const directoryEntry = page.getByRole("link", {
+      name: new RegExp(name + " · Rejected"),
+    });
+    await expect(directoryEntry).toHaveAccessibleName(/SNAP/);
+    await expect(
+      directoryEntry.getByText("SNAP", { exact: true }),
+    ).toBeVisible();
+    await directoryEntry.click();
     await expect(page).toHaveURL(origin + teamPath);
+    await expect(
+      page.locator(".team-header").getByText("SNAP", { exact: true }),
+    ).toBeVisible();
+    await expect
+      .poll(() => page.locator(".team-header").ariaSnapshot())
+      .toContain("SNAP");
     await page.getByRole("button", { name: "Edit and resubmit" }).click();
     const edit = page.getByRole("dialog", { name: "Edit and resubmit" });
     await expect(edit.getByLabel(/^Tag/)).toHaveValue("SNAP");
@@ -1696,5 +1784,75 @@ test("keeps a team icon through signup and reviews the resubmitted snapshot", as
     expect(sourceReads).toBe(1);
   } finally {
     await moderator.context.close();
+  }
+});
+
+test("dismisses a team form while its icon is processing without saving or navigating", async ({
+  page: guest,
+  browser,
+}) => {
+  const captain = await createUser(browser, "DismissCaptain");
+  try {
+    for (const page of [guest, captain.page]) {
+      await page.goto("/teams");
+      let writes = 0;
+      page.on("request", (request) => {
+        if (
+          request.method() === "POST" &&
+          new URL(request.url()).pathname === "/api/teams"
+        )
+          writes++;
+      });
+      const source = "https://example.test/slow-team-icon.png";
+      await page.route(source, (route) =>
+        route.fulfill({
+          path: "public/brand/favicon.png",
+          contentType: "image/png",
+          headers: { "Access-Control-Allow-Origin": "*" },
+        }),
+      );
+      await page.evaluate((source) => {
+        const decode = HTMLImageElement.prototype.decode;
+        HTMLImageElement.prototype.decode = async function () {
+          await decode.call(this);
+          if (this.src !== source) return;
+          document.documentElement.dataset.iconDecoded = "true";
+          await new Promise<void>((resolve) =>
+            window.addEventListener("release-test-icon", () => resolve(), {
+              once: true,
+            }),
+          );
+        };
+      }, source);
+      const open = page
+        .locator(".section-toolbar")
+        .getByRole("button", { name: "Create team" });
+      await open.click();
+      const dialog = page.getByRole("dialog", { name: "Create team" });
+      await dialog.getByLabel(/^Team name/).fill("Dismissed Roster");
+      await dialog.getByLabel(/^Tag/).fill("DSMS");
+      await dialog.getByLabel(/^Team icon URL/).fill(source);
+      await dialog.getByRole("button", { name: "Create team" }).click();
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-icon-decoded",
+        "true",
+      );
+      if (page === guest) await page.keyboard.press("Escape");
+      else
+        await dialog
+          .getByRole("button", { name: "Close", exact: true })
+          .click();
+      await expect(dialog).toHaveCount(0);
+      await page.evaluate(async () => {
+        window.dispatchEvent(new Event("release-test-icon"));
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      });
+      await expect(page).toHaveURL(/\/teams$/);
+      await open.click();
+      await expect(dialog.getByLabel(/^Team name/)).toHaveValue("");
+      expect(writes).toBe(0);
+    }
+  } finally {
+    await captain.context.close();
   }
 });

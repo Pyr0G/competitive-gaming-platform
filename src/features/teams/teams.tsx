@@ -264,23 +264,34 @@ function CreateTeamDialog({
     rejected?.iconPixels ?? draft?.iconPixels ?? null,
   );
   const action = useAction();
+  const pendingSubmission = useRef<AbortController | null>(null);
+  useEffect(() => () => pendingSubmission.current?.abort(), []);
+  function dismiss() {
+    pendingSubmission.current?.abort();
+    close();
+  }
   const iconReady = !iconUrl.trim() || Boolean(postBannerUrl(iconUrl));
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!iconReady) return;
     void action.run(async () => {
+      const controller = new AbortController();
+      pendingSubmission.current = controller;
       const isCurrentSession = captureSession();
       const iconPixels =
         file || iconUrl.trim()
-          ? await snapshotTeamIcon(file, iconUrl)
+          ? await snapshotTeamIcon(file, iconUrl, controller.signal)
           : storedIcon;
-      if (!isCurrentSession()) return;
+      if (controller.signal.aborted || !isCurrentSession()) return;
       if (!account) {
         saveTeamDraft({ name, tag, iconUrl: "", iconPixels });
         navigate("/register?next=/teams");
         return;
       }
-      const payload = json("POST", { name, tag, iconPixels });
+      const payload = {
+        ...json("POST", { name, tag, iconPixels }),
+        signal: controller.signal,
+      };
       if (rejected) {
         const { team } = await request<{ team: TeamSummary }>(
           `/teams/${rejected.id}/resubmit`,
@@ -298,7 +309,7 @@ function CreateTeamDialog({
   return (
     <Dialog
       title={t(rejected ? "teams.resubmit" : "teams.create")}
-      close={close}
+      close={dismiss}
     >
       <form className="form-stack" onSubmit={submit}>
         <label>
@@ -325,7 +336,7 @@ function CreateTeamDialog({
         </label>
         {storedIcon && !file && !iconUrl && (
           <div className="button-row">
-            <TeamIcon pixels={storedIcon} tag={tag} />
+            <TeamIcon pixels={storedIcon} />
             <button
               type="button"
               className="button button-secondary"

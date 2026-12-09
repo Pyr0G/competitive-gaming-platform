@@ -208,10 +208,18 @@ export function AdminPage() {
   }
   async function decideTeam(team: TeamSummary, decision: "approve" | "reject") {
     const { name, tag, iconPixels } = team;
-    await request(
-      `/admin/teams/${team.id}/${decision}`,
-      json("POST", { name, tag, iconPixels }),
-    );
+    try {
+      await request(
+        `/admin/teams/${team.id}/${decision}`,
+        json("POST", { name, tag, iconPixels }),
+      );
+    } catch (failure) {
+      if (failure instanceof RequestError && failure.status === 409) {
+        refreshPage();
+        throw new RequestError("team_submission_changed", 409);
+      }
+      throw failure;
+    }
     refreshPage();
   }
   return (
@@ -440,10 +448,7 @@ export function AdminPage() {
             <div className="entity-list">
               {pendingTeams.map((team) => (
                 <article className="entity-card" key={team.id}>
-                  {team.iconPixels && (
-                    <TeamIcon pixels={team.iconPixels} tag={team.tag} />
-                  )}
-                  <span className="team-tag">{team.tag}</span>
+                  <TeamIcon pixels={team.iconPixels} tag={team.tag} />
                   <div>
                     <strong>{team.name}</strong>
                     <small>
@@ -600,6 +605,7 @@ export function AdminPage() {
           </button>
         )}
         <Alert code={moreAction.error} />
+        {tab === "teams" && <Alert code={action.error} />}
         <Alert success code={action.success} />
       </section>
       {postEditor && (

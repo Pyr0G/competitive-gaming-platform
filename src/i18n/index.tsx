@@ -361,6 +361,8 @@ const en = {
   "admin.postSaved": "Update saved.",
   "admin.postDeleted": "Update deleted.",
   "error.team_unavailable": "That team name or tag is already taken.",
+  "error.team_submission_changed":
+    "This submission changed. Check the current queue before making a decision.",
   "search.empty": "No players found.",
   "search.teamsEmpty": "No teams found.",
   "search.minimum": "Enter at least 2 characters.",
@@ -959,6 +961,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.postSaved": "Wpis zapisany.",
   "admin.postDeleted": "Wpis usunięty.",
   "error.team_unavailable": "Ta nazwa lub tag drużyny jest już zajęty.",
+  "error.team_submission_changed":
+    "Zgłoszenie uległo zmianie. Sprawdź aktualną kolejkę przed podjęciem decyzji.",
   "search.empty": "Nie znaleziono graczy.",
   "search.teamsEmpty": "Nie znaleziono drużyn.",
   "search.minimum": "Wpisz co najmniej 2 znaki.",

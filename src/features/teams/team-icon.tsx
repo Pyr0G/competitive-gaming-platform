@@ -6,7 +6,7 @@ export function TeamIcon({
   tag,
 }: {
   pixels: string | null;
-  tag: string;
+  tag?: string;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -17,15 +17,18 @@ export function TeamIcon({
     );
     context.putImageData(new ImageData(rgba, teamIconSize, teamIconSize), 0, 0);
   }, [pixels]);
-  if (!pixels || !validTeamIcon(pixels))
-    return <span className="team-tag">{tag}</span>;
   return (
-    <canvas
-      aria-hidden="true"
-      ref={ref}
-      className="team-icon"
-      width={teamIconSize}
-      height={teamIconSize}
-    />
+    <>
+      {pixels && validTeamIcon(pixels) && (
+        <canvas
+          aria-hidden="true"
+          ref={ref}
+          className="team-icon"
+          width={teamIconSize}
+          height={teamIconSize}
+        />
+      )}
+      {tag && <span className="team-tag">{tag}</span>}
+    </>
   );
 }

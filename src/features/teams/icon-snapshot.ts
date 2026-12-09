@@ -5,6 +5,7 @@ import { RequestError } from "../../lib/api";
 export async function snapshotTeamIcon(
   file: File | null,
   url: string,
+  signal: AbortSignal,
 ): Promise<string> {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = teamIconSize;
@@ -22,6 +23,7 @@ export async function snapshotTeamIcon(
         resizeHeight: teamIconSize,
       });
       try {
+        signal.throwIfAborted();
         context.drawImage(image, 0, 0);
       } finally {
         image.close();
@@ -32,13 +34,21 @@ export async function snapshotTeamIcon(
       const image = new Image();
       image.crossOrigin = "anonymous";
       image.referrerPolicy = "no-referrer";
-      image.src = source;
-      await image.decode();
-      context.drawImage(image, 0, 0, teamIconSize, teamIconSize);
+      const cancel = () => image.removeAttribute("src");
+      signal.addEventListener("abort", cancel, { once: true });
+      try {
+        image.src = source;
+        await image.decode();
+        signal.throwIfAborted();
+        context.drawImage(image, 0, 0, teamIconSize, teamIconSize);
+      } finally {
+        signal.removeEventListener("abort", cancel);
+      }
     }
     const pixels = context.getImageData(0, 0, teamIconSize, teamIconSize).data;
     return btoa(String.fromCharCode(...pixels));
   } catch {
+    signal.throwIfAborted();
     throw new RequestError("team_icon");
   }
 }
