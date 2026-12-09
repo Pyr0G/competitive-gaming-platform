@@ -1,0 +1,52 @@
+# Team moderation
+
+This document describes the team moderation features of CGP. Everything here works in the local Worker runtime. It has not been verified on a hosted deployment.
+
+## What is available
+
+- Administrators open `/admin/moderation` from the administration page.
+- Teams can be searched and filtered by status: active, under review or suspended.
+- An administrator can edit a team name or tag, change its status, send an official alert to the captain and delete the team immediately.
+- Every action requires a reason and is written to the moderation log.
+- Captains see a red strip with the alert text and the response deadline. They confirm with a single button.
+- The ban overview lists banned accounts. Bans and unbans still happen in the users tab of `/admin`.
+
+The public team pages and the preview switcher of the development build keep using the local demo data. The real moderation state is visible in the moderation center and in the API.
+
+## Data
+
+Migration `0008_team_moderation.sql` adds three tables:
+
+| Table             | Purpose                                                                  |
+| ----------------- | ------------------------------------------------------------------------ |
+| `team_moderation` | One row per team that is under review or suspended. No row means active. |
+| `team_alerts`     | Official alerts with a deadline and the captain's acknowledgement.       |
+| `moderation_log`  | Append-only history. It keeps the team name after the team is deleted.   |
+
+Apply it locally with `pnpm db:migrate`.
+
+## API
+
+All administrator routes require a session of an administrator. Write routes also require the CSRF token and the same origin as every other write route.
+
+| Method and path                         | Who           | Purpose                                |
+| --------------------------------------- | ------------- | -------------------------------------- |
+| `GET /api/admin/teams`                  | administrator | Search teams (`q`, `status`, `cursor`) |
+| `POST /api/admin/teams/:id/status`      | administrator | Set `active`, `review` or `suspended`  |
+| `PATCH /api/admin/teams/:id`            | administrator | Change name or tag                     |
+| `POST /api/admin/teams/:id/delete`      | administrator | Delete the team immediately            |
+| `POST /api/admin/teams/:id/alerts`      | administrator | Send an official alert                 |
+| `GET /api/admin/teams/:id/alerts`       | administrator | Alert history of one team              |
+| `GET /api/admin/moderation/log`         | administrator | Moderation log                         |
+| `GET /api/admin/bans`                   | administrator | Banned accounts                        |
+| `GET /api/me/team-alerts`               | signed in     | Alerts for teams the caller captains   |
+| `POST /api/team-alerts/:id/acknowledge` | captain       | Confirm an alert once                  |
+| `GET /api/teams/:id/moderation`         | public        | Public status of a team                |
+
+## Administrator access
+
+Administrators are granted only through direct database interaction, as described in `docs/LOCAL_TESTING.md`. There is no route that changes roles.
+
+## Checks
+
+Run `pnpm check`. The Worker tests in `tests/moderation.test.ts` use the real local runtime and isolated SQLite storage.
