@@ -24,6 +24,7 @@ export interface Bindings {
   EMAIL_FROM?: string;
   EMAIL_ACTIVATION_DAILY_LIMIT?: string;
   EMAIL_CHANGE_DAILY_LIMIT?: string;
+  EMAIL_RECOVERY_DAILY_LIMIT?: string;
   LOCAL_DEV?: string;
   FACEIT_CLIENT_ID?: string;
   FACEIT_CLIENT_SECRET?: string;

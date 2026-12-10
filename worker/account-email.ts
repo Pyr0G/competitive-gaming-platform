@@ -160,19 +160,28 @@ async function issueActivation(
 }
 
 async function issueRecovery(
-  db: D1Database,
+  c: Context<AppEnv>,
   tokenHash: string,
   emailKey: string,
 ) {
-  const [, issued] = await db.batch<{ email: string }>([
+  const db = c.env.DB;
+  const limit = dailyLimit(c.env.EMAIL_RECOVERY_DAILY_LIMIT, 10);
+  const [, , issued] = await db.batch<{ email: string }>([
     cleanup(db),
+    db.prepare(`DELETE FROM recovery_mail_budget WHERE id IN (
+      SELECT id FROM recovery_mail_budget WHERE sent_at <= unixepoch() - 86400 LIMIT 100)`),
     db
       .prepare(
         `INSERT INTO account_email_challenges(token_hash, kind, email, email_key, user_id, expires_at)
       SELECT ?, 'recovery', email, email_key, id, unixepoch() + 900 FROM users
-      WHERE email_key = ? AND banned_at IS NULL AND email_verified_at IS NOT NULL RETURNING email`,
+      WHERE email_key = ? AND banned_at IS NULL AND email_verified_at IS NOT NULL
+      AND NOT EXISTS (SELECT 1 FROM recovery_mail_budget
+                      WHERE sent_at > unixepoch() - 86400 LIMIT 1 OFFSET ?)
+      AND NOT EXISTS (SELECT 1 FROM recovery_mail_budget
+                      WHERE user_id = users.id AND sent_at > unixepoch() - 86400 LIMIT 1 OFFSET 2)
+      RETURNING email`,
       )
-      .bind(tokenHash, emailKey),
+      .bind(tokenHash, emailKey, limit - 1),
   ]);
   return issued.results[0]?.email;
 }
@@ -193,7 +202,7 @@ async function requestPublicEmail(c: Context<AppEnv>, kind: MailKind) {
   const recipient =
     kind === "activation"
       ? await issueActivation(c, tokenHash, email, emailKey)
-      : await issueRecovery(c.env.DB, tokenHash, emailKey);
+      : await issueRecovery(c, tokenHash, emailKey);
   if (recipient) await deliver(c, { kind, to: recipient, language, token });
   return c.json({}, 202);
 }

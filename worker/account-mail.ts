@@ -36,7 +36,7 @@ export async function sendAccountMail(c: Context<AppEnv>, mail: AccountMail) {
   const copy = accountMailCopy[mail.language][mail.kind];
   let body: string = copy.body;
   if (mail.kind === "confirm-email")
-    body = body.replace("{username}", mail.username);
+    body = body.replace("{username}", mail.username.replaceAll(".", "[.]"));
   if ("token" in mail) {
     const url = new URL(linkPaths[mail.kind], origin);
     url.hash = new URLSearchParams({ token: mail.token }).toString();

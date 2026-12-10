@@ -12,6 +12,7 @@ import {
   emailToken,
   legacyPlayer,
   login,
+  origin,
   password,
   register,
   request,
@@ -35,6 +36,22 @@ function resetPassword(token: string) {
 
 function requestRecovery(email: string) {
   return request("/auth/recovery/request", "POST", { email });
+}
+
+async function expectRecoveryAccepted(email: string, dailyLimit?: string) {
+  const response = await app.request(
+    origin + "/api/auth/recovery/request",
+    {
+      method: "POST",
+      headers: { Origin: origin, "Content-Type": "application/json" },
+      body: JSON.stringify({ email }),
+    },
+    { ...env, EMAIL_RECOVERY_DAILY_LIMIT: dailyLimit },
+  );
+  expect(response.status).toBe(202);
+  expect(await response.json()).toEqual({});
+  expect(response.headers.has("Retry-After")).toBe(false);
+  expect(response.headers.has("Set-Cookie")).toBe(false);
 }
 
 function requestAddress(
@@ -111,6 +128,11 @@ it.each([
         "SELECT COUNT(*) FROM email_change_mail_budget",
       ).first("COUNT(*)"),
     ).toBe(1);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) FROM recovery_mail_budget").first(
+        "COUNT(*)",
+      ),
+    ).toBe(0);
     expect((await confirmAddress(token)).status).toBe(200);
   },
 );
@@ -278,9 +300,74 @@ it("reserves recovery capacity after authenticated email changes use their daily
   expect(await mailCount(second.account.email, "recovery")).toBe(1);
 });
 
+it.each([
+  [undefined, 10],
+  ["2", 2],
+] as const)(
+  "reserves the final recovery slot once and restores it after 24 hours (setting %s)",
+  async (setting, limit) => {
+    const first = await register("RecoveryOne");
+    const second = await register("RecoveryTwo");
+    const addresses = [first.account.email, second.account.email];
+    await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < ?)
+     INSERT INTO recovery_mail_budget(user_id, sent_at) SELECT 'previous-player-' || i, unixepoch() FROM n`,
+    )
+      .bind(limit - 1)
+      .run();
+    await expectRecoveryAccepted("unknown@example.com", setting);
+    await Promise.all(
+      addresses.map((email) => expectRecoveryAccepted(email, setting)),
+    );
+    const counts = await Promise.all(
+      addresses.map((email) => mailCount(email, "recovery")),
+    );
+    expect([...counts].sort()).toEqual([0, 1]);
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) FROM account_email_challenges WHERE kind = 'recovery'",
+      ).first("COUNT(*)"),
+    ).toBe(1);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) FROM recovery_mail_budget").first(
+        "COUNT(*)",
+      ),
+    ).toBe(limit);
+
+    const waiting = addresses[counts.indexOf(0)];
+    await expectRecoveryAccepted(waiting, setting);
+    expect(await mailCount(waiting, "recovery")).toBe(0);
+    await env.DB.prepare(
+      "UPDATE recovery_mail_budget SET sent_at = unixepoch() - 86401 WHERE user_id = 'previous-player-1'",
+    ).run();
+    await expectRecoveryAccepted(waiting, setting);
+    expect(await mailCount(waiting, "recovery")).toBe(1);
+  },
+);
+
+it("preserves a recovery link when the daily account allowance fills and keeps the allowance spent after reset", async () => {
+  const owner = await register("RecoveryAllowance");
+  const email = owner.account.email;
+  for (let count = 0; count < 3; count++) await expectRecoveryAccepted(email);
+  const token = await emailToken(email, "recovery");
+  await env.DB.prepare("UPDATE rate_limits SET reset_at = 0 WHERE key = ?")
+    .bind(await sha256(`email:recovery:target:${email}`))
+    .run();
+  await expectRecoveryAccepted(email);
+  expect(await mailCount(email, "recovery")).toBe(3);
+  expect((await resetPassword(token)).status).toBe(200);
+  await expectRecoveryAccepted(email);
+  expect(await mailCount(email, "recovery")).toBe(3);
+  expect(
+    await env.DB.prepare(
+      "SELECT COUNT(*) FROM account_email_challenges WHERE kind = 'recovery'",
+    ).first("COUNT(*)"),
+  ).toBe(0);
+});
+
 it("preserves legacy sign-in and enables recovery only after the player verifies their address", async () => {
-  const id = await legacyPlayer("LegacyPlayer");
-  const email = "legacyplayer@example.com";
+  const id = await legacyPlayer("Legacy.Player");
+  const email = "legacy.player@example.com";
   const user = await login(email);
   expect(user.account).toMatchObject({ id, emailVerified: false });
   for (const address of [email, "unknown@example.com"]) {
@@ -289,6 +376,11 @@ it("preserves legacy sign-in and enables recovery only after the player verifies
     expect(await response.json()).toEqual({});
     expect(await mailCount(address, "recovery")).toBe(0);
   }
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) FROM recovery_mail_budget").first(
+      "COUNT(*)",
+    ),
+  ).toBe(0);
   expect((await requestAddress(user, email, "wrong passphrase")).status).toBe(
     401,
   );
@@ -300,7 +392,8 @@ it("preserves legacy sign-in and enables recovery only after the player verifies
   )
     .bind(email)
     .first<string>("body");
-  expect(confirmation).toContain(user.account.username);
+  expect(confirmation).toContain("Legacy[.]Player");
+  expect(confirmation).not.toContain(user.account.username);
   const confirm = await emailToken(email, "confirm-email");
   expect((await confirmAddress(confirm)).status).toBe(200);
   expect((await confirmAddress(confirm)).status).toBe(400);
