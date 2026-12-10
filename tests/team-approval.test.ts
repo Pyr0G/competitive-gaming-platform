@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { env } from "cloudflare:workers";
+import { applyD1Migrations, reset } from "cloudflare:test";
 import type {
   AdminAction,
   TeamDetails,
@@ -15,11 +16,20 @@ it("lets only the captain correct a rejected team and preserves its roster and i
   await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
     .bind(admin.account.id)
     .run();
-  const submission = { name: "Review Team", tag: "CHECK", iconPixels: null };
+  const submission = {
+    name: "Review Team",
+    tag: "CHECK",
+    game: "cs2",
+    iconPixels: null,
+  };
   const created = await request("/teams", "POST", submission, captain);
   expect(created.status).toBe(201);
   const { team } = (await created.json()) as { team: TeamSummary };
-  expect(team).toMatchObject({ status: "pending", iconPixels: null });
+  expect(team).toMatchObject({
+    status: "pending",
+    game: "cs2",
+    iconPixels: null,
+  });
   const teams = async (path: string, client: Client) => {
     const response = await request(path, "GET", undefined, client);
     expect(response.status).toBe(200);
@@ -36,29 +46,15 @@ it("lets only the captain correct a rejected team and preserves its roster and i
     expect.objectContaining({ id: team.id, status: "rejected" }),
   ]);
   const iconPixels = btoa("x".repeat(teamIconSize * teamIconSize * 4));
+  const edited = { ...submission, game: "valorant", iconPixels };
   const resubmit = (actor: Client) =>
-    request(
-      `/teams/${team.id}/resubmit`,
-      "POST",
-      { ...submission, iconPixels },
-      actor,
-    );
+    request(`/teams/${team.id}/resubmit`, "POST", edited, actor);
   expect((await resubmit(admin)).status).toBe(409);
   expect((await resubmit(captain)).status).toBe(200);
   expect((await resubmit(captain)).status).toBe(409);
   expect(await teams("/admin/teams/pending", admin)).toEqual([
-    { ...team, iconPixels },
+    { ...team, game: "valorant", iconPixels },
   ]);
-  expect(
-    (
-      await request(
-        `/admin/teams/${team.id}/approve`,
-        "POST",
-        submission,
-        admin,
-      )
-    ).status,
-  ).toBe(409);
   expect(
     (
       await request(
@@ -68,8 +64,29 @@ it("lets only the captain correct a rejected team and preserves its roster and i
         admin,
       )
     ).status,
+  ).toBe(409);
+  expect(
+    (
+      await request(
+        `/admin/teams/${team.id}/approve`,
+        "POST",
+        { ...edited, iconPixels: null },
+        admin,
+      )
+    ).status,
+  ).toBe(409);
+  expect(
+    (await request(`/admin/teams/${team.id}/approve`, "POST", edited, admin))
+      .status,
   ).toBe(200);
   expect((await resubmit(captain)).status).toBe(409);
+  expect(await teams("/teams?q=review&game=cs2", admin)).toEqual([]);
+  expect(await teams("/teams?q=review&game=valorant", admin)).toMatchObject([
+    { id: team.id, game: "valorant" },
+  ]);
+  expect(await teams("/search?q=review", admin)).toMatchObject([
+    { id: team.id, game: "valorant" },
+  ]);
   const published = await request(`/teams/${team.id}`, "GET", undefined, admin);
   expect(published.status).toBe(200);
   expect(
@@ -77,6 +94,7 @@ it("lets only the captain correct a rejected team and preserves its roster and i
   ).toMatchObject({
     ...team,
     status: "approved",
+    game: "valorant",
     iconPixels,
     members: [
       expect.objectContaining({ id: captain.account.id, role: "captain" }),
@@ -157,6 +175,7 @@ it("accepts an omitted icon and rejects malformed snapshots and external URLs", 
   const captain = await register("CaptainIcons");
   const values = { name: "Team Icon", tag: "ICON" };
   for (const extra of [
+    { game: "unrecognized" },
     { iconPixels: "short" },
     { iconPixels: "!".repeat(5464) },
     { iconUrl: "https://example.com/icon.png" },
@@ -167,4 +186,43 @@ it("accepts an omitted icon and rejects malformed snapshots and external URLs", 
     ).toBe(400);
   }
   expect((await request("/teams", "POST", values, captain)).status).toBe(201);
+  expect(
+    (await request("/teams?game=unrecognized", "GET", undefined, captain))
+      .status,
+  ).toBe(400);
+});
+
+it("keeps historical team games unknown and preserves a recorded game on legacy resubmission", async () => {
+  await reset();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 11));
+  const captain = await register("LegacyCaptain");
+  const id = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status) VALUES (?, 'Legacy Team', 'legacy team', 'LEG', 'leg', ?, 'approved')",
+  )
+    .bind(id, captain.account.id)
+    .run();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(11));
+  const response = await request(`/teams/${id}`, "GET", undefined, captain);
+  expect(response.status).toBe(200);
+  expect(
+    ((await response.json()) as { team: TeamDetails }).team.game,
+  ).toBeNull();
+  const filtered = await request("/teams?game=cs2", "GET", undefined, captain);
+  expect(((await filtered.json()) as TeamsResponse).teams).toEqual([]);
+  await env.DB.prepare(
+    "UPDATE teams SET status = 'rejected', game = 'valorant' WHERE id = ?",
+  )
+    .bind(id)
+    .run();
+  const resubmitted = await request(
+    `/teams/${id}/resubmit`,
+    "POST",
+    { name: "Legacy Team", tag: "LEG" },
+    captain,
+  );
+  expect(resubmitted.status).toBe(200);
+  expect(((await resubmitted.json()) as { team: TeamSummary }).team.game).toBe(
+    "valorant",
+  );
 });
