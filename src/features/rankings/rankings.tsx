@@ -8,10 +8,13 @@ import { Alert, useAction } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
 import { json } from "../../lib/api";
 import { movement, ratingSeries, sparklinePath } from "../competition/trend";
-import { useVisibleShowcaseTeams } from "../preview/store";
+import { EmptyState } from "../../components/EmptyState";
+import {
+  useShowcaseTournaments,
+  useVisibleShowcaseTeams,
+} from "../preview/store";
 import {
   gameLabels,
-  showcaseTournaments,
   useFormat,
   winRate,
   type Game,
@@ -125,6 +128,7 @@ export function RankingsPage() {
   const { account, localDev, request } = useSession();
   const seed = useAction();
   const visible = useVisibleShowcaseTeams();
+  const showcaseTournaments = useShowcaseTournaments();
   const [scope, setScope] = useState<Scope>("global");
   const [tournamentId, setTournamentId] = useState(
     showcaseTournaments[0]?.id ?? "",
@@ -340,6 +344,17 @@ export function RankingsPage() {
             </table>
           </div>
         </section>
+      ) : visible.length === 0 ? (
+        <EmptyState
+          icon="ranking"
+          tone="gold"
+          title={t("empty.rankings")}
+          help={t("empty.rankingsHelp")}
+          actions={[
+            { to: "/teams", label: t("empty.ctaTeam"), primary: true },
+            { to: "/tournaments", label: t("empty.ctaTournaments") },
+          ]}
+        />
       ) : (
         <section className="panel">
           <p className="muted">

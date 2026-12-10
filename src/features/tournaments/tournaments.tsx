@@ -8,10 +8,13 @@ import { PageBanner } from "../../components/esports/PageBanner";
 import { useLocale, type MessageKey } from "../../i18n";
 import { MatchCard } from "../competition/MatchCard";
 import { MatchTicker } from "../home/MatchTicker";
-import { useVisibleShowcaseMatches } from "../preview/store";
+import { EmptyState } from "../../components/EmptyState";
+import {
+  useShowcaseTournaments,
+  useVisibleShowcaseMatches,
+} from "../preview/store";
 import {
   gameLabels,
-  showcaseTournaments,
   useFormat,
   type Game,
   type ShowcaseTournament,
@@ -32,6 +35,7 @@ export function TournamentsPage() {
   const format = useFormat();
   const [status, setStatus] = useState<StatusFilter>("all");
   const [game, setGame] = useState<Game | "all">("all");
+  const showcaseTournaments = useShowcaseTournaments();
   const visible = showcaseTournaments.filter(
     (item) =>
       (status === "all" || item.status === status) &&
@@ -138,11 +142,31 @@ export function TournamentsPage() {
             <TournamentCard key={item.id} tournament={item} />
           ))}
         </div>
+      ) : showcaseTournaments.length === 0 ? (
+        <EmptyState
+          icon="trophy"
+          tone="red"
+          title={t("empty.tournaments")}
+          help={t("empty.tournamentsHelp")}
+          actions={[
+            { to: "/teams", label: t("empty.ctaTeam"), primary: true },
+            { to: "/guide", label: t("empty.ctaGuide") },
+          ]}
+        />
       ) : (
         <p className="muted">{t("tournaments.noMatches")}</p>
       )}
       <section className="home-block">
         <h2 className="section-title">{t("cmp.schedule")}</h2>
+        {schedule.length === 0 && (
+          <EmptyState
+            compact
+            icon="calendar"
+            tone="cyan"
+            title={t("empty.schedule")}
+            help={t("empty.scheduleHelp")}
+          />
+        )}
         <ol className="schedule">
           {schedule.map((item) => (
             <li key={item.id}>

@@ -8,6 +8,7 @@ import { readRecruitDraft, saveRecruitDraft } from "../../lib/drafts";
 import { gameLabels } from "../showcase/format";
 import type { Game } from "../showcase/types";
 import { ListingCard } from "./ListingCard";
+import { ListingRankAutofill } from "../extensions/game-accounts";
 
 export function ListingDialog({ close }: { close: () => void }) {
   const { t } = useLocale();
@@ -88,6 +89,7 @@ export function ListingDialog({ close }: { close: () => void }) {
             onChange={(event) => setLevel(event.target.value)}
           />
         </label>
+        <ListingRankAutofill game={game} onLevel={setLevel} />
         <label>
           {t("recruitment.titleLabel")}
           <input

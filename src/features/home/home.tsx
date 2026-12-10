@@ -9,8 +9,12 @@ import { Alert, Loading } from "../../components/ui";
 import { NewsSlider } from "../news/NewsSlider";
 import { useNewsSlides } from "../news/slides";
 import { TournamentCard } from "../tournaments/TournamentCard";
-import { showcaseTournaments, winRate } from "../showcase";
-import { useVisibleShowcaseTeams } from "../preview/store";
+import { winRate } from "../showcase";
+import {
+  useShowcaseTournaments,
+  useVisibleShowcaseTeams,
+} from "../preview/store";
+import { EmptyState } from "../../components/EmptyState";
 import { MatchTicker } from "./MatchTicker";
 
 const shortcuts = [
@@ -77,7 +81,7 @@ export function HomePage() {
   const { t } = useLocale();
   const { account } = useSession();
   const { slides, state, retry } = useNewsSlides();
-  const featured = showcaseTournaments.filter(
+  const featured = useShowcaseTournaments().filter(
     (item) => item.status !== "upcoming",
   );
   const topTeams = useVisibleShowcaseTeams()
@@ -199,11 +203,24 @@ export function HomePage() {
             <ArrowUpRight size={15} aria-hidden="true" />
           </Link>
         </header>
-        <div className="card-grid cgp-stagger">
-          {featured.slice(0, 3).map((item) => (
-            <TournamentCard tournament={item} key={item.id} />
-          ))}
-        </div>
+        {featured.length > 0 ? (
+          <div className="card-grid cgp-stagger">
+            {featured.slice(0, 3).map((item) => (
+              <TournamentCard tournament={item} key={item.id} />
+            ))}
+          </div>
+        ) : (
+          <EmptyState
+            icon="trophy"
+            tone="red"
+            title={t("empty.tournaments")}
+            help={t("empty.tournamentsHelp")}
+            actions={[
+              { to: "/teams", label: t("empty.ctaTeam"), primary: true },
+              { to: "/guide", label: t("empty.ctaGuide") },
+            ]}
+          />
+        )}
       </section>
 
       <section className="home-block">
@@ -217,6 +234,18 @@ export function HomePage() {
             <ArrowUpRight size={15} aria-hidden="true" />
           </Link>
         </header>
+        {topTeams.length === 0 && (
+          <EmptyState
+            icon="ranking"
+            tone="gold"
+            title={t("empty.rankings")}
+            help={t("empty.rankingsHelp")}
+            actions={[
+              { to: "/teams", label: t("empty.ctaTeam"), primary: true },
+              { to: "/recruitment", label: t("empty.ctaRecruit") },
+            ]}
+          />
+        )}
         <ol className="top-strip cgp-stagger">
           {topTeams.map((team, index) => (
             <li key={team.id}>
