@@ -1,139 +1,68 @@
-import { Bookmark, Check, Send } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Bookmark } from "lucide-react";
+import type { GamingRole } from "../../../shared/contracts";
 import { EsportsIcon } from "../../components/art/EsportsIcon";
-import { RankBadge, type RankTier } from "../../components/art/RankBadge";
-import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
-import {
-  findShowcaseTeam,
-  gameLabels,
-  useCopy,
-  type Copy,
-  type Game,
-} from "../showcase";
-
-export type ListingView = {
-  id: string;
-  kind: "team" | "player";
-  game: Game;
-  role: string;
-  tier?: RankTier;
-  elo?: number;
-  author: string;
-  teamId?: string | null;
-  title: Copy;
-  text: Copy;
-  tags: string[];
-  availability?: Copy;
-  postedHoursAgo?: number;
-  own?: boolean;
-};
+import { gameLabels } from "../showcase/format";
+import type { Game } from "../showcase/types";
 
 export function ListingCard({
-  listing,
-  applied,
-  apply,
+  kind,
+  game = "cs2",
+  title,
+  description,
+  role,
+  level,
   score,
   saved,
-  toggleSave,
+  onToggleSave,
 }: {
-  listing: ListingView;
-  applied: boolean;
-  apply: (listing: ListingView) => void;
+  kind: "team" | "player";
+  game?: Game;
+  title: string;
+  description: string;
+  role: GamingRole;
+  level: string;
   score?: number;
   saved?: boolean;
-  toggleSave?: (id: string) => void;
+  onToggleSave?: () => void;
 }) {
   const { t } = useLocale();
-  const copy = useCopy();
-  const team = listing.teamId ? findShowcaseTeam(listing.teamId) : undefined;
   return (
-    <article
-      className={`listing-card cgp-lift kind-${listing.kind}${
-        listing.own ? " is-own" : ""
-      }`}
-    >
+    <article className={`listing-card cgp-lift kind-${kind}`}>
       <header className="listing-head">
-        {team ? (
-          <TeamCrest name={team.name} tag={team.tag} size={52} />
-        ) : listing.tier ? (
-          <RankBadge tier={listing.tier} size={52} />
-        ) : (
-          <EsportsIcon name="recruit" tone="cyan" size={52} />
-        )}
+        <EsportsIcon
+          name={kind === "team" ? "teams" : "recruit"}
+          tone={kind === "team" ? "cyan" : "violet"}
+          size={44}
+        />
         <div>
-          <strong>
-            {team ? (
-              <Link to={`/teams/${team.id}`}>{listing.author}</Link>
-            ) : (
-              listing.author
-            )}
-          </strong>
+          <h3 className="user-content">{title}</h3>
           <small>
-            {t(
-              listing.kind === "team"
-                ? "recruitment.kindTeam"
-                : "recruitment.kindPlayer",
-            )}
+            {t(`recruitment.demo.${kind}Meta`, {
+              role: t(`gaming.role.${role}`),
+              level,
+            })}
           </small>
         </div>
-        <span className="game-chip">{gameLabels[listing.game]}</span>
+        <span className="game-chip">{gameLabels[game]}</span>
         {score !== undefined && (
           <span className="match-score" title={t("cmp.matchScore")}>
             {score}%
           </span>
         )}
-        {!listing.own && toggleSave && (
+        {onToggleSave && (
           <button
-            className={`icon-button`}
+            type="button"
+            className={saved ? "icon-button is-active" : "icon-button"}
             aria-pressed={saved}
             aria-label={t(saved ? "cmp.unsave" : "cmp.save")}
-            onClick={() => toggleSave(listing.id)}
+            onClick={onToggleSave}
           >
-            <Bookmark size={16} />
+            <Bookmark size={16} aria-hidden="true" />
           </button>
         )}
       </header>
-      <h3>{copy(listing.title)}</h3>
-      <p className="muted">{copy(listing.text)}</p>
-      <ul className="listing-tags">
-        <li className="is-role">{listing.role}</li>
-        {listing.elo && <li>{listing.elo} ELO</li>}
-        {listing.tags
-          .filter((tag) => tag !== listing.role)
-          .map((tag) => (
-            <li key={tag}>{tag}</li>
-          ))}
-      </ul>
-      <footer className="listing-foot">
-        <small className="muted">
-          {listing.own
-            ? t("recruitment.yours")
-            : [
-                listing.availability && copy(listing.availability),
-                listing.postedHoursAgo !== undefined &&
-                  t("recruitment.posted", { hours: listing.postedHoursAgo }),
-              ]
-                .filter(Boolean)
-                .join(" · ")}
-        </small>
-        {!listing.own && (
-          <button
-            className={`button button-small${applied ? " button-secondary" : ""}`}
-            disabled={applied}
-            onClick={() => apply(listing)}
-          >
-            {applied ? <Check size={15} /> : <Send size={15} />}
-            {applied
-              ? t("recruitment.applied")
-              : t(
-                  listing.kind === "team"
-                    ? "recruitment.apply"
-                    : "recruitment.contact",
-                )}
-          </button>
-        )}
-      </footer>
+      {description && <p className="muted user-content">{description}</p>}
     </article>
   );
 }

@@ -8,7 +8,7 @@ This page describes the tournament, match, ranking and recruitment views that ar
 - `/tournaments/:id`: overview, interactive bracket or group table, participating teams and matches grouped by state.
 - `/matches/:id`: scoreboard, per-map results and both rosters.
 - `/rankings`: global or per-tournament table with search, game filter, sorting, rating sparklines and position movement.
-- `/recruitment`: listings with an optional match score, rank filter and saved listings.
+- `/recruitment`: guests can draft a listing before signing in. Administrators can filter sample listings, sort them by match score using a preferred rank, and save them in the browser.
 
 ## Deterministic engine
 

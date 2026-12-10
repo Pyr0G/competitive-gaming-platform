@@ -6,12 +6,18 @@ import { StatusBadge } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
 import {
-  findShowcaseTeam,
   gameLabels,
   useCopy,
   useFormat,
   type ShowcaseTournament,
 } from "../showcase";
+import { useVisibleShowcaseTeams } from "../preview/store";
+
+const actions = {
+  live: { to: "/rankings", key: "tournaments.viewRankings" },
+  open: { to: "/teams", key: "home.ctaTeams" },
+  upcoming: { to: "/guide", key: "home.ctaGuide" },
+} as const;
 
 export function TournamentCard({
   tournament,
@@ -23,16 +29,8 @@ export function TournamentCard({
   const format = useFormat();
   const percent = Math.round((tournament.filled / tournament.slots) * 100);
   const full = tournament.filled >= tournament.slots;
-  const crests = tournament.participants
-    .map((id) => findShowcaseTeam(id))
-    .filter((team) => team !== undefined);
-  const detail = `/tournaments/${tournament.id}`;
-  const action =
-    tournament.status === "open"
-      ? { to: "/teams", key: "tournaments.register" as const }
-      : tournament.status === "live"
-        ? { to: detail, key: "tournaments.watch" as const }
-        : { to: detail, key: "cmp.viewDetails" as const };
+  const crests = useVisibleShowcaseTeams(tournament.participants);
+  const action = actions[tournament.status];
   return (
     <article className={`tournament-card cgp-lift tone-${tournament.tone}`}>
       <header className="tournament-banner">
@@ -45,9 +43,11 @@ export function TournamentCard({
       </header>
       <div className="tournament-body">
         <h3>
-          <Link to={detail}>{tournament.name}</Link>
+          <Link to={`/tournaments/${tournament.id}`}>{tournament.name}</Link>
         </h3>
-        <p className="muted">{copy(tournament.format)}</p>
+        <p className="muted">
+          {t("tournaments.sampleFormat", { format: copy(tournament.format) })}
+        </p>
         <dl className="tournament-facts">
           <div>
             <EsportsIcon name="prize" tone="gold" size={30} plate={false} />

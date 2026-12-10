@@ -3,9 +3,12 @@ import { Link, useParams } from "react-router-dom";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { PageBanner } from "../../components/esports/PageBanner";
 import { useLocale, type MessageKey } from "../../i18n";
+import {
+  useShowcaseMatchVisibility,
+  useVisibleShowcaseTeams,
+} from "../preview/store";
 import { TeamCard } from "../teams/TeamCard";
 import {
-  findShowcaseTeam,
   findShowcaseTournament,
   gameLabels,
   useCopy,
@@ -46,6 +49,8 @@ export function TournamentDetailPage() {
   const format = useFormat();
   const [tab, setTab] = useState<Tab>("overview");
   const tournament = findShowcaseTournament(id);
+  const participants = useVisibleShowcaseTeams(tournament?.participants);
+  const isMatchVisible = useShowcaseMatchVisibility();
   const robin = useMemo(
     () =>
       tournament && isRoundRobin(tournament.format.en)
@@ -73,19 +78,23 @@ export function TournamentDetailPage() {
     );
   }
   const matches = tournamentMatches(tournament).filter(
-    (match) => match.a.teamId && match.b.teamId && !match.bye,
+    (match) =>
+      match.a.teamId &&
+      match.b.teamId &&
+      !match.bye &&
+      isMatchVisible(match.a.teamId, match.b.teamId),
   );
   const percent = Math.round((tournament.filled / tournament.slots) * 100);
   const action =
     tournament.status === "open"
-      ? { to: "/teams", key: "tournaments.register" as const }
+      ? { to: "/teams", key: "home.ctaTeams" as const }
       : tournament.status === "live"
-        ? { to: "/rankings", key: "tournaments.watch" as const }
-        : { to: "/guide", key: "tournaments.rules" as const };
+        ? { to: "/rankings", key: "tournaments.viewRankings" as const }
+        : { to: "/guide", key: "home.ctaGuide" as const };
   return (
     <div className="page-container section-page tournament-detail">
       <PageBanner
-        eyebrow={`${gameLabels[tournament.game]} · ${copy(tournament.format)}`}
+        eyebrow={`${gameLabels[tournament.game]} · ${t("tournaments.sampleFormat", { format: copy(tournament.format) })}`}
         title={tournament.name}
         icon="trophy"
         tone={tournament.tone}
@@ -186,12 +195,9 @@ export function TournamentDetailPage() {
       )}
       {tab === "teams" && (
         <div className="card-grid cgp-stagger">
-          {tournament.participants
-            .map((teamId) => findShowcaseTeam(teamId))
-            .filter((team) => team !== undefined)
-            .map((team) => (
-              <TeamCard key={team.id} team={team} />
-            ))}
+          {participants.map((team) => (
+            <TeamCard key={team.id} team={team} />
+          ))}
         </div>
       )}
       {tab === "matches" &&

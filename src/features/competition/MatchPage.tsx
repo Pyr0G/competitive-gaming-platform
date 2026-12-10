@@ -3,6 +3,7 @@ import { StatusBadge } from "../../components/art/StatusBadge";
 import { RankBadge } from "../../components/art/RankBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
+import { useShowcaseMatchVisibility } from "../preview/store";
 import {
   findShowcaseTeam,
   findShowcaseTournament,
@@ -64,8 +65,9 @@ export function MatchPage() {
   const { id = "" } = useParams();
   const { t } = useLocale();
   const format = useFormat();
+  const isVisible = useShowcaseMatchVisibility();
   const match = resolveMatch(id);
-  if (!match) {
+  if (!match || !isVisible(match.teamA, match.teamB)) {
     return (
       <div className="page-container section-page">
         <section className="panel">

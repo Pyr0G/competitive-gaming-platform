@@ -1,0 +1,120 @@
+.home-page {
+  display: grid;
+  gap: var(--cgp-space-7);
+}
+
+.home-block {
+  display: grid;
+  gap: var(--cgp-space-4);
+}
+
+.home-block-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--cgp-space-4);
+}
+
+.home-block-eyebrow {
+  display: block;
+  margin-block-end: 4px;
+  color: var(--cgp-red);
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--cgp-track-wide);
+  text-transform: uppercase;
+}
+
+.home-block-head h2 {
+  font-size: clamp(22px, 2.6vw, 30px);
+  letter-spacing: var(--cgp-track-tight);
+}
+
+.top-strip {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: var(--cgp-space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.top-strip-item {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: var(--cgp-space-2);
+  padding: var(--cgp-space-5) var(--cgp-space-3) var(--cgp-space-4);
+  overflow: hidden;
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-lg);
+  background: var(--cgp-gradient-panel);
+  text-align: center;
+}
+
+.top-strip-item:hover {
+  border-color: #ff465577;
+}
+
+.top-strip-item small {
+  color: var(--cgp-text-mute);
+}
+
+.top-strip-place {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-start: 12px;
+  color: #ffffff12;
+  font-family: var(--font-heading);
+  font-size: 54px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.home-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--cgp-space-3);
+}
+
+.home-tile {
+  display: flex;
+  align-items: center;
+  gap: var(--cgp-space-4);
+  padding: var(--cgp-space-4);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-lg);
+  background: var(--cgp-gradient-panel);
+}
+
+.home-tile:hover {
+  border-color: var(--cgp-line-strong);
+}
+
+.home-tile > div {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+}
+
+.home-tile strong {
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-lg);
+}
+
+.home-tile small {
+  color: var(--cgp-text-mute);
+}
+
+.home-tile > svg:last-child {
+  color: var(--cgp-text-mute);
+  transition:
+    color var(--cgp-fast) ease,
+    transform var(--cgp-base) var(--cgp-ease);
+}
+
+.home-tile:hover > svg:last-child {
+  color: var(--cgp-red-bright);
+  transform: translate(2px, -2px);
+}

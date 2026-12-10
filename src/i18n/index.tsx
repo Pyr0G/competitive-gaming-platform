@@ -8,9 +8,23 @@ import {
   type ReactNode,
 } from "react";
 import { guideEn, guidePl } from "./guide";
+import { esportsEn, esportsPl } from "./esports";
+import { pagesEn, pagesPl } from "./pages";
+import { communityEn, communityPl } from "./community";
+import { moderationEn, moderationPl } from "./moderation";
+import { competitionEn, competitionPl } from "./competition";
+import { extModerationEn, extModerationPl } from "./ext-moderation";
+import { extCompetitionEn, extCompetitionPl } from "./ext-competition";
 
 const en = {
   ...guideEn,
+  ...esportsEn,
+  ...pagesEn,
+  ...communityEn,
+  ...moderationEn,
+  ...competitionEn,
+  ...extModerationEn,
+  ...extCompetitionEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -200,8 +214,8 @@ const en = {
   "home.rail.findHint": "Recruitment board",
   "home.rail.build": "Build",
   "home.rail.buildHint": "Team roster desk",
-  "home.rail.compete": "Compete",
-  "home.rail.competeHint": "Tournament lane",
+  "home.rail.compete": "Explore",
+  "home.rail.competeHint": "Sample tournaments",
   "home.ctaJoin": "Create account",
   "home.ctaTeams": "Browse teams",
   "home.ctaGuide": "Open guide",
@@ -222,6 +236,8 @@ const en = {
   "admin.reviewPlayer": "Schedule review",
   "admin.reviewMeeting": "Meeting time (UTC)",
   "admin.reviewMessage": "Message to player",
+  "admin.reviewMessageHelp":
+    "Enter {min}–{max} characters. Surrounding whitespace does not count toward the minimum.",
   "admin.reviewSent": "Review notice sent.",
   "admin.manageUpdates": "Manage updates",
   "admin.openPanel": "Open admin panel",
@@ -234,7 +250,20 @@ const en = {
   "admin.noPendingTeams": "No teams waiting for approval.",
   "draft.continueTeam": "Finish creating your team after sign-in.",
   "draft.continueRecruit": "Finish your listing after sign-in.",
+  "error.draft_storage":
+    "Your browser could not save this draft. Your entries are still in this form. Allow session storage and try again.",
   "recruitment.demoBadge": "Demo board",
+  "recruitment.demo.teamMeta": "Team · {role} · Level {level}",
+  "recruitment.demo.playerMeta": "Player · {role} · Level {level}",
+  "recruitment.demo.nvg.title": "NVG looking for support",
+  "recruitment.demo.nvg.body":
+    "Practice evenings CET. Prefer IGL communication and utility setups.",
+  "recruitment.demo.freeAgent.title": "AWPer free agent",
+  "recruitment.demo.freeAgent.body":
+    "Looking for a disciplined five-stack for weekend cups.",
+  "recruitment.demo.northline.title": "Northline needs entry",
+  "recruitment.demo.northline.body":
+    "Demo listing for classroom walkthroughs. Contact via CGP chat later.",
   "rankings.demoBadge": "Demo standings",
   "teams.title": "Teams",
   "teams.help": "Create a team or browse public rosters.",
@@ -251,8 +280,14 @@ const en = {
   "teams.tag": "Tag",
   "teams.tagHelp": "2–5 letters or numbers. Shown on the roster.",
   "teams.iconUrl": "Team icon URL",
+  "teams.iconFile": "Team icon file (optional)",
   "teams.iconHelp":
-    "Optional HTTPS image. Icon and team stay pending until an admin approves.",
+    "Choose a PNG, JPEG or WebP up to 2 MiB, or enter an HTTPS image URL that allows cross-origin access. CGP saves a 32 × 32 copy for approval.",
+  "teams.removeIcon": "Remove icon",
+  "teams.rejected": "Rejected",
+  "teams.resubmit": "Edit and resubmit",
+  "error.team_icon":
+    "Could not read the team icon. Choose a PNG, JPEG or WebP up to 2 MiB, or a URL that allows cross-origin access.",
   "teams.pending": "Pending approval",
   "teams.captain": "Captain {name}",
   "teams.captainUnavailable": "Captain unavailable",
@@ -265,7 +300,7 @@ const en = {
   "teams.notFound": "Team not found",
   "tournaments.title": "Tournaments",
   "tournaments.help":
-    "Event listings and registration will connect here. The page is ready for live data.",
+    "Explore sample tournaments, prize pools and schedules. Team registration and live results are planned.",
   "tournaments.empty": "No tournaments yet",
   "tournaments.emptyHelp":
     "Open brackets, registration and results will appear in this section.",
@@ -278,7 +313,7 @@ const en = {
   "tournaments.seeGuide": "See guide examples",
   "rankings.title": "Rankings",
   "rankings.help":
-    "Standings tables are ready. Results will fill them after confirmed matches exist.",
+    "Explore sample teams ordered by rating, with example match records and recent form.",
   "rankings.global": "Global ranking",
   "rankings.tournament": "Tournament ranking",
   "rankings.pickTournament": "Tournament",
@@ -298,8 +333,7 @@ const en = {
   "recruitment.title": "Recruitment",
   "recruitment.seeTeams": "Browse teams",
   "recruitment.seeGuide": "See recruitment examples in the Guide",
-  "recruitment.help":
-    "Filters and listing flow are ready. Live ads will appear here next.",
+  "recruitment.help": "Preview a recruitment listing or start a draft.",
   "recruitment.create": "Create listing",
   "recruitment.filters": "Listing filters",
   "recruitment.role": "Role",
@@ -344,6 +378,8 @@ const en = {
   "admin.postSaved": "Update saved.",
   "admin.postDeleted": "Update deleted.",
   "error.team_unavailable": "That team name or tag is already taken.",
+  "error.team_submission_changed":
+    "This submission changed. Check the current queue before making a decision.",
   "search.empty": "No players found.",
   "search.teamsEmpty": "No teams found.",
   "search.minimum": "Enter at least 2 characters.",
@@ -437,23 +473,31 @@ const en = {
   "faceit.checked": "Last successful check: {date}",
   "faceit.stale": "These FACEIT details may be out of date.",
   "faceit.unavailable": "FACEIT profile data is currently unavailable.",
-  "faceit.publicHelp": "Connect your FACEIT account to share your nickname and CS2 level on your public profile.",
+  "faceit.publicHelp":
+    "Connect your FACEIT account to share your nickname and CS2 level on your public profile.",
   "faceit.disabled": "FACEIT linking is currently unavailable.",
   "faceit.connect": "Connect FACEIT",
   "faceit.unlink": "Unlink FACEIT",
   "faceit.password": "Current CGP password",
-  "faceit.unlinkHelp": "Your public profile will show an unknown level. You can reconnect here immediately. Another CGP account must wait seven days before linking this FACEIT account.",
+  "faceit.unlinkHelp":
+    "Your public profile will show an unknown level. You can reconnect here immediately. Another CGP account must wait seven days before linking this FACEIT account.",
   "faceit.connected": "FACEIT account connected.",
   "faceit.disconnected": "FACEIT account unlinked.",
   "faceit.refreshed": "FACEIT details refreshed.",
   "faceit.refreshFailed": "Couldn’t refresh FACEIT details. Try again later.",
   "faceit.callback.cancelled": "FACEIT linking was cancelled.",
-  "faceit.callback.conflict": "This FACEIT account is already linked or is still within its seven-day transfer cooldown.",
-  "faceit.callback.invalid": "This linking request is no longer valid. Connect FACEIT again to start over.",
-  "faceit.callback.unavailable": "Couldn’t complete the FACEIT connection. Try again later.",
-  "error.faceit_unavailable": "FACEIT linking is currently unavailable. Try again later.",
-  "error.faceit_already_linked": "Your CGP account already has a linked FACEIT account.",
-  "error.faceit_link_changed": "Your FACEIT connection changed. Check the current connection before unlinking.",
+  "faceit.callback.conflict":
+    "This FACEIT account is already linked or is still within its seven-day transfer cooldown.",
+  "faceit.callback.invalid":
+    "This linking request is no longer valid. Connect FACEIT again to start over.",
+  "faceit.callback.unavailable":
+    "Couldn’t complete the FACEIT connection. Try again later.",
+  "error.faceit_unavailable":
+    "FACEIT linking is currently unavailable. Try again later.",
+  "error.faceit_already_linked":
+    "Your CGP account already has a linked FACEIT account.",
+  "error.faceit_link_changed":
+    "Your FACEIT connection changed. Check the current connection before unlinking.",
   "gaming.availability": "Availability",
   "gaming.languages": "Spoken languages",
   "gaming.languagesHelp":
@@ -546,7 +590,7 @@ const en = {
   "admin.resolvedSuccess": "Report resolved.",
   "admin.noAudit": "No moderation actions yet.",
   "admin.actor": "Administrator",
-  "admin.target": "User",
+  "admin.target": "User or team",
   "admin.action": "Action",
   "admin.date": "Date",
   "admin.reportDetails": "Report details",
@@ -555,6 +599,8 @@ const en = {
   "admin.action.user_unbanned": "User unbanned",
   "admin.action.report_resolved": "Report resolved",
   "admin.action.review_notice": "Review notice sent",
+  "admin.action.team_approved": "Team approved",
+  "admin.action.team_rejected": "Team rejected",
   "error.generic": "Something went wrong. Try again.",
   "error.network":
     "Could not connect to CGP. Check your connection and try again.",
@@ -587,6 +633,13 @@ const en = {
 
 const pl: Record<keyof typeof en, string> = {
   ...guidePl,
+  ...esportsPl,
+  ...pagesPl,
+  ...communityPl,
+  ...moderationPl,
+  ...competitionPl,
+  ...extModerationPl,
+  ...extCompetitionPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",
@@ -778,8 +831,8 @@ const pl: Record<keyof typeof en, string> = {
   "home.rail.findHint": "Tablica rekrutacji",
   "home.rail.build": "Buduj",
   "home.rail.buildHint": "Biurko drużyn",
-  "home.rail.compete": "Graj",
-  "home.rail.competeHint": "Tor turniejowy",
+  "home.rail.compete": "Odkrywaj",
+  "home.rail.competeHint": "Przykładowe turnieje",
   "home.ctaJoin": "Załóż konto",
   "home.ctaTeams": "Przeglądaj drużyny",
   "home.ctaGuide": "Otwórz przewodnik",
@@ -801,6 +854,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.reviewPlayer": "Zaplanuj review",
   "admin.reviewMeeting": "Termin spotkania (UTC)",
   "admin.reviewMessage": "Wiadomość do gracza",
+  "admin.reviewMessageHelp":
+    "Wpisz {min}–{max} znaków. Białe znaki na początku i końcu nie liczą się do minimum.",
   "admin.reviewSent": "Powiadomienie o review wysłane.",
   "admin.manageUpdates": "Zarządzaj aktualnościami",
   "admin.openPanel": "Otwórz panel admina",
@@ -813,7 +868,20 @@ const pl: Record<keyof typeof en, string> = {
   "admin.noPendingTeams": "Brak drużyn do zatwierdzenia.",
   "draft.continueTeam": "Dokończysz tworzenie drużyny po zalogowaniu.",
   "draft.continueRecruit": "Dokończysz ogłoszenie po zalogowaniu.",
+  "error.draft_storage":
+    "Nie udało się zapisać szkicu w przeglądarce. Twoje dane są nadal w formularzu. Zezwól na zapis danych sesji i spróbuj ponownie.",
   "recruitment.demoBadge": "Tablica demo",
+  "recruitment.demo.teamMeta": "Drużyna · {role} · Poziom {level}",
+  "recruitment.demo.playerMeta": "Gracz · {role} · Poziom {level}",
+  "recruitment.demo.nvg.title": "NVG szuka gracza wsparcia",
+  "recruitment.demo.nvg.body":
+    "Treningi wieczorami czasu środkowoeuropejskiego. Cenimy komunikację z prowadzącym i zgrane użycie granatów.",
+  "recruitment.demo.freeAgent.title": "Wolny snajper",
+  "recruitment.demo.freeAgent.body":
+    "Szukam zgranej piątki na weekendowe puchary.",
+  "recruitment.demo.northline.title": "Northline szuka entry fraggera",
+  "recruitment.demo.northline.body":
+    "Przykładowe ogłoszenie na potrzeby zajęć. Kontakt przez czat CGP będzie dostępny później.",
   "rankings.demoBadge": "Ranking demo",
   "teams.title": "Drużyny",
   "teams.help": "Załóż drużynę albo przeglądaj publiczne składy.",
@@ -831,8 +899,14 @@ const pl: Record<keyof typeof en, string> = {
   "teams.tag": "Tag",
   "teams.tagHelp": "2–5 liter lub cyfr. Widoczny przy składzie.",
   "teams.iconUrl": "Adres URL ikony",
+  "teams.iconFile": "Plik ikony drużyny (opcjonalnie)",
   "teams.iconHelp":
-    "Opcjonalny obraz HTTPS. Ikona i drużyna czekają na akceptację admina.",
+    "Wybierz plik PNG, JPEG lub WebP do 2 MiB albo podaj adres HTTPS obrazu, który zezwala na dostęp z innych witryn. CGP zapisze kopię o wymiarach 32 × 32 do zatwierdzenia.",
+  "teams.removeIcon": "Usuń ikonę",
+  "teams.rejected": "Odrzucona",
+  "teams.resubmit": "Edytuj i prześlij ponownie",
+  "error.team_icon":
+    "Nie udało się odczytać ikony drużyny. Wybierz plik PNG, JPEG lub WebP do 2 MiB albo adres obrazu dostępnego dla innych witryn.",
   "teams.pending": "Oczekuje na akceptację",
   "teams.captain": "Kapitan {name}",
   "teams.captainUnavailable": "Kapitan niedostępny",
@@ -845,7 +919,7 @@ const pl: Record<keyof typeof en, string> = {
   "teams.notFound": "Nie znaleziono drużyny",
   "tournaments.title": "Turnieje",
   "tournaments.help":
-    "Lista wydarzeń i zapisy pojawią się tutaj. Ta strona jest już gotowa pod dane.",
+    "Przeglądaj przykładowe turnieje, pule nagród i terminy. Zapisy drużyn i wyniki na żywo są w planach.",
   "tournaments.empty": "Brak turniejów",
   "tournaments.emptyHelp":
     "W tej sekcji pojawią się drabinki, zapisy i wyniki.",
@@ -858,7 +932,7 @@ const pl: Record<keyof typeof en, string> = {
   "tournaments.seeGuide": "Zobacz przykłady w przewodniku",
   "rankings.title": "Rankingi",
   "rankings.help":
-    "Tabele są przygotowane. Wypełnią się po potwierdzonych wynikach.",
+    "Przeglądaj przykładowe drużyny według ratingu. Sprawdź ich przykładowe bilanse meczów i ostatnie wyniki.",
   "rankings.global": "Ranking globalny",
   "rankings.tournament": "Ranking turniejowy",
   "rankings.pickTournament": "Turniej",
@@ -879,7 +953,7 @@ const pl: Record<keyof typeof en, string> = {
   "recruitment.seeTeams": "Przeglądaj drużyny",
   "recruitment.seeGuide": "Zobacz przykłady rekrutacji w przewodniku",
   "recruitment.help":
-    "Filtry i przebieg ogłoszeń są gotowe. Żywe ogłoszenia dojdą w kolejnym kroku.",
+    "Zobacz podgląd ogłoszenia rekrutacyjnego lub przygotuj własny szkic.",
   "recruitment.create": "Dodaj ogłoszenie",
   "recruitment.filters": "Filtry ogłoszeń",
   "recruitment.role": "Rola",
@@ -925,6 +999,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.postSaved": "Wpis zapisany.",
   "admin.postDeleted": "Wpis usunięty.",
   "error.team_unavailable": "Ta nazwa lub tag drużyny jest już zajęty.",
+  "error.team_submission_changed":
+    "Zgłoszenie uległo zmianie. Sprawdź aktualną kolejkę przed podjęciem decyzji.",
   "search.empty": "Nie znaleziono graczy.",
   "search.teamsEmpty": "Nie znaleziono drużyn.",
   "search.minimum": "Wpisz co najmniej 2 znaki.",
@@ -1019,23 +1095,32 @@ const pl: Record<keyof typeof en, string> = {
   "faceit.checked": "Ostatnie udane sprawdzenie: {date}",
   "faceit.stale": "Dane z FACEIT mogą być nieaktualne.",
   "faceit.unavailable": "Dane profilu FACEIT są obecnie niedostępne.",
-  "faceit.publicHelp": "Połącz konto FACEIT, aby pokazać swój pseudonim i poziom w CS2 na profilu publicznym.",
+  "faceit.publicHelp":
+    "Połącz konto FACEIT, aby pokazać swój pseudonim i poziom w CS2 na profilu publicznym.",
   "faceit.disabled": "Łączenie kont z FACEIT jest obecnie niedostępne.",
   "faceit.connect": "Połącz z FACEIT",
   "faceit.unlink": "Odłącz FACEIT",
   "faceit.password": "Obecne hasło CGP",
-  "faceit.unlinkHelp": "Poziom na Twoim profilu publicznym zmieni się na nieznany. Możesz od razu ponownie połączyć tutaj to samo konto FACEIT. Połączenie go z innym kontem CGP będzie możliwe po siedmiu dniach.",
+  "faceit.unlinkHelp":
+    "Poziom na Twoim profilu publicznym zmieni się na nieznany. Możesz od razu ponownie połączyć tutaj to samo konto FACEIT. Połączenie go z innym kontem CGP będzie możliwe po siedmiu dniach.",
   "faceit.connected": "Połączono konto FACEIT.",
   "faceit.disconnected": "Odłączono konto FACEIT.",
   "faceit.refreshed": "Odświeżono dane z FACEIT.",
-  "faceit.refreshFailed": "Nie udało się odświeżyć danych z FACEIT. Spróbuj ponownie później.",
+  "faceit.refreshFailed":
+    "Nie udało się odświeżyć danych z FACEIT. Spróbuj ponownie później.",
   "faceit.callback.cancelled": "Anulowano łączenie z FACEIT.",
-  "faceit.callback.conflict": "To konto FACEIT jest już połączone lub od jego odłączenia minęło mniej niż siedem dni.",
-  "faceit.callback.invalid": "Ta próba połączenia wygasła lub jest nieprawidłowa. Wybierz ponownie „Połącz z FACEIT”.",
-  "faceit.callback.unavailable": "Nie udało się połączyć konta FACEIT. Spróbuj ponownie później.",
-  "error.faceit_unavailable": "Łączenie z FACEIT jest obecnie niedostępne. Spróbuj ponownie później.",
-  "error.faceit_already_linked": "Twoje konto CGP jest już połączone z kontem FACEIT.",
-  "error.faceit_link_changed": "Połączenie z FACEIT uległo zmianie. Sprawdź aktualne połączenie przed odłączeniem konta.",
+  "faceit.callback.conflict":
+    "To konto FACEIT jest już połączone lub od jego odłączenia minęło mniej niż siedem dni.",
+  "faceit.callback.invalid":
+    "Ta próba połączenia wygasła lub jest nieprawidłowa. Wybierz ponownie „Połącz z FACEIT”.",
+  "faceit.callback.unavailable":
+    "Nie udało się połączyć konta FACEIT. Spróbuj ponownie później.",
+  "error.faceit_unavailable":
+    "Łączenie z FACEIT jest obecnie niedostępne. Spróbuj ponownie później.",
+  "error.faceit_already_linked":
+    "Twoje konto CGP jest już połączone z kontem FACEIT.",
+  "error.faceit_link_changed":
+    "Połączenie z FACEIT uległo zmianie. Sprawdź aktualne połączenie przed odłączeniem konta.",
   "gaming.availability": "Dostępność",
   "gaming.languages": "Języki komunikacji",
   "gaming.languagesHelp":
@@ -1129,7 +1214,7 @@ const pl: Record<keyof typeof en, string> = {
   "admin.resolvedSuccess": "Zgłoszenie rozpatrzone.",
   "admin.noAudit": "Brak działań moderacyjnych.",
   "admin.actor": "Administrator",
-  "admin.target": "Użytkownik",
+  "admin.target": "Użytkownik lub drużyna",
   "admin.action": "Działanie",
   "admin.date": "Data",
   "admin.reportDetails": "Szczegóły zgłoszenia",
@@ -1138,6 +1223,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.action.user_unbanned": "Konto odblokowane",
   "admin.action.report_resolved": "Zgłoszenie rozpatrzone",
   "admin.action.review_notice": "Wysłano powiadomienie o review",
+  "admin.action.team_approved": "Zatwierdzono drużynę",
+  "admin.action.team_rejected": "Odrzucono drużynę",
   "error.generic": "Coś poszło nie tak. Spróbuj ponownie.",
   "error.network":
     "Nie udało się połączyć z CGP. Sprawdź połączenie i spróbuj ponownie.",

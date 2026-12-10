@@ -1,0 +1,88 @@
+export const teamStatuses = ["active", "review", "suspended"] as const;
+export type TeamStatus = (typeof teamStatuses)[number];
+
+export const alertTemplates = [
+  "rename",
+  "logo",
+  "roster",
+  "conduct",
+  "custom",
+] as const;
+export type AlertTemplate = (typeof alertTemplates)[number];
+
+export const alertDeadlineHours = [24, 48, 72, 168] as const;
+
+export const moderationActions = [
+  "edit",
+  "review",
+  "suspend",
+  "restore",
+  "alert",
+  "delete",
+] as const;
+export type ModerationActionName = (typeof moderationActions)[number];
+
+export interface ModeratedTeam {
+  id: string;
+  name: string;
+  tag: string;
+  captainId: string | null;
+  captainUsername: string | null;
+  memberCount: number;
+  createdAt: string;
+  status: TeamStatus;
+  statusReason: string | null;
+  openAlerts: number;
+}
+
+export interface TeamAlertRecord {
+  id: string;
+  teamId: string;
+  teamName: string;
+  template: AlertTemplate;
+  message: string;
+  deadlineAt: string;
+  acknowledgedAt: string | null;
+  createdAt: string;
+  senderUsername: string;
+}
+
+export interface ModerationLogEntry {
+  id: number;
+  actorUsername: string;
+  teamId: string | null;
+  teamName: string;
+  action: ModerationActionName;
+  reason: string;
+  createdAt: string;
+}
+
+export interface BannedUser {
+  id: string;
+  username: string;
+  bannedAt: string;
+  banReason: string | null;
+}
+
+export interface ModeratedTeamsResponse {
+  teams: ModeratedTeam[];
+  nextCursor: string | null;
+}
+
+export interface TeamAlertsResponse {
+  alerts: TeamAlertRecord[];
+}
+
+export interface ModerationLogResponse {
+  entries: ModerationLogEntry[];
+  nextCursor: string | null;
+}
+
+export interface BannedUsersResponse {
+  users: BannedUser[];
+  nextCursor: string | null;
+}
+
+export interface TeamStatusResponse {
+  status: TeamStatus;
+}

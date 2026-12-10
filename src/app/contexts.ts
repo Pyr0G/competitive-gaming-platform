@@ -6,13 +6,14 @@ import type {
   Message,
 } from "../../shared/contracts";
 import type { Request } from "../lib/api";
+import type { TeamAlertRecord } from "../../shared/moderation";
 
 type Session = {
   account: Account | null;
   loading: boolean;
   localDev: boolean;
   request: Request;
-  authenticate: (result: AuthResponse) => void;
+  authenticate: (result: AuthResponse, resumePath?: string) => void;
   updateAccount: (changes: Pick<Account, "id"> & Partial<Account>) => void;
   captureSession: () => () => boolean;
   logout: () => Promise<void>;
@@ -22,6 +23,7 @@ export const SessionContext = createContext<Session>(null!);
 export const useSession = () => useContext(SessionContext);
 export type ReportTarget = { messageId: number; username: string };
 type Chat = {
+  teamAlerts: TeamAlertRecord[];
   conversations: ConversationSummary[];
   selected: string | null;
   messages: Message[];

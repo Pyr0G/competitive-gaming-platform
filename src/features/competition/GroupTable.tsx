@@ -1,12 +1,17 @@
 import { Link } from "react-router-dom";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
+import { useModerationMap } from "../preview/store";
 import { findShowcaseTeam } from "../showcase/teams";
 import type { RoundRobin } from "./bracket";
 import { MatchCard } from "./MatchCard";
 
 export function GroupTable({ robin }: { robin: RoundRobin }) {
   const { t } = useLocale();
+  const moderation = useModerationMap();
+  const standings = robin.standings.filter(
+    (row) => !moderation[row.teamId]?.deleted,
+  );
   return (
     <div className="group-stage">
       <section className="panel">
@@ -24,7 +29,7 @@ export function GroupTable({ robin }: { robin: RoundRobin }) {
               </tr>
             </thead>
             <tbody>
-              {robin.standings.map((row, index) => {
+              {standings.map((row, index) => {
                 const team = findShowcaseTeam(row.teamId);
                 if (!team) return null;
                 return (

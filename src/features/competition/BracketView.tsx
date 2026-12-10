@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
-import { findShowcaseTeam } from "../showcase/teams";
+import { useVisibleShowcaseTeams } from "../preview/store";
 import type { Bracket } from "./bracket";
 import { roundLabelKey } from "./bracket";
 import { MatchCard } from "./MatchCard";
@@ -11,11 +11,11 @@ export function BracketView({ bracket }: { bracket: Bracket }) {
   const [pinned, setPinned] = useState<string | null>(null);
   const [hovered, setHovered] = useState<string | null>(null);
   const focus = hovered ?? pinned;
-  const teams = bracket.rounds[0]
-    .flatMap((match) => [match.a.teamId, match.b.teamId])
-    .filter((teamId) => teamId !== null)
-    .map((teamId) => findShowcaseTeam(teamId))
-    .filter((team) => team !== undefined);
+  const teams = useVisibleShowcaseTeams(
+    bracket.rounds[0]
+      .flatMap((match) => [match.a.teamId, match.b.teamId])
+      .filter((teamId) => teamId !== null),
+  );
   const total = bracket.rounds.length;
   return (
     <div className="bracket-wrap">

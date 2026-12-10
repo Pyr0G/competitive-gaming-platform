@@ -12,6 +12,7 @@ import {
 import type { AppEnv } from "./core";
 import { demoRouter } from "./demo";
 import { faceitRouter } from "./faceit";
+import { moderationRouter } from "./moderation";
 import { postsRouter } from "./posts";
 import { searchRouter } from "./search";
 import { socialRouter } from "./social";
@@ -52,6 +53,7 @@ app.route("/api", faceitRouter);
 app.route("/api", searchRouter);
 app.route("/api", socialRouter);
 app.route("/api", postsRouter);
+app.route("/api", moderationRouter);
 app.route("/api", teamsRouter);
 app.route("/api", adminRouter);
 app.route("/api", demoRouter);

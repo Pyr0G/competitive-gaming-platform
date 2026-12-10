@@ -7,9 +7,10 @@ import { StatusBadge } from "../../components/art/StatusBadge";
 import { PageBanner } from "../../components/esports/PageBanner";
 import { useLocale, type MessageKey } from "../../i18n";
 import { MatchCard } from "../competition/MatchCard";
+import { MatchTicker } from "../home/MatchTicker";
+import { useVisibleShowcaseMatches } from "../preview/store";
 import {
   gameLabels,
-  showcaseMatches,
   showcaseTournaments,
   useFormat,
   type Game,
@@ -37,7 +38,7 @@ export function TournamentsPage() {
       (game === "all" || item.game === game),
   );
   const featured = showcaseTournaments.find((item) => item.status === "live");
-  const liveMatches = showcaseMatches.filter(
+  const liveMatches = useVisibleShowcaseMatches().filter(
     (item) => item.status === "live" && item.tournamentId === featured?.id,
   );
   const schedule = [...showcaseTournaments]
@@ -68,6 +69,7 @@ export function TournamentsPage() {
           { label: t("tournaments.statSlots"), value: String(freeSlots) },
         ]}
       />
+      <MatchTicker />
       {featured && (
         <section className={`featured-event tone-${featured.tone}`}>
           <ArtBackdrop variant={featured.backdrop} tone={featured.tone} />
@@ -78,7 +80,7 @@ export function TournamentsPage() {
               {gameLabels[featured.game]} · {format.money(featured.prizePool)}
             </p>
             <Link to={`/tournaments/${featured.id}`} className="button">
-              {t("cmp.openBracket")}
+              {t("cmp.viewDetails")}
               <ArrowUpRight size={16} aria-hidden="true" />
             </Link>
           </div>

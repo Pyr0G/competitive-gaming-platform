@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
+import { useShowcaseMatchVisibility } from "../preview/store";
 import { findShowcaseTeam } from "../showcase/teams";
 import type { MatchState } from "./bracket";
 
@@ -70,6 +71,8 @@ export function MatchCard({
   follow?: (teamId: string | null) => void;
 }) {
   const { t } = useLocale();
+  const isVisible = useShowcaseMatchVisibility();
+  if (!isVisible(match.teamA, match.teamB)) return null;
   const known = Boolean(match.teamA && match.teamB) && !match.bye;
   const dimmed =
     focus !== null && focus !== match.teamA && focus !== match.teamB;

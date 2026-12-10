@@ -1,0 +1,126 @@
+.ticker {
+  display: flex;
+  align-items: stretch;
+  overflow: hidden;
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-md);
+  background: linear-gradient(90deg, #1a0e14, var(--cgp-ink-2) 18%);
+  box-shadow: var(--cgp-shadow-1);
+}
+
+.ticker-title {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 10px;
+  padding-inline: var(--cgp-space-4);
+  border-inline-end: 1px solid var(--cgp-line);
+  background: #ff465518;
+  color: var(--cgp-red-bright);
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--cgp-track-wide);
+  text-transform: uppercase;
+}
+
+.ticker-viewport {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  mask-image: linear-gradient(
+    90deg,
+    transparent,
+    #000 24px,
+    #000 calc(100% - 40px),
+    transparent
+  );
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: cgp-marquee 52s linear infinite;
+}
+
+.ticker:hover .ticker-track {
+  animation-play-state: paused;
+}
+
+.ticker-viewport:focus-within {
+  overflow-x: auto;
+}
+
+.ticker-viewport:focus-within .ticker-track {
+  animation: none;
+}
+
+.ticker-viewport:focus-within .ticker-clone {
+  display: none;
+}
+
+.ticker-clone {
+  display: flex;
+}
+
+.ticker-match {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: var(--cgp-space-3);
+  padding: 10px var(--cgp-space-5);
+  border-inline-end: 1px solid var(--cgp-line-soft);
+  white-space: nowrap;
+}
+
+.ticker-team {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-sm);
+}
+
+.ticker-score {
+  min-width: 58px;
+  padding: 3px 8px;
+  border-radius: var(--cgp-radius-xs);
+  background: var(--cgp-ink-0);
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-md);
+  font-weight: 700;
+  text-align: center;
+  letter-spacing: 0.06em;
+}
+
+.ticker-live .ticker-score {
+  color: var(--cgp-red-bright);
+  box-shadow: 0 0 0 1px #ff465544;
+}
+
+.ticker-match small {
+  color: var(--cgp-text-mute);
+  font-size: var(--cgp-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+@media (max-width: 520px) {
+  .ticker-title {
+    padding-inline: var(--cgp-space-3);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+  }
+
+  .ticker-viewport {
+    overflow-x: auto;
+  }
+
+  .ticker-clone {
+    display: none;
+  }
+}

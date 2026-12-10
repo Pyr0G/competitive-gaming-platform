@@ -1,14 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowUp, Crown, Minus, Search } from "lucide-react";
+import { ArrowDown, ArrowUp, Crown, Minus, Search, Shield } from "lucide-react";
+import { useSession } from "../../app/contexts";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { PageBanner } from "../../components/esports/PageBanner";
+import { Alert, useAction } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
+import { json } from "../../lib/api";
 import { movement, ratingSeries, sparklinePath } from "../competition/trend";
-import { useModerationMap } from "../preview/store";
+import { useVisibleShowcaseTeams } from "../preview/store";
 import {
   gameLabels,
-  showcaseTeams,
   showcaseTournaments,
   useFormat,
   winRate,
@@ -120,7 +122,9 @@ function Podium({ teams }: { teams: ShowcaseTeam[] }) {
 export function RankingsPage() {
   const { t } = useLocale();
   const format = useFormat();
-  const moderation = useModerationMap();
+  const { account, localDev, request } = useSession();
+  const seed = useAction();
+  const visible = useVisibleShowcaseTeams();
   const [scope, setScope] = useState<Scope>("global");
   const [tournamentId, setTournamentId] = useState(
     showcaseTournaments[0]?.id ?? "",
@@ -132,9 +136,8 @@ export function RankingsPage() {
     (item) => item.id === tournamentId,
   );
   const needle = query.trim().toLowerCase();
-  const pool = showcaseTeams.filter(
+  const pool = visible.filter(
     (team) =>
-      !moderation[team.id]?.deleted &&
       (scope === "global" || tournament?.participants.includes(team.id)) &&
       (game === "all" || team.game === game),
   );
@@ -156,12 +159,20 @@ export function RankingsPage() {
   return (
     <div className="page-container section-page rankings-page">
       <PageBanner
-        eyebrow={t("nav.rankings")}
+        eyebrow={t("rankings.demoBadge")}
         title={t("rankings.title")}
         description={t("rankings.help")}
         icon="ranking"
         tone="gold"
         backdrop="arena"
+        actions={
+          account?.isAdmin && (
+            <Link to="/admin" className="button button-secondary">
+              <Shield size={16} aria-hidden="true" />
+              {t("admin.openPanel")}
+            </Link>
+          )
+        }
         stats={[
           { label: t("rankings.statTeams"), value: String(ranked.length) },
           {
@@ -174,6 +185,26 @@ export function RankingsPage() {
           },
         ]}
       />
+      {account?.isAdmin && localDev && (
+        <>
+          <div className="demo-banner">
+            <p className="muted">{t("admin.demoSeedHelp")}</p>
+            <button
+              className="button button-secondary button-small"
+              disabled={seed.busy}
+              onClick={() =>
+                void seed.run(async () => {
+                  await request("/admin/demo-seed", json("POST"));
+                }, "admin.demoSeedDone")
+              }
+            >
+              {t(seed.busy ? "common.loading" : "admin.demoSeed")}
+            </button>
+          </div>
+          <Alert code={seed.error} />
+          <Alert code={seed.success} success />
+        </>
+      )}
       <div className="tabs" role="group" aria-label={t("rankings.scope")}>
         {(["global", "tournament"] as const).map((item) => (
           <button
@@ -237,6 +268,9 @@ export function RankingsPage() {
             ))}
           </select>
         </label>
+      )}
+      {scope === "tournament" && (
+        <p className="muted">{t("rankings.tournamentHelp")}</p>
       )}
       {ranked.length >= 3 && !needle && <Podium teams={ranked} />}
       {rows.length > 0 ? (
@@ -308,7 +342,13 @@ export function RankingsPage() {
         </section>
       ) : (
         <section className="panel">
-          <p className="muted">{t("teams.noMatches")}</p>
+          <p className="muted">
+            {t(
+              scope === "tournament" && !needle && game === "all"
+                ? "rankings.emptyTournament"
+                : "teams.noMatches",
+            )}
+          </p>
         </section>
       )}
     </div>

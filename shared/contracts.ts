@@ -1,3 +1,7 @@
+import type { TeamStatus as TeamModerationStatus } from "./moderation";
+
+import type { TeamAlertRecord } from "./moderation";
+
 export type Language = "en" | "pl";
 
 export const minSearchLength = 2;
@@ -106,6 +110,7 @@ export interface ConversationSummary {
 }
 
 export interface SyncResponse {
+  teamAlerts?: TeamAlertRecord[];
   conversations: ConversationSummary[];
   messages: Message[];
   hasMore: boolean;
@@ -155,8 +160,15 @@ export interface AdminAction {
   id: number;
   actorUsername: string;
   targetUsername: string | null;
-  action: "ban" | "unban" | "resolve_report" | "review_notice";
-  reason: string;
+  team: { id: string; name: string; tag: string } | null;
+  action:
+    | "ban"
+    | "unban"
+    | "resolve_report"
+    | "review_notice"
+    | "approve_team"
+    | "reject_team";
+  reason: string | null;
   createdAt: string;
 }
 
@@ -174,14 +186,26 @@ export interface PostsResponse {
   posts: Post[];
 }
 
+export interface PostResponse {
+  post: Post;
+}
+
 export interface AdminPostsResponse extends PostsResponse {
   nextCursor: string | null;
 }
+
+export type TeamStatus = "pending" | "approved" | "rejected";
+export const teamGames = ["cs2", "valorant"] as const;
+export type Game = (typeof teamGames)[number];
 
 export interface TeamSummary {
   id: string;
   name: string;
   tag: string;
+  game: Game | null;
+  status: TeamStatus;
+  moderationStatus: TeamModerationStatus;
+  iconPixels: string | null;
   captainId: string | null;
   captainUsername: string | null;
   memberCount: number;
