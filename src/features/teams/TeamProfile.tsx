@@ -27,6 +27,8 @@ import {
   type Game,
 } from "../showcase";
 import { TeamAdminRail } from "./TeamAdminRail";
+import { CreateTeamDialog } from "./CreateTeamDialog";
+import { TeamIcon } from "./team-icon";
 
 type Member = {
   key: string;
@@ -49,23 +51,26 @@ type View = {
   form?: ("W" | "L")[];
   recruiting?: boolean;
   subtitle: string;
+  status?: TeamDetails["status"];
+  iconPixels?: string | null;
 };
 
-function Profile({ view }: { view: View }) {
+function Profile({ view, edit }: { view: View; edit?: () => void }) {
   const { t } = useLocale();
   const format = useFormat();
   const role = useViewerRole();
-  const moderation = useModeration(view.id);
+  const preview = useModeration(view.id);
+  const moderation = view.status ? undefined : preview;
   const captain = useIsTeamCaptain(view.id, view.captainId);
-  const name = moderation.name ?? view.name;
-  const tag = moderation.tag ?? view.tag;
-  const open = moderation.alerts.filter((alert) => !alert.acknowledged);
+  const name = moderation?.name ?? view.name;
+  const tag = moderation?.tag ?? view.tag;
+  const open = moderation?.alerts.filter((alert) => !alert.acknowledged) ?? [];
   const matches = showcaseMatches.filter(
     (match) => match.teamA === view.id || match.teamB === view.id,
   );
   return (
     <div className="page-container section-page team-profile">
-      {role === "admin" && (
+      {moderation && role === "admin" && (
         <TeamAdminRail teamId={view.id} name={view.name} tag={view.tag} />
       )}
       {captain &&
@@ -77,14 +82,27 @@ function Profile({ view }: { view: View }) {
             teamName={name}
           />
         ))}
-      <header className="team-hero">
+      <header className="team-hero team-header">
         <ArtBackdrop variant="tactical" tone="red" />
-        <TeamCrest name={name} tag={tag} size={132} />
+        {view.iconPixels ? (
+          <TeamIcon pixels={view.iconPixels} />
+        ) : (
+          <TeamCrest name={name} tag={tag} size={132} />
+        )}
         <div className="team-hero-copy">
           <div className="team-hero-badges">
-            {moderation.status === "review" && <StatusBadge status="review" />}
-            {moderation.status === "suspended" && (
+            {moderation?.status === "review" && <StatusBadge status="review" />}
+            {moderation?.status === "suspended" && (
               <StatusBadge status="closed" />
+            )}
+            {view.status && view.status !== "approved" && (
+              <span className="team-notice">
+                {t(
+                  view.status === "pending"
+                    ? "teams.pending"
+                    : "teams.rejected",
+                )}
+              </span>
             )}
             {view.game && (
               <span className="game-chip">{gameLabels[view.game]}</span>
@@ -103,15 +121,20 @@ function Profile({ view }: { view: View }) {
                 height={13}
               />
             )}
-            [{tag}] · {view.subtitle}
+            <span className="team-tag">{tag}</span> · {view.subtitle}
           </p>
-          {moderation.status === "review" && (
+          {moderation?.status === "review" && (
             <p className="team-notice">{t("team.reviewNotice")}</p>
           )}
-          {moderation.status === "suspended" && (
+          {moderation?.status === "suspended" && (
             <p className="team-notice is-danger">{t("team.suspendedNotice")}</p>
           )}
         </div>
+        {edit && (
+          <button className="button team-hero-action" onClick={edit}>
+            {t("teams.resubmit")}
+          </button>
+        )}
         {view.recruiting && (
           <Link to="/recruitment" className="button team-hero-action">
             <MessageSquarePlus size={17} />
@@ -157,7 +180,10 @@ function Profile({ view }: { view: View }) {
       <section className="home-block">
         <h2 className="section-title">
           {t("teams.roster")}
-          <span className="roster-count">{view.members.length}/5</span>
+          <span className="roster-count" aria-hidden="true">
+            {view.members.length}
+            {view.status ? "" : "/5"}
+          </span>
         </h2>
         {view.members.length > 0 ? (
           <div className="roster-grid cgp-stagger">
@@ -247,7 +273,7 @@ function Profile({ view }: { view: View }) {
           </div>
         </section>
       )}
-      {role === "admin" && moderation.alerts.length > 0 && (
+      {moderation && role === "admin" && moderation.alerts.length > 0 && (
         <section className="home-block">
           <h2 className="section-title">{t("admin.rail.sentAlerts")}</h2>
           <p className="muted">{t("admin.rail.captainView")}</p>
@@ -269,14 +295,15 @@ function Profile({ view }: { view: View }) {
 export function TeamPage() {
   const { id = "" } = useParams();
   const { t, date } = useLocale();
-  const { request } = useSession();
+  const { request, account } = useSession();
   const games = teamGamesStore.use();
   const [team, setTeam] = useState<TeamDetails | null>(null);
+  const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const showcase = findShowcaseTeam(id);
   useEffect(() => {
-    if (showcase) return;
+    if (showcase || !account) return;
     const controller = new AbortController();
     request<{ team: TeamDetails }>(`/teams/${encodeURIComponent(id)}`, {
       signal: controller.signal,
@@ -292,7 +319,7 @@ export function TeamPage() {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [id, request, showcase]);
+  }, [id, request, showcase, account]);
   if (showcase) {
     return (
       <Profile
@@ -323,6 +350,17 @@ export function TeamPage() {
       />
     );
   }
+  if (!account)
+    return (
+      <div className="empty-state">
+        <Users size={32} />
+        <h1>{t("teams.loginRequired")}</h1>
+        <p>{t("teams.loginRequiredHelp")}</p>
+        <Link to="/login" className="button">
+          {t("auth.login")}
+        </Link>
+      </div>
+    );
   if (loading) return <Loading />;
   if (!team)
     return (
@@ -336,30 +374,46 @@ export function TeamPage() {
       </div>
     );
   return (
-    <Profile
-      view={{
-        id: team.id,
-        name: team.name,
-        tag: team.tag,
-        game: games[team.id],
-        captainId: team.captainId,
-        subtitle: `${
-          team.captainUsername === null
-            ? t("teams.captainUnavailable")
-            : t("teams.captain", { name: team.captainUsername })
-        } · ${t("teams.created", { date: date(team.createdAt) })}`,
-        members: team.members.map((member) => ({
-          key: member.id,
-          name: member.username,
-          role: t(
-            member.role === "captain"
-              ? "teams.roleCaptain"
-              : "teams.roleMember",
-          ),
-          captain: member.role === "captain",
-          href: `/players/${member.id}`,
-        })),
-      }}
-    />
+    <>
+      <Profile
+        edit={
+          team.status === "rejected" && account.id === team.captainId
+            ? () => setEditing(true)
+            : undefined
+        }
+        view={{
+          id: team.id,
+          name: team.name,
+          tag: team.tag,
+          game: games[team.id],
+          captainId: team.captainId,
+          status: team.status,
+          iconPixels: team.iconPixels,
+          subtitle: `${
+            team.captainUsername === null
+              ? t("teams.captainUnavailable")
+              : t("teams.captain", { name: team.captainUsername })
+          } · ${t("teams.created", { date: date(team.createdAt) })}`,
+          members: team.members.map((member) => ({
+            key: member.id,
+            name: member.username,
+            role: `${t(
+              member.role === "captain"
+                ? "teams.roleCaptain"
+                : "teams.roleMember",
+            )} · ${date(member.joinedAt)}`,
+            captain: member.role === "captain",
+            href: `/players/${member.id}`,
+          })),
+        }}
+      />
+      {editing && (
+        <CreateTeamDialog
+          rejected={team}
+          close={() => setEditing(false)}
+          onResubmit={setTeam}
+        />
+      )}
+    </>
   );
 }

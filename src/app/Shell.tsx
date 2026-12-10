@@ -51,7 +51,6 @@ import {
   moderationRoutes,
 } from "../features/extensions/moderation";
 import { FlashHost } from "../components/Flash";
-import { DraftFinalizer } from "../features/funnel/DraftFinalizer";
 import {
   CaptainAlertStrip,
   PreviewSwitcher,
@@ -399,7 +398,6 @@ export function Shell() {
             </Routes>
           )}
         </main>
-        <DraftFinalizer />
         <FlashHost />
         <PreviewSwitcher />
         <footer className="app-footer">

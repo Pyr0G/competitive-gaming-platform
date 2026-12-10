@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { Plus, Search, X } from "lucide-react";
+import { Plus, Search, Users, X } from "lucide-react";
 import {
   maxSearchLength,
   minSearchLength,
@@ -14,11 +14,13 @@ import { PageBanner } from "../../components/esports/PageBanner";
 import { Alert, Loading, useAction } from "../../components/ui";
 import { useLocale } from "../../i18n";
 import { RequestError } from "../../lib/api";
-import { clearDraft, draftStore, teamGamesStore } from "../funnel/drafts";
+import { clearTeamDraft, readTeamDraft } from "../../lib/drafts";
+import { teamGamesStore } from "../funnel/drafts";
 import { useModerationMap } from "../preview/store";
 import { gameLabels, showcaseTeams, type Game } from "../showcase";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { TeamCard } from "./TeamCard";
+import { TeamIcon } from "./team-icon";
 
 export { TeamPage } from "./TeamProfile";
 
@@ -31,17 +33,26 @@ function teamListPath(query: string, cursor?: string): string {
 }
 
 function RealTeamCard({ team }: { team: TeamSummary }) {
-  const { t } = useLocale();
+  const { t, date } = useLocale();
   const games = teamGamesStore.use();
   const game = games[team.id];
   return (
     <Link to={`/teams/${team.id}`} className="team-card cgp-lift">
       <div className="team-card-head">
-        <TeamCrest name={team.name} tag={team.tag} size={64} />
+        {team.iconPixels ? (
+          <TeamIcon pixels={team.iconPixels} />
+        ) : (
+          <TeamCrest name={team.name} tag={team.tag} size={64} />
+        )}
         <div>
-          <strong>{team.name}</strong>
+          <strong>
+            {team.name}
+            {team.status !== "approved" &&
+              ` · ${t(team.status === "pending" ? "teams.pending" : "teams.rejected")}`}
+          </strong>
           <small>
-            [{team.tag}]{game ? ` · ${gameLabels[game]}` : ""}
+            <span>{team.tag}</span>
+            {game ? ` · ${gameLabels[game]}` : ""}
           </small>
         </div>
       </div>
@@ -56,7 +67,8 @@ function RealTeamCard({ team }: { team: TeamSummary }) {
             ? t("teams.captainUnavailable")
             : t("teams.captain", { name: team.captainUsername })}
           {" · "}
-          {t("teams.members", { count: team.memberCount })}
+          {t("teams.members", { count: team.memberCount })} ·{" "}
+          {date(team.createdAt)}
         </small>
       </div>
     </Link>
@@ -71,16 +83,16 @@ export function TeamsPage() {
   const [cursor, setCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [createOpen, setCreateOpen] = useState(false);
+  const [createOpen, setCreateOpen] = useState(() =>
+    Boolean(account && readTeamDraft(account.id)),
+  );
   const [game, setGame] = useState<Game | "all">("all");
   const [recruiting, setRecruiting] = useState(false);
   const queryEpoch = useRef(0);
   const more = useAction();
   const moderation = useModerationMap();
-  const drafts = draftStore.use();
   const term = normalizeSearchQuery(query);
   const shortQuery = term.length > 0 && [...term].length < minSearchLength;
-  const dialogOpen = createOpen || Boolean(account && drafts.team?.error);
   function changeQuery(value: string) {
     queryEpoch.current++;
     const next = normalizeSearchQuery(value);
@@ -92,6 +104,7 @@ export function TeamsPage() {
     setLoading(!next || [...next].length >= minSearchLength);
   }
   useEffect(() => {
+    if (!account) return;
     const controller = new AbortController();
     const currentEpoch = queryEpoch.current;
     const isCurrent = () =>
@@ -125,7 +138,7 @@ export function TeamsPage() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [query, request]);
+  }, [query, request, account]);
   function loadMore() {
     if (!cursor) return;
     const currentEpoch = queryEpoch.current;
@@ -143,20 +156,22 @@ export function TeamsPage() {
     });
   }
   function closeCreate() {
+    clearTeamDraft(account?.id);
     setCreateOpen(false);
-    if (drafts.team?.error) clearDraft("team");
   }
   const needle = query.trim().toLowerCase();
-  const demo = showcaseTeams.filter(
+  const visibleDemo = showcaseTeams.filter(
+    (team) => !moderation[team.id]?.deleted,
+  );
+  const demo = visibleDemo.filter(
     (team) =>
-      !moderation[team.id]?.deleted &&
       (game === "all" || team.game === game) &&
       (!recruiting || team.recruiting) &&
       (!needle ||
         team.name.toLowerCase().includes(needle) ||
         team.tag.toLowerCase().includes(needle)),
   );
-  const total = teams.length + showcaseTeams.length;
+  const total = teams.length + visibleDemo.length;
   return (
     <div className="page-container section-page teams-page">
       <PageBanner
@@ -170,17 +185,22 @@ export function TeamsPage() {
           { label: t("teams.statTeams"), value: String(total) },
           {
             label: t("teams.statRecruiting"),
-            value: String(
-              showcaseTeams.filter((item) => item.recruiting).length,
-            ),
+            value: String(visibleDemo.filter((item) => item.recruiting).length),
           },
           { label: t("teams.statGames"), value: "2" },
         ]}
         actions={
-          <button className="button" onClick={() => setCreateOpen(true)}>
-            <Plus size={17} />
-            {t("teams.create")}
-          </button>
+          <div className="section-toolbar">
+            {account?.isAdmin && (
+              <Link to="/admin" className="button button-secondary">
+                {t("admin.openPanel")}
+              </Link>
+            )}
+            <button className="button" onClick={() => setCreateOpen(true)}>
+              <Plus size={17} />
+              {t("teams.create")}
+            </button>
+          </div>
         }
       />
       <div className="filter-strip">
@@ -223,52 +243,65 @@ export function TeamsPage() {
           {t("teams.recruiting")}
         </button>
       </div>
-      {shortQuery ? (
-        <p className="muted">{t("search.minimum")}</p>
-      ) : loading ? (
+      {!account ? (
+        <div className="empty-state compact">
+          <Users size={28} />
+          <h2>{t("teams.loginRequired")}</h2>
+          <p>{t("teams.loginRequiredHelp")}</p>
+          <Link to="/login?next=/teams" className="button">
+            {t("auth.login")}
+          </Link>
+        </div>
+      ) : shortQuery ? null : loading ? (
         <Loading />
       ) : error ? (
         <Alert code={error} />
-      ) : (
-        <>
-          {teams.length > 0 && (
-            <section className="home-block">
-              <h2 className="section-title">{t("teams.registered")}</h2>
-              <div className="card-grid cgp-stagger">
-                {teams.map((team) => (
-                  <RealTeamCard team={team} key={team.id} />
-                ))}
-              </div>
-              {cursor && (
-                <button
-                  className="button button-secondary load-more"
-                  disabled={more.busy}
-                  onClick={loadMore}
-                >
-                  {t("common.more")}
-                </button>
-              )}
-              <Alert code={more.error} />
-            </section>
+      ) : teams.length > 0 ? (
+        <section className="home-block">
+          <h2 className="section-title">{t("teams.registered")}</h2>
+          <div className="entity-list card-grid cgp-stagger">
+            {teams.map((team) => (
+              <RealTeamCard team={team} key={team.id} />
+            ))}
+          </div>
+          {cursor && (
+            <button
+              className="button button-secondary load-more"
+              disabled={more.busy}
+              onClick={loadMore}
+            >
+              {t("common.more")}
+            </button>
           )}
-          <section className="home-block">
-            <h2 className="section-title">
-              {t("teams.showcase")}
-              <span className="demo-chip">{t("demo.badge")}</span>
-            </h2>
-            {demo.length ? (
-              <div className="card-grid cgp-stagger">
-                {demo.map((team) => (
-                  <TeamCard team={team} key={team.id} />
-                ))}
-              </div>
-            ) : (
-              <p className="muted">{t("teams.noMatches")}</p>
-            )}
-          </section>
-        </>
+          <Alert code={more.error} />
+        </section>
+      ) : !term ? (
+        <div className="empty-state compact">
+          <Users size={28} />
+          <h3>{t("teams.empty")}</h3>
+          <p>{t("teams.emptyHelp")}</p>
+        </div>
+      ) : null}
+      {shortQuery ? (
+        <p className="muted">{t("search.minimum")}</p>
+      ) : (
+        <section className="home-block">
+          <h2 className="section-title">
+            {t("teams.showcase")}
+            <span className="demo-chip">{t("demo.badge")}</span>
+          </h2>
+          {demo.length ? (
+            <div className="card-grid cgp-stagger">
+              {demo.map((team) => (
+                <TeamCard team={team} key={team.id} />
+              ))}
+            </div>
+          ) : (
+            <p className="muted">{t("teams.noMatches")}</p>
+          )}
+        </section>
       )}
-      {dialogOpen && <CreateTeamDialog close={closeCreate} />}
+      {createOpen && <CreateTeamDialog close={closeCreate} />}
     </div>
   );
 }

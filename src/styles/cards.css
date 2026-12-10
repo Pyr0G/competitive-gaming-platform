@@ -216,6 +216,11 @@
   white-space: nowrap;
 }
 
+.entity-list .team-card-head strong {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
 .team-card-head small {
   display: flex;
   align-items: center;

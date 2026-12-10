@@ -81,6 +81,12 @@ PRAGMA table_info(users);
 
 A full database restore to a point before 0007 can discard later writes, including ownership history. If that recovery path was used, confirm 0007 is pending and follow the normal migration and publication steps above.
 
+## Releasing team moderation
+
+The Worker preceding team moderation serves team records to guests without checking approval status. For an authorized release from that version, pause traffic and drain in-flight requests before applying migrations 0008–0011. Migration 0008 marks existing teams approved. New submissions start pending. Publish the matching Worker and assets together, then verify that guests cannot browse teams and an unrelated signed-in account cannot find or open a pending team.
+
+Once moderated submissions exist, use a rollback version that enforces the same visibility rules on search, directory and roster reads and records team decisions in the audit log. If no compatible version is available, keep traffic paused while repairing the Worker. Restoring an earlier database snapshot can discard submissions and moderation history written after that snapshot.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:
