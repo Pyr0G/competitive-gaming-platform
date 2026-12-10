@@ -6,8 +6,10 @@ import type {
   Message,
   Player,
   ReportEvidence,
+  UnreadConversationsResponse,
 } from "../shared/contracts";
 import {
+  activeSessionSql,
   csrfGuard,
   fail,
   newId,
@@ -130,6 +132,50 @@ async function messagePage(
 }
 
 export const socialRouter = new Hono<AppEnv>();
+
+socialRouter.get("/conversations/unread", requireAuth, async (c) => {
+  const userId = c.get("account").id;
+  const tokenHash = c.get("session").token_hash;
+  const cursor = c.req.query("before");
+  const before = cursor === undefined ? undefined : parse(positiveId, cursor);
+  const pageSize = 20;
+  await throttle(c, `unread-inbox:${userId}`, 60, 60);
+  const query = c.env.DB.prepare(
+    `SELECT c.id, u.username, r.latest_message_id,
+       CASE WHEN m.sender_id = u.id THEN m.body END AS preview
+     FROM conversation_reads r
+     CROSS JOIN conversations c ON c.id = r.conversation_id
+     JOIN users u ON u.id = CASE WHEN c.user_low = r.user_id THEN c.user_high ELSE c.user_low END
+     JOIN messages m ON m.id = r.latest_message_id
+     WHERE r.user_id = (SELECT users.id ${activeSessionSql}) AND r.unread_count > 0
+       AND (c.user_low = r.user_id OR c.user_high = r.user_id)
+       ${before === undefined ? "" : "AND r.latest_message_id < ?"}
+     ORDER BY r.latest_message_id DESC LIMIT ${pageSize + 1}`,
+  );
+  const { results } = await (
+    before === undefined
+      ? query.bind(userId, tokenHash)
+      : query.bind(userId, tokenHash, before)
+  ).all<{
+    id: string;
+    username: string;
+    preview: string | null;
+    latest_message_id: number;
+  }>();
+  const rows = results.slice(0, pageSize);
+  const response: UnreadConversationsResponse = {
+    conversations: rows.map(({ id, username, preview }) => ({
+      id,
+      username,
+      preview,
+    })),
+    nextBefore:
+      results.length > pageSize
+        ? rows[rows.length - 1].latest_message_id
+        : null,
+  };
+  return c.json(response);
+});
 
 socialRouter.post("/conversations", requireAuth, csrfGuard, async (c) => {
   const { playerId } = await readJson(

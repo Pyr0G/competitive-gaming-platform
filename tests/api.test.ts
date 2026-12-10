@@ -26,6 +26,7 @@ import type {
   TeamDetails,
   TeamSummary,
   TeamsResponse,
+  UnreadConversationsResponse,
 } from "../shared/contracts";
 
 import {
@@ -86,6 +87,19 @@ async function send(
   );
   expect([200, 201]).toContain(response.status);
   return ((await response.json()) as { message: Message }).message;
+}
+
+async function seedInboxPeers(ownerId: string, from: number, to: number) {
+  await env.DB.prepare(
+    "WITH RECURSIVE x(n) AS (SELECT CAST(?1 AS INTEGER) UNION ALL SELECT n+1 FROM x WHERE n < ?2) INSERT INTO users(id,username,username_key,email,email_key,password_hash) SELECT printf('00000000-0000-4000-8000-%012d',n),'InboxPeer'||n,'inboxpeer'||n,'peer'||n||'@example.com','peer'||n||'@example.com','synthetic' FROM x",
+  )
+    .bind(from, to)
+    .run();
+  await env.DB.prepare(
+    "WITH RECURSIVE x(n) AS (SELECT ?1 UNION ALL SELECT n+1 FROM x WHERE n < ?2) INSERT INTO conversations(id,user_low,user_high) SELECT printf('10000000-0000-4000-8000-%012d',n),MIN(printf('00000000-0000-4000-8000-%012d',n),?3),MAX(printf('00000000-0000-4000-8000-%012d',n),?3) FROM x",
+  )
+    .bind(from, to, ownerId)
+    .run();
 }
 
 describe("accounts and public boundaries", () => {
@@ -829,21 +843,9 @@ describe("private conversations and moderation", () => {
     const large = await measure(10000);
     expect(large).toBeLessThanOrEqual(small + 10);
     expect(large).toBeLessThan(100);
-    async function seedConversations(from: number, to: number) {
-      await env.DB.prepare(
-        "WITH RECURSIVE x(n) AS (SELECT ?1 UNION ALL SELECT n+1 FROM x WHERE n < ?2) INSERT INTO users(id,username,username_key,email,email_key,password_hash) SELECT printf('00000000-0000-4000-8000-%012d',n),'InboxPeer'||n,'inboxpeer'||n,'peer'||n||'@example.com','peer'||n||'@example.com','synthetic' FROM x",
-      )
-        .bind(from, to)
-        .run();
-      await env.DB.prepare(
-        "WITH RECURSIVE x(n) AS (SELECT ?1 UNION ALL SELECT n+1 FROM x WHERE n < ?2) INSERT INTO conversations(id,user_low,user_high) SELECT printf('10000000-0000-4000-8000-%012d',n),MIN(printf('00000000-0000-4000-8000-%012d',n),?3),MAX(printf('00000000-0000-4000-8000-%012d',n),?3) FROM x",
-      )
-        .bind(from, to, b.account.id)
-        .run();
-    }
-    await seedConversations(1, 150);
+    await seedInboxPeers(b.account.id, 1, 150);
     const many = await measure(10000);
-    await seedConversations(151, 600);
+    await seedInboxPeers(b.account.id, 151, 600);
     const more = await measure(10000);
     expect(more).toBeLessThanOrEqual(many + 10);
     expect(more).toBeLessThan(2000);
@@ -857,6 +859,84 @@ describe("private conversations and moderation", () => {
     ).toBe(true);
     expect(outsideRecent.messages).toEqual([]);
     expect(outsideRecent.unreadCount).toBe(10000);
+  });
+
+  it("pages unread conversations beyond the recent inbox and opens an older notification", async () => {
+    const owner = await register("InboxOwner");
+    const other = await register("OtherPlayer");
+    await seedInboxPeers(owner.account.id, 1, 125);
+    await env.DB.prepare(
+      `INSERT INTO messages(conversation_id, sender_id, body, client_id)
+       SELECT id,
+         CASE WHEN id <= '10000000-0000-4000-8000-000000000023'
+           THEN CASE WHEN user_low = ?1 THEN user_high ELSE user_low END ELSE ?1 END,
+         'Synthetic message', 'first'
+       FROM conversations ORDER BY id`,
+    )
+      .bind(owner.account.id)
+      .run();
+    const inbox = (await (
+      await request("/sync", "GET", undefined, owner)
+    ).json()) as SyncResponse;
+    expect(inbox.unreadCount).toBe(23);
+    expect(inbox.conversations.every((item) => item.unreadCount === 0)).toBe(
+      true,
+    );
+    async function page(client: Client, before?: number) {
+      const path =
+        before === undefined
+          ? "/conversations/unread"
+          : `/conversations/unread?before=${before}`;
+      const response = await request(path, "GET", undefined, client);
+      expect(response.status).toBe(200);
+      return (await response.json()) as UnreadConversationsResponse;
+    }
+    expect((await page(other)).conversations).toEqual([]);
+    const first = await page(owner);
+    expect(first.conversations.map((item) => item.username)).toEqual(
+      Array.from({ length: 20 }, (_, n) => `InboxPeer${23 - n}`),
+    );
+    expect(first.conversations[0].preview).toBe("Synthetic message");
+    const second = await page(owner, first.nextBefore!);
+    expect(second.conversations.map((item) => item.username)).toEqual([
+      "InboxPeer3",
+      "InboxPeer2",
+      "InboxPeer1",
+    ]);
+    expect(second.nextBefore).toBeNull();
+    const id = second.conversations[1].id;
+    const selected = (await (
+      await request(`/sync?conversationId=${id}`, "GET", undefined, owner)
+    ).json()) as SyncResponse;
+    expect(
+      selected.conversations.find((item) => item.id === id)?.unreadCount,
+    ).toBe(1);
+    expect(
+      (
+        await request(
+          `/conversations/${id}/read`,
+          "POST",
+          { messageId: selected.messages[0].id },
+          owner,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await page(owner, first.nextBefore!)).conversations.map(
+        (item) => item.username,
+      ),
+    ).toEqual(["InboxPeer3", "InboxPeer1"]);
+    expect((await request("/auth/logout", "POST", {}, owner)).status).toBe(200);
+    expect(
+      (
+        await request(
+          `/conversations/unread?before=${first.nextBefore}`,
+          "GET",
+          undefined,
+          owner,
+        )
+      ).status,
+    ).toBe(401);
   });
 
   it("maintains exact unread counts during message retries and concurrent reads", async () => {

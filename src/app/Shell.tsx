@@ -5,7 +5,6 @@ import {
   BookOpen,
   Check,
   ChevronDown,
-  ChevronRight,
   CircleHelp,
   Globe2,
   House,
@@ -40,6 +39,7 @@ import {
   LocaleSettings,
 } from "../features/accounts/accounts";
 import { SearchPanel } from "../features/search/search";
+import { UnreadConversations } from "../features/chat/UnreadConversations";
 import { ProfilePage } from "../features/players/profile";
 import { AdminPage } from "../features/admin/admin";
 import { GuidePage } from "../features/guide/guide";
@@ -474,36 +474,13 @@ export function Shell() {
           close={() => setNotifications(false)}
           className="notification-dialog"
         >
-          <div className="notification-list">
-            {chat.conversations
-              .filter((item) => item.unreadCount > 0)
-              .map((item) => (
-                <button
-                  className="notification-item"
-                  key={item.id}
-                  onClick={() => {
-                    setNotifications(false);
-                    chat.select(item.id);
-                  }}
-                >
-                  <Avatar name={item.player.username} />
-                  <span>
-                    <strong>
-                      {t("notifications.from", { name: item.player.username })}
-                    </strong>
-                    <small>{item.lastMessage?.body}</small>
-                  </span>
-                  <ChevronRight size={18} />
-                </button>
-              ))}
-            {!chat.unread && (
-              <div className="empty-state compact">
-                <Bell size={28} />
-                <h3>{t("notifications.empty")}</h3>
-                <p>{t("notifications.help")}</p>
-              </div>
-            )}
-          </div>
+          <UnreadConversations
+            key={`${chat.unread}:${chat.conversations[0]?.lastMessage?.id ?? 0}`}
+            select={(id) => {
+              setNotifications(false);
+              chat.select(id);
+            }}
+          />
         </Dialog>
       )}
     </div>

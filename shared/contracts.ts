@@ -117,6 +117,15 @@ export interface SyncResponse {
   unreadCount: number;
 }
 
+export interface UnreadConversationsResponse {
+  conversations: {
+    id: string;
+    username: string;
+    preview: string | null;
+  }[];
+  nextBefore: number | null;
+}
+
 export interface SearchResponse {
   players: Player[];
   teams: TeamSummary[];
