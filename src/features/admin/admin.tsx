@@ -261,6 +261,9 @@ export function AdminPage() {
           </button>
         </div>
       )}
+      <Link to="/admin/moderation" className="button button-secondary">
+        {t("mod.open")}
+      </Link>
       <div className="tabs admin-tabs">
         {(
           ["users", "reports", "posts", "teams", "audit"] as const

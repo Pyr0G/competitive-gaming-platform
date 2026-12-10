@@ -14,6 +14,7 @@ import type {
   SyncResponse,
 } from "../../shared/contracts";
 import { fetchApi, json, RequestError, type Request } from "../lib/api";
+import type { TeamAlertRecord } from "../../shared/moderation";
 import { changeDraftAccount } from "../lib/drafts";
 import { useLocale } from "../i18n";
 import {
@@ -340,6 +341,8 @@ export function App() {
 
 export function ChatProvider({ children }: { children: ReactNode }) {
   const { account, request, requireLogin } = useSession();
+  const [teamAlerts, setTeamAlerts] = useState<TeamAlertRecord[]>([]);
+  const newestAlert = useRef("");
   const [conversations, setConversations] = useState<ConversationSummary[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -379,11 +382,12 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       if (!latest.current && selected && open) setLoading(true);
       try {
         const after = latest.current;
-        const query =
-          selected && open
-            ? `?conversationId=${encodeURIComponent(selected)}&after=${after}`
-            : "";
-        const result = await request<SyncResponse>(`/sync${query}`, {
+        const query = new URLSearchParams({ teamAlert: newestAlert.current });
+        if (selected && open) {
+          query.set("conversationId", selected);
+          query.set("after", String(after));
+        }
+        const result = await request<SyncResponse>(`/sync?${query}`, {
           signal: controller.signal,
         });
         if (
@@ -392,6 +396,10 @@ export function ChatProvider({ children }: { children: ReactNode }) {
           myConversationEpoch !== conversationEpoch.current
         )
           return;
+        if (result.teamAlerts) {
+          newestAlert.current = result.teamAlerts[0]?.id ?? "";
+          setTeamAlerts(result.teamAlerts);
+        }
         setConversations(result.conversations);
         setUnread(result.unreadCount);
         setError("");
@@ -542,6 +550,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   return (
     <ChatContext.Provider
       value={{
+        teamAlerts,
         conversations,
         selected,
         messages,

@@ -53,9 +53,9 @@ app.route("/api", faceitRouter);
 app.route("/api", searchRouter);
 app.route("/api", socialRouter);
 app.route("/api", postsRouter);
+app.route("/api", moderationRouter);
 app.route("/api", teamsRouter);
 app.route("/api", adminRouter);
-app.route("/api", moderationRouter);
 app.route("/api", demoRouter);
 
 app.all("*", async (c) => {

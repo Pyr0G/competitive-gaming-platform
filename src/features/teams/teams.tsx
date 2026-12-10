@@ -57,6 +57,11 @@ function RealTeamCard({ team }: { team: TeamSummary }) {
             <span>{team.tag}</span>
             {team.game ? ` · ${gameLabels[team.game]}` : ""}
           </small>
+          {team.moderationStatus !== "active" && (
+            <span className={`mod-pill is-${team.moderationStatus}`}>
+              {t(`mod.status.${team.moderationStatus}`)}
+            </span>
+          )}
         </div>
       </div>
       <div className="team-card-foot">

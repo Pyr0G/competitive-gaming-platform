@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { pendingTeamAlerts } from "./moderation-shared";
 import type {
   ConversationSummary,
   Message,
@@ -202,13 +203,22 @@ socialRouter.get("/sync", requireAuth, async (c) => {
     ORDER BY r.latest_message_id DESC, c.id DESC
   `,
   ).bind(userId, conversationId ?? "");
+  const knownAlert = c.req.query("teamAlert");
+  if (knownAlert) parse(idSchema, knownAlert);
+  const newestPending = `SELECT newest.id FROM teams
+    CROSS JOIN team_alerts AS newest ON newest.id = (
+      SELECT id FROM team_alerts WHERE team_id = teams.id AND acknowledged_at IS NULL
+      ORDER BY created_at DESC, id DESC LIMIT 1
+    )
+    WHERE teams.captain_id = users.id
+    ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1`;
   const count = c.env.DB.prepare(
-    `
-    SELECT COALESCE((SELECT unread_count FROM users WHERE id = ?1 AND banned_at IS NULL), 0) AS count
-  `,
+    `SELECT unread_count AS count, ${knownAlert === undefined ? "NULL" : `(${newestPending})`} AS team_alert_id
+     FROM users WHERE id = ?1 AND banned_at IS NULL`,
   ).bind(userId);
+  type InboxState = { count: number; team_alert_id: string | null };
   const [summaryResult, countResult] = await c.env.DB.batch<
-    SummaryRow | { count: number }
+    SummaryRow | InboxState
   >([summary, count]);
   const conversations: ConversationSummary[] = (
     summaryResult.results as SummaryRow[]
@@ -242,10 +252,17 @@ socialRouter.get("/sync", requireAuth, async (c) => {
   const page = conversationId
     ? await messagePage(c.env.DB, conversationId, "after", after)
     : { messages: [], hasMore: false };
+  const inbox = countResult.results[0] as InboxState | undefined;
+  const newestAlert = inbox?.team_alert_id ?? "";
+  let teamAlerts;
+  if (knownAlert !== undefined && knownAlert !== newestAlert) {
+    teamAlerts = newestAlert ? await pendingTeamAlerts(c.env.DB, userId) : [];
+  }
   return c.json({
     conversations,
     ...page,
-    unreadCount: (countResult.results[0] as { count: number }).count,
+    unreadCount: inbox?.count ?? 0,
+    teamAlerts,
   });
 });
 

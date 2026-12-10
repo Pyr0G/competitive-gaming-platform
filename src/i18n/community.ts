@@ -26,6 +26,8 @@ export const communityEn = {
     "This team is under moderator review. Public activity may be limited.",
   "team.suspendedNotice":
     "This team is suspended and cannot take part in events.",
+  "team.suspendedVisibility":
+    "Only the captain and administrators can view this suspended team.",
   "team.apply": "Apply to join",
   "team.matches": "Matches",
 };
@@ -58,6 +60,8 @@ export const communityPl: Record<keyof typeof communityEn, string> = {
     "Ta drużyna jest pod nadzorem moderacji. Publiczna aktywność może być ograniczona.",
   "team.suspendedNotice":
     "Ta drużyna jest zawieszona i nie może brać udziału w wydarzeniach.",
+  "team.suspendedVisibility":
+    "Tę zawieszoną drużynę mogą zobaczyć tylko kapitan i administratorzy.",
   "team.apply": "Zgłoś chęć dołączenia",
   "team.matches": "Mecze",
 };

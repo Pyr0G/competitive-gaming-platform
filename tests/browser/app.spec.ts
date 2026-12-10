@@ -1372,6 +1372,74 @@ test("shows team decision failures and refreshes the queue after a stale decisio
       "This submission changed. Check the current queue before making a decision.",
     );
     await expect(card).toHaveCount(0);
+
+    await page.getByRole("link", { name: "Open team moderation" }).click();
+    await expect(
+      page.getByRole("heading", { name: "Team moderation" }),
+    ).toBeVisible();
+    const row = page.getByRole("row").filter({ hasText: submission.name });
+    await row.getByRole("button", { name: "Suspend team" }).click();
+    const dialog = page.getByRole("dialog", { name: "Suspend team" });
+    await dialog
+      .getByLabel("Reason (kept in the action log)")
+      .fill("Review pending");
+    await dialog.getByRole("button", { name: "Confirm" }).click();
+    await expect(row.getByText("Suspended", { exact: true })).toBeVisible();
+    await captain.page.goto(`/teams/${team.id}`);
+    await expect(
+      captain.page.getByRole("heading", { name: submission.name }),
+    ).toBeVisible();
+    await expect(
+      captain.page.getByText("Suspended", { exact: true }),
+    ).toBeVisible();
+  } finally {
+    await moderator.context.close();
+    await captain.context.close();
+  }
+});
+
+test("delivers the selected alert deadline to the captain and accepts acknowledgement", async ({
+  browser,
+}) => {
+  const captain = await createUser(browser, "AlertCaptain");
+  const moderator = await createUser(browser, "AlertModerator");
+  try {
+    const teamName = "Alert Test Team";
+    const created = await captain.context.request.post(`${origin}/api/teams`, {
+      headers: { Origin: origin, "X-CSRF-Token": captain.csrf },
+      data: { name: teamName, tag: "ALRT", iconPixels: null },
+    });
+    expect(created.status()).toBe(201);
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}'`);
+    const { page } = moderator;
+    await page.goto("/admin/moderation");
+    const row = page.getByRole("row").filter({ hasText: teamName });
+    await row.getByRole("button", { name: "Send official alert" }).click();
+    const dialog = page.getByRole("dialog");
+    await dialog.getByLabel("Template").selectOption("roster");
+    await dialog.getByLabel("Time to respond").selectOption("168");
+    const message = await dialog
+      .getByLabel("Message to the captain")
+      .inputValue();
+    expect(message).toContain("by the response deadline");
+    await dialog.getByRole("button", { name: "Send official alert" }).click();
+    await expect(dialog).toHaveCount(0);
+
+    await captain.page.goto("/");
+    const banner = captain.page.getByRole("alert").filter({ hasText: message });
+    await expect(banner).toBeVisible();
+    const inbox = await captain.context.request.get(
+      `${origin}/api/me/team-alerts`,
+    );
+    expect(inbox.status()).toBe(200);
+    const { alerts } = await inbox.json();
+    expect(alerts).toHaveLength(1);
+    expect(
+      Date.parse(alerts[0].deadlineAt) - Date.parse(alerts[0].createdAt),
+    ).toBe(168 * 60 * 60 * 1000);
+    await expect(banner).toContainText("Respond by");
+    await banner.getByRole("button", { name: "I understand" }).click();
+    await expect(banner).toHaveCount(0);
   } finally {
     await moderator.context.close();
     await captain.context.close();

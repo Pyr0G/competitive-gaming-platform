@@ -102,6 +102,71 @@ it("lets only the captain correct a rejected team and preserves its roster and i
   });
 });
 
+it("hides suspended teams from ordinary viewers and restores approved teams when suspension ends", async () => {
+  const captain = await register("StatusCaptain");
+  const admin = await register("StatusAdmin");
+  const viewer = await register("StatusReader");
+  await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
+    .bind(admin.account.id)
+    .run();
+  const submission = { name: "Visibility Squad", tag: "VIS" };
+  const created = await request("/teams", "POST", submission, captain);
+  expect(created.status).toBe(201);
+  const { team } = (await created.json()) as { team: TeamSummary };
+  const approve = await request(
+    `/admin/teams/${team.id}/approve`,
+    "POST",
+    submission,
+    admin,
+  );
+  expect(approve.status).toBe(200);
+  const profile = `/teams/${team.id}`;
+  const setStatus = async (status: TeamSummary["moderationStatus"]) => {
+    const response = await request(
+      `/admin${profile}/status`,
+      "POST",
+      { status, reason: "Synthetic moderation decision" },
+      admin,
+    );
+    expect(response.status).toBe(200);
+  };
+  const listed = async (path: string, reader = viewer) => {
+    const response = await request(path, "GET", undefined, reader);
+    expect(response.status).toBe(200);
+    return ((await response.json()) as TeamsResponse).teams;
+  };
+  await setStatus("review");
+  expect(await listed("/search?q=visibility")).toMatchObject([
+    { id: team.id, moderationStatus: "review" },
+  ]);
+  expect((await request(profile, "GET", undefined, viewer)).status).toBe(200);
+  await setStatus("suspended");
+  expect(await listed("/search?q=visibility")).toEqual([]);
+  expect(await listed("/teams?q=visibility")).toEqual([]);
+  expect(await listed("/teams?q=visibility", captain)).toMatchObject([
+    { id: team.id, moderationStatus: "suspended" },
+  ]);
+  for (const path of [profile, `${profile}/moderation`]) {
+    expect((await request(path, "GET", undefined, viewer)).status).toBe(404);
+    for (const reader of [captain, admin]) {
+      const response = await request(path, "GET", undefined, reader);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject(
+        path === profile
+          ? { team: { moderationStatus: "suspended" } }
+          : { status: "suspended" },
+      );
+    }
+  }
+  await setStatus("active");
+  for (const path of ["/teams?q=visibility", "/search?q=visibility"]) {
+    expect(await listed(path)).toMatchObject([
+      { id: team.id, moderationStatus: "active" },
+    ]);
+  }
+  expect((await request(profile, "GET", undefined, viewer)).status).toBe(200);
+});
+
 it("records only committed decisions and pages through names and tags as reviewed", async () => {
   const captain = await register("AuditCaptain");
   const admin = await register("AuditModerator");

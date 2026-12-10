@@ -1,3 +1,7 @@
+import type { TeamStatus as TeamModerationStatus } from "./moderation";
+
+import type { TeamAlertRecord } from "./moderation";
+
 export type Language = "en" | "pl";
 
 export const minSearchLength = 2;
@@ -106,6 +110,7 @@ export interface ConversationSummary {
 }
 
 export interface SyncResponse {
+  teamAlerts?: TeamAlertRecord[];
   conversations: ConversationSummary[];
   messages: Message[];
   hasMore: boolean;
@@ -199,6 +204,7 @@ export interface TeamSummary {
   tag: string;
   game: Game | null;
   status: TeamStatus;
+  moderationStatus: TeamModerationStatus;
   iconPixels: string | null;
   captainId: string | null;
   captainUsername: string | null;

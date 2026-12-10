@@ -29,6 +29,7 @@ interface TeamRow {
   tag: string;
   game: Game | null;
   status: "pending" | "approved" | "rejected";
+  moderation_status: TeamSummary["moderationStatus"];
   icon_pixels: string | null;
   captain_id: string | null;
   captain_username: string | null;
@@ -73,10 +74,16 @@ const cursorSchema = z
   .strict();
 
 const teamSql = `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels,
+  COALESCE(team_moderation.status, 'active') AS moderation_status,
   captain.id AS captain_id, captain.username AS captain_username,
   (SELECT COUNT(*) FROM team_members JOIN users AS roster_user ON roster_user.id = team_members.user_id
    WHERE team_members.team_id = teams.id AND roster_user.banned_at IS NULL) AS member_count, teams.created_at
-  FROM teams LEFT JOIN users AS captain ON captain.id = teams.captain_id AND captain.banned_at IS NULL`;
+  FROM teams LEFT JOIN users AS captain ON captain.id = teams.captain_id AND captain.banned_at IS NULL
+  LEFT JOIN team_moderation ON team_moderation.team_id = teams.id`;
+
+const publishedTeamSql =
+  "teams.status = 'approved' AND COALESCE(team_moderation.status, 'active') <> 'suspended'";
+export const canViewTeamSql = `(${publishedTeamSql} OR teams.captain_id = ? OR ? = 1)`;
 
 export const teamsRouter = new Hono<AppEnv>();
 
@@ -87,6 +94,7 @@ function toTeam(row: TeamRow): TeamSummary {
     tag: row.tag,
     game: row.game,
     status: row.status,
+    moderationStatus: row.moderation_status,
     iconPixels: row.icon_pixels,
     captainId: row.captain_id,
     captainUsername: row.captain_username,
@@ -113,10 +121,10 @@ export async function listTeams(
   if (options?.pendingOnly) {
     conditions.push("teams.status = 'pending'");
   } else if (options?.captainId) {
-    conditions.push("(teams.status = 'approved' OR teams.captain_id = ?)");
+    conditions.push(`(${publishedTeamSql} OR teams.captain_id = ?)`);
     bindings.push(options.captainId);
   } else {
-    conditions.push("teams.status = 'approved'");
+    conditions.push(publishedTeamSql);
   }
   if (options?.game) {
     conditions.push("teams.game = ?");
@@ -172,7 +180,11 @@ teamsRouter.get("/teams/:id", async (c) => {
   const parsed = z.uuid().safeParse(c.req.param("id"));
   if (!parsed.success) fail(404, "NOT_FOUND");
   const [teamResult, memberResult] = await c.env.DB.batch<TeamRow | MemberRow>([
-    c.env.DB.prepare(`${teamSql} WHERE teams.id = ?`).bind(parsed.data),
+    c.env.DB.prepare(`${teamSql} WHERE teams.id = ? AND ${canViewTeamSql}`).bind(
+      parsed.data,
+      account.id,
+      Number(account.isAdmin),
+    ),
     c.env.DB.prepare(
       `SELECT users.id, users.username, team_members.role, team_members.joined_at
        FROM team_members INNER JOIN users ON users.id = team_members.user_id
@@ -182,12 +194,6 @@ teamsRouter.get("/teams/:id", async (c) => {
   ]);
   const team = teamResult.results[0] as TeamRow | undefined;
   if (!team) fail(404, "NOT_FOUND");
-  if (
-    team.status !== "approved" &&
-    team.captain_id !== account.id &&
-    !account.isAdmin
-  )
-    fail(404, "NOT_FOUND");
   const response: { team: TeamDetails } = {
     team: {
       ...toTeam(team),
