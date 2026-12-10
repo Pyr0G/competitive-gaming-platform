@@ -78,6 +78,7 @@ const adminCursorSchema = z.tuple([
 export const activeSessionSql = `FROM users JOIN sessions ON sessions.user_id = users.id
   WHERE users.id = ? AND sessions.token_hash = ? AND users.banned_at IS NULL
   AND sessions.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
+export const adminActorSql = `SELECT 1 ${activeSessionSql} AND users.is_admin = 1`;
 
 export function fail(status: number, code: string): never {
   throw new HTTPException(status as ContentfulStatusCode, { message: code });
@@ -333,6 +334,16 @@ export const requireAdmin: MiddlewareHandler<AppEnv> = async (c, next) => {
   if (!c.get("account").isAdmin) fail(403, "FORBIDDEN");
   await next();
 };
+
+export async function assertCurrentAdmin(c: Context<AppEnv>) {
+  const actor = await c.env.DB.prepare(
+    `SELECT users.is_admin ${activeSessionSql}`,
+  )
+    .bind(c.get("account").id, c.get("session").token_hash)
+    .first<{ is_admin: number }>();
+  if (!actor) fail(401, "UNAUTHENTICATED");
+  if (actor.is_admin !== 1) fail(403, "FORBIDDEN");
+}
 
 export const csrfGuard: MiddlewareHandler<AppEnv> = async (c, next) => {
   const supplied = c.req.header("X-CSRF-Token");

@@ -1728,6 +1728,7 @@ describe("home posts and teams", () => {
       "iconPixels",
       "id",
       "memberCount",
+      "moderationStatus",
       "name",
       "status",
       "tag",

@@ -4,8 +4,10 @@ import { teamStatuses, type TeamStatus } from "../shared/moderation";
 import type { ModeratedTeamsResponse } from "../shared/moderation";
 import {
   ADMIN_PAGE_SIZE,
+  adminActorSql,
   adminCursor,
   adminPage,
+  assertCurrentAdmin,
   csrfGuard,
   fail,
   now,
@@ -74,22 +76,28 @@ teamListRouter.post(
     const body = await readJson(c, statusSchema);
     const actorId = c.get("account").id;
     await throttle(c, `admin-write:${actorId}`, 30, 60);
-    const exists = await c.env.DB.prepare("SELECT id FROM teams WHERE id = ?1")
-      .bind(teamId)
-      .first();
-    if (!exists) fail(404, "NOT_FOUND");
+    const tokenHash = c.get("session").token_hash;
     const timestamp = now();
     const change =
       body.status === "active"
         ? c.env.DB.prepare(
-            "DELETE FROM team_moderation WHERE team_id = ?1",
-          ).bind(teamId)
+            `DELETE FROM team_moderation WHERE team_id = ? AND EXISTS (${adminActorSql})`,
+          ).bind(teamId, actorId, tokenHash)
         : c.env.DB.prepare(
             `INSERT INTO team_moderation (team_id, status, reason, updated_by, updated_at)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+             SELECT teams.id, ?, ?, ?, ? FROM teams
+             WHERE teams.id = ? AND EXISTS (${adminActorSql})
              ON CONFLICT(team_id) DO UPDATE SET status = excluded.status, reason = excluded.reason,
                updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
-          ).bind(teamId, body.status, body.reason, actorId, timestamp);
+          ).bind(
+            body.status,
+            body.reason,
+            actorId,
+            timestamp,
+            teamId,
+            actorId,
+            tokenHash,
+          );
     const [result] = await c.env.DB.batch([
       change,
       logTeamAction(
@@ -100,7 +108,14 @@ teamListRouter.post(
         timestamp,
       ),
     ]);
-    if (!result.meta.changes) fail(409, "CONFLICT");
+    if (!result.meta.changes) {
+      await assertCurrentAdmin(c);
+      const exists = await c.env.DB.prepare("SELECT 1 FROM teams WHERE id = ?")
+        .bind(teamId)
+        .first();
+      if (!exists) fail(404, "NOT_FOUND");
+      fail(409, "CONFLICT");
+    }
     return c.json({});
   },
 );

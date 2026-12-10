@@ -88,6 +88,17 @@ export const alertSql = `SELECT team_alerts.id, team_alerts.team_id, teams.name 
   JOIN teams ON teams.id = team_alerts.team_id
   JOIN users AS sender ON sender.id = team_alerts.sender_id`;
 
+export async function pendingTeamAlerts(db: D1Database, captainId: string) {
+  const { results } = await db
+    .prepare(
+      `${alertSql} WHERE teams.captain_id = ? AND team_alerts.acknowledged_at IS NULL
+     ORDER BY team_alerts.created_at DESC, team_alerts.id DESC LIMIT 20`,
+    )
+    .bind(captainId)
+    .all<AlertRow>();
+  return results.map(toAlert);
+}
+
 export function toModeratedTeam(row: ModeratedTeamRow): ModeratedTeam {
   return {
     id: row.id,
@@ -128,17 +139,4 @@ export function logTeamAction(
     `INSERT INTO moderation_log (actor_id, team_id, team_name, action, reason, created_at)
      SELECT ?1, teams.id, teams.name, ?2, ?3, ?4 FROM teams WHERE teams.id = ?5 AND changes() > 0`,
   ).bind(c.get("account").id, action, reason, timestamp, teamId);
-}
-
-export function logDeletedTeam(
-  c: Context<AppEnv>,
-  teamId: string,
-  teamName: string,
-  reason: string,
-  timestamp: string,
-) {
-  return c.env.DB.prepare(
-    `INSERT INTO moderation_log (actor_id, team_id, team_name, action, reason, created_at)
-     SELECT ?1, ?2, ?3, 'delete', ?4, ?5 WHERE changes() > 0`,
-  ).bind(c.get("account").id, teamId, teamName, reason, timestamp);
 }

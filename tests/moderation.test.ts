@@ -1,4 +1,5 @@
 import { applyD1Migrations, reset } from "cloudflare:test";
+import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
 import type { AdminAction, TeamSummary } from "../shared/contracts";
@@ -9,7 +10,9 @@ import type {
   TeamAlertsResponse,
   TeamStatusResponse,
 } from "../shared/moderation";
-import { register, request, type Client } from "./client";
+import { sessionMiddleware, type AppEnv } from "../worker/core";
+import { moderationRouter } from "../worker/moderation";
+import { origin, register, request, type Client } from "./client";
 
 async function admin(username: string) {
   const client = await register(username);
@@ -53,6 +56,34 @@ const alertBody = {
   deadlineHours: 24,
 };
 
+function postAfterSessionChange(
+  path: string,
+  client: Client,
+  body: object,
+  change: D1PreparedStatement,
+) {
+  const app = new Hono<AppEnv>();
+  app.use("*", sessionMiddleware);
+  app.use("*", async (_c, next) => {
+    await change.run();
+    await next();
+  });
+  app.route("/", moderationRouter);
+  return app.request(
+    `${origin}${path}`,
+    {
+      method: "POST",
+      headers: {
+        Cookie: client.cookie,
+        "X-CSRF-Token": client.csrf,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    },
+    env,
+  );
+}
+
 describe("team moderation access", () => {
   it("rejects anonymous visitors and regular players", async () => {
     const player = await register("RegularPlayer");
@@ -81,6 +112,29 @@ describe("team moderation access", () => {
     );
     expect(response.status).toBe(403);
     expect((await listTeams(staff))[0].status).toBe("active");
+  });
+
+  it("preserves the team and its audit log after administrator demotion", async () => {
+    const formerAdmin = await admin("FormerModerator");
+    const captain = await register("CaptainRevocation");
+    const team = await createTeam(captain, "Revocation Squad", "REV");
+    const response = await postAfterSessionChange(
+      `/admin/teams/${team.id}/delete`,
+      formerAdmin,
+      { reason: "Synthetic moderation decision" },
+      env.DB.prepare("UPDATE users SET is_admin = 0 WHERE id = ?").bind(
+        formerAdmin.account.id,
+      ),
+    );
+    expect(response.status).toBe(403);
+    expect(
+      (await request(`/teams/${team.id}`, "GET", undefined, captain)).status,
+    ).toBe(200);
+    expect(
+      await env.DB.prepare("SELECT id FROM moderation_log WHERE team_id = ?")
+        .bind(team.id)
+        .first(),
+    ).toBeNull();
   });
 
   it("enforces team visibility when reading moderation status", async () => {
@@ -220,11 +274,33 @@ describe("team editing and deletion", () => {
     );
     expect(migrationIndex).toBeGreaterThan(0);
     await reset();
-    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, migrationIndex));
+    await applyD1Migrations(
+      env.DB,
+      env.TEST_MIGRATIONS.slice(0, migrationIndex),
+    );
     const staff = await admin("StaffFive");
     const captain = await register("CaptainEight");
-    const team = await createTeam(captain, "Doomed Squad", "DMD");
-    await approveTeam(staff, team);
+    const team = { id: crypto.randomUUID(), name: "Doomed Squad", tag: "DMD" };
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status)
+         VALUES (?, ?, lower(?), ?, lower(?), ?, 'approved')`,
+      ).bind(
+        team.id,
+        team.name,
+        team.name,
+        team.tag,
+        team.tag,
+        captain.account.id,
+      ),
+      env.DB.prepare(
+        "INSERT INTO team_members (team_id, user_id, role) VALUES (?, ?, 'captain')",
+      ).bind(team.id, captain.account.id),
+      env.DB.prepare(
+        `INSERT INTO admin_actions (actor_id, team_id, team_name, team_tag, action)
+         VALUES (?, ?, ?, ?, 'approve_team')`,
+      ).bind(staff.account.id, team.id, team.name, team.tag),
+    ]);
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(migrationIndex));
     const alert = await request(
       `/admin/teams/${team.id}/alerts`,
@@ -279,6 +355,64 @@ describe("team editing and deletion", () => {
 });
 
 describe("captain alerts", () => {
+  it("syncs only changed pending alerts for the captain and skips acknowledged history", async () => {
+    const captain = await register("QueueCaptain");
+    const stranger = await register("QueueViewer");
+    const staff = await admin("QueueStaff");
+    const sync = async (client: Client, known = "") => {
+      const response = await request(
+        `/sync?teamAlert=${known}`,
+        "GET",
+        undefined,
+        client,
+      );
+      expect(response.status).toBe(200);
+      return (await response.json()) as {
+        teamAlerts?: TeamAlertsResponse["alerts"];
+      };
+    };
+    expect((await sync(captain)).teamAlerts).toBeUndefined();
+    const team = await createTeam(captain, "Alert Queue", "QUE");
+    await env.DB.prepare(
+      `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 23)
+       INSERT INTO team_alerts(id, team_id, sender_id, template, message, deadline_at, created_at, acknowledged_at)
+       SELECT printf('00000000-0000-4000-8000-%012d', n), ?1, ?2, 'custom', 'Synthetic alert',
+         '2026-02-01', printf('2026-01-%02d', n), CASE WHEN n > 2 THEN '2026-01-24' END FROM seq`,
+    )
+      .bind(team.id, staff.account.id)
+      .run();
+    const listed = await request("/me/team-alerts", "GET", undefined, captain);
+    const { alerts } = (await listed.json()) as TeamAlertsResponse;
+    expect(alerts).toHaveLength(2);
+    const [newest, oldest] = alerts;
+    expect((await sync(stranger)).teamAlerts).toBeUndefined();
+    expect((await sync(stranger, newest.id)).teamAlerts).toEqual([]);
+    expect((await sync(captain)).teamAlerts).toEqual(alerts);
+    expect((await sync(captain, newest.id)).teamAlerts).toBeUndefined();
+    expect(
+      (
+        await request(
+          `/team-alerts/${newest.id}/acknowledge`,
+          "POST",
+          {},
+          captain,
+        )
+      ).status,
+    ).toBe(200);
+    expect((await sync(captain, newest.id)).teamAlerts).toEqual([oldest]);
+    expect(
+      (
+        await request(
+          `/team-alerts/${oldest.id}/acknowledge`,
+          "POST",
+          {},
+          captain,
+        )
+      ).status,
+    ).toBe(200);
+    expect((await sync(captain, oldest.id)).teamAlerts).toEqual([]);
+  });
+
   it("delivers an alert to the captain who can acknowledge it once", async () => {
     const staff = await admin("StaffSix");
     const captain = await register("CaptainNine");
@@ -363,6 +497,33 @@ describe("captain alerts", () => {
       staff,
     );
     expect(missing.status).toBe(404);
+  });
+
+  it("keeps an alert pending if the captain's session ends before acknowledgement", async () => {
+    const staff = await admin("AlertModerator");
+    const captain = await register("AlertCaptain");
+    const team = await createTeam(captain, "Alert Squad", "ALT");
+    const sent = await request(
+      `/admin/teams/${team.id}/alerts`,
+      "POST",
+      alertBody,
+      staff,
+    );
+    expect(sent.status).toBe(201);
+    const list = await request("/me/team-alerts", "GET", undefined, captain);
+    const {
+      alerts: [alert],
+    } = (await list.json()) as TeamAlertsResponse;
+    const response = await postAfterSessionChange(
+      `/team-alerts/${alert.id}/acknowledge`,
+      captain,
+      {},
+      env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(
+        captain.account.id,
+      ),
+    );
+    expect(response.status).toBe(404);
+    expect((await listTeams(staff))[0].openAlerts).toBe(1);
   });
 });
 
