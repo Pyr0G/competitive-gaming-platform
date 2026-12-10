@@ -222,6 +222,8 @@ const en = {
   "admin.reviewPlayer": "Schedule review",
   "admin.reviewMeeting": "Meeting time (UTC)",
   "admin.reviewMessage": "Message to player",
+  "admin.reviewMessageHelp":
+    "Enter {min}–{max} characters. Surrounding whitespace does not count toward the minimum.",
   "admin.reviewSent": "Review notice sent.",
   "admin.manageUpdates": "Manage updates",
   "admin.openPanel": "Open admin panel",
@@ -234,7 +236,20 @@ const en = {
   "admin.noPendingTeams": "No teams waiting for approval.",
   "draft.continueTeam": "Finish creating your team after sign-in.",
   "draft.continueRecruit": "Finish your listing after sign-in.",
+  "error.draft_storage":
+    "Your browser could not save this draft. Your entries are still in this form. Allow session storage and try again.",
   "recruitment.demoBadge": "Demo board",
+  "recruitment.demo.teamMeta": "Team · {role} · Level {level}",
+  "recruitment.demo.playerMeta": "Player · {role} · Level {level}",
+  "recruitment.demo.nvg.title": "NVG looking for support",
+  "recruitment.demo.nvg.body":
+    "Practice evenings CET. Prefer IGL communication and utility setups.",
+  "recruitment.demo.freeAgent.title": "AWPer free agent",
+  "recruitment.demo.freeAgent.body":
+    "Looking for a disciplined five-stack for weekend cups.",
+  "recruitment.demo.northline.title": "Northline needs entry",
+  "recruitment.demo.northline.body":
+    "Demo listing for classroom walkthroughs. Contact via CGP chat later.",
   "rankings.demoBadge": "Demo standings",
   "teams.title": "Teams",
   "teams.help": "Create a team or browse public rosters.",
@@ -251,8 +266,14 @@ const en = {
   "teams.tag": "Tag",
   "teams.tagHelp": "2–5 letters or numbers. Shown on the roster.",
   "teams.iconUrl": "Team icon URL",
+  "teams.iconFile": "Team icon file (optional)",
   "teams.iconHelp":
-    "Optional HTTPS image. Icon and team stay pending until an admin approves.",
+    "Choose a PNG, JPEG or WebP up to 2 MiB, or enter an HTTPS image URL that allows cross-origin access. CGP saves a 32 × 32 copy for approval.",
+  "teams.removeIcon": "Remove icon",
+  "teams.rejected": "Rejected",
+  "teams.resubmit": "Edit and resubmit",
+  "error.team_icon":
+    "Could not read the team icon. Choose a PNG, JPEG or WebP up to 2 MiB, or a URL that allows cross-origin access.",
   "teams.pending": "Pending approval",
   "teams.captain": "Captain {name}",
   "teams.captainUnavailable": "Captain unavailable",
@@ -344,6 +365,8 @@ const en = {
   "admin.postSaved": "Update saved.",
   "admin.postDeleted": "Update deleted.",
   "error.team_unavailable": "That team name or tag is already taken.",
+  "error.team_submission_changed":
+    "This submission changed. Check the current queue before making a decision.",
   "search.empty": "No players found.",
   "search.teamsEmpty": "No teams found.",
   "search.minimum": "Enter at least 2 characters.",
@@ -546,7 +569,7 @@ const en = {
   "admin.resolvedSuccess": "Report resolved.",
   "admin.noAudit": "No moderation actions yet.",
   "admin.actor": "Administrator",
-  "admin.target": "User",
+  "admin.target": "User or team",
   "admin.action": "Action",
   "admin.date": "Date",
   "admin.reportDetails": "Report details",
@@ -555,6 +578,8 @@ const en = {
   "admin.action.user_unbanned": "User unbanned",
   "admin.action.report_resolved": "Report resolved",
   "admin.action.review_notice": "Review notice sent",
+  "admin.action.team_approved": "Team approved",
+  "admin.action.team_rejected": "Team rejected",
   "error.generic": "Something went wrong. Try again.",
   "error.network":
     "Could not connect to CGP. Check your connection and try again.",
@@ -801,6 +826,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.reviewPlayer": "Zaplanuj review",
   "admin.reviewMeeting": "Termin spotkania (UTC)",
   "admin.reviewMessage": "Wiadomość do gracza",
+  "admin.reviewMessageHelp":
+    "Wpisz {min}–{max} znaków. Białe znaki na początku i końcu nie liczą się do minimum.",
   "admin.reviewSent": "Powiadomienie o review wysłane.",
   "admin.manageUpdates": "Zarządzaj aktualnościami",
   "admin.openPanel": "Otwórz panel admina",
@@ -813,7 +840,20 @@ const pl: Record<keyof typeof en, string> = {
   "admin.noPendingTeams": "Brak drużyn do zatwierdzenia.",
   "draft.continueTeam": "Dokończysz tworzenie drużyny po zalogowaniu.",
   "draft.continueRecruit": "Dokończysz ogłoszenie po zalogowaniu.",
+  "error.draft_storage":
+    "Nie udało się zapisać szkicu w przeglądarce. Twoje dane są nadal w formularzu. Zezwól na zapis danych sesji i spróbuj ponownie.",
   "recruitment.demoBadge": "Tablica demo",
+  "recruitment.demo.teamMeta": "Drużyna · {role} · Poziom {level}",
+  "recruitment.demo.playerMeta": "Gracz · {role} · Poziom {level}",
+  "recruitment.demo.nvg.title": "NVG szuka gracza wsparcia",
+  "recruitment.demo.nvg.body":
+    "Treningi wieczorami czasu środkowoeuropejskiego. Cenimy komunikację z prowadzącym i zgrane użycie granatów.",
+  "recruitment.demo.freeAgent.title": "Wolny snajper",
+  "recruitment.demo.freeAgent.body":
+    "Szukam zgranej piątki na weekendowe puchary.",
+  "recruitment.demo.northline.title": "Northline szuka entry fraggera",
+  "recruitment.demo.northline.body":
+    "Przykładowe ogłoszenie na potrzeby zajęć. Kontakt przez czat CGP będzie dostępny później.",
   "rankings.demoBadge": "Ranking demo",
   "teams.title": "Drużyny",
   "teams.help": "Załóż drużynę albo przeglądaj publiczne składy.",
@@ -831,8 +871,14 @@ const pl: Record<keyof typeof en, string> = {
   "teams.tag": "Tag",
   "teams.tagHelp": "2–5 liter lub cyfr. Widoczny przy składzie.",
   "teams.iconUrl": "Adres URL ikony",
+  "teams.iconFile": "Plik ikony drużyny (opcjonalnie)",
   "teams.iconHelp":
-    "Opcjonalny obraz HTTPS. Ikona i drużyna czekają na akceptację admina.",
+    "Wybierz plik PNG, JPEG lub WebP do 2 MiB albo podaj adres HTTPS obrazu, który zezwala na dostęp z innych witryn. CGP zapisze kopię o wymiarach 32 × 32 do zatwierdzenia.",
+  "teams.removeIcon": "Usuń ikonę",
+  "teams.rejected": "Odrzucona",
+  "teams.resubmit": "Edytuj i prześlij ponownie",
+  "error.team_icon":
+    "Nie udało się odczytać ikony drużyny. Wybierz plik PNG, JPEG lub WebP do 2 MiB albo adres obrazu dostępnego dla innych witryn.",
   "teams.pending": "Oczekuje na akceptację",
   "teams.captain": "Kapitan {name}",
   "teams.captainUnavailable": "Kapitan niedostępny",
@@ -925,6 +971,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.postSaved": "Wpis zapisany.",
   "admin.postDeleted": "Wpis usunięty.",
   "error.team_unavailable": "Ta nazwa lub tag drużyny jest już zajęty.",
+  "error.team_submission_changed":
+    "Zgłoszenie uległo zmianie. Sprawdź aktualną kolejkę przed podjęciem decyzji.",
   "search.empty": "Nie znaleziono graczy.",
   "search.teamsEmpty": "Nie znaleziono drużyn.",
   "search.minimum": "Wpisz co najmniej 2 znaki.",
@@ -1129,7 +1177,7 @@ const pl: Record<keyof typeof en, string> = {
   "admin.resolvedSuccess": "Zgłoszenie rozpatrzone.",
   "admin.noAudit": "Brak działań moderacyjnych.",
   "admin.actor": "Administrator",
-  "admin.target": "Użytkownik",
+  "admin.target": "Użytkownik lub drużyna",
   "admin.action": "Działanie",
   "admin.date": "Data",
   "admin.reportDetails": "Szczegóły zgłoszenia",
@@ -1138,6 +1186,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.action.user_unbanned": "Konto odblokowane",
   "admin.action.report_resolved": "Zgłoszenie rozpatrzone",
   "admin.action.review_notice": "Wysłano powiadomienie o review",
+  "admin.action.team_approved": "Zatwierdzono drużynę",
+  "admin.action.team_rejected": "Odrzucono drużynę",
   "error.generic": "Coś poszło nie tak. Spróbuj ponownie.",
   "error.network":
     "Nie udało się połączyć z CGP. Sprawdź połączenie i spróbuj ponownie.",

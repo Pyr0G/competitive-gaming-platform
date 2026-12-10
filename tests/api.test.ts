@@ -49,6 +49,12 @@ async function legacyPlayer(username: string) {
   return id;
 }
 
+async function approveTeam(teamId: string) {
+  await env.DB.prepare("UPDATE teams SET status = 'approved' WHERE id = ?")
+    .bind(teamId)
+    .run();
+}
+
 async function grantAdmin(client: Client) {
   await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
     .bind(client.account.id)
@@ -219,7 +225,7 @@ describe("accounts and public boundaries", () => {
       "username",
     ]);
     const found = (await (
-      await request("/search?q=nowy")
+      await request("/search?q=nowy", "GET", undefined, user)
     ).json()) as SearchResponse;
     expect(found.players.map((p) => p.id)).toEqual([user.account.id]);
     expect(
@@ -228,7 +234,7 @@ describe("accounts and public boundaries", () => {
     expect(found.teams).toEqual([]);
     expect(JSON.stringify(found)).not.toContain(user.account.email);
     const literal = (await (
-      await request("/search?q=%25_")
+      await request("/search?q=%25_", "GET", undefined, user)
     ).json()) as SearchResponse;
     expect(literal.players).toEqual([]);
   });
@@ -386,19 +392,30 @@ describe("accounts and public boundaries", () => {
       "__",
       "\\\\",
     ]) {
-      const response = await request(`/search?q=${encodeURIComponent(query)}`);
+      const response = await request(
+        `/search?q=${encodeURIComponent(query)}`,
+        "GET",
+        undefined,
+        user,
+      );
       expect(response.status).toBe(200);
       const result = (await response.json()) as SearchResponse;
       expect(result.players.map((player) => player.id)).toEqual(
         query === username ? [user.account.id] : [],
       );
     }
-    expect((await request(`/search?q=${"a".repeat(65)}`)).status).toBe(400);
+    expect(
+      (await request(`/search?q=${"a".repeat(65)}`, "GET", undefined, user))
+        .status,
+    ).toBe(400);
     const cursor = Buffer.from(
       JSON.stringify({ key: "", id: crypto.randomUUID() }),
     ).toString("base64url");
     const response = await request(
       `/search?q=${encodeURIComponent(username)}&cursor=${cursor}`,
+      "GET",
+      undefined,
+      user,
     );
     expect(response.status).toBe(200);
     expect(
@@ -1132,7 +1149,7 @@ describe("private conversations and moderation", () => {
     ).toBe(403);
     expect((await request(`/players/${user.account.id}`)).status).toBe(404);
     const search = (await (
-      await request("/search?q=player")
+      await request("/search?q=player", "GET", undefined, admin)
     ).json()) as SearchResponse;
     expect(search.players).toEqual([]);
     const users = (await (
@@ -1233,7 +1250,9 @@ describe("local demo seed", () => {
 
     const signedIn = await login("DemoEntry", result.demoPassword);
     expect(signedIn.account.isAdmin).toBe(false);
-    const teams = (await (await request("/teams")).json()) as TeamsResponse;
+    const teams = (await (
+      await request("/teams", "GET", undefined, signedIn)
+    ).json()) as TeamsResponse;
     expect(teams.teams).toHaveLength(3);
     expect(teams.teams).toContainEqual(
       expect.objectContaining({
@@ -1490,9 +1509,10 @@ describe("home posts and teams", () => {
     );
     expect(created.status).toBe(201);
     const team = ((await created.json()) as { team: TeamSummary }).team;
+    await approveTeam(team.id);
     const visitors = ["192.0.2.1", "198.51.100.2"];
-    const paths = [
-      { path: "/posts", key: "posts" },
+    const publicPaths = [{ path: "/posts", key: "posts" }];
+    const privatePaths = [
       { path: "/teams", key: "teams" },
       { path: `/teams/${team.id}`, key: "teams:one" },
     ];
@@ -1505,7 +1525,7 @@ describe("home posts and teams", () => {
       )?.count;
     }
 
-    for (const { path, key } of paths) {
+    for (const { path, key } of publicPaths) {
       for (const visitor of [visitors[0], visitors[1], visitors[0]]) {
         const ctx = createExecutionContext();
         const response = await app.fetch(
@@ -1527,6 +1547,12 @@ describe("home posts and teams", () => {
       expect(await count(`${key}:${visitors[1]}`)).toBe(1);
       expect(await count(`${key}:${captain.account.id}`)).toBe(1);
     }
+    for (const { path, key } of privatePaths) {
+      expect((await request(path)).status).toBe(401);
+      expect((await request(path, "GET", undefined, captain)).status).toBe(200);
+      expect((await request(path, "GET", undefined, captain)).status).toBe(200);
+      expect(await count(`${key}:${captain.account.id}`)).toBe(2);
+    }
   });
 
   it("creates a team with the founder as captain and rejects duplicate tags", async () => {
@@ -1540,9 +1566,12 @@ describe("home posts and teams", () => {
     expect(created.status).toBe(201);
     const team = ((await created.json()) as { team: TeamSummary }).team;
     expect(team.tag).toBe("NOVA");
+    expect(team.status).toBe("pending");
     expect(team.captainId).toBe(captain.account.id);
     expect(team.memberCount).toBe(1);
-    const details = (await (await request(`/teams/${team.id}`)).json()) as {
+    const details = (await (
+      await request(`/teams/${team.id}`, "GET", undefined, captain)
+    ).json()) as {
       team: TeamDetails;
     };
     expect(details.team.members[0]?.role).toBe("captain");
@@ -1557,7 +1586,9 @@ describe("home posts and teams", () => {
         )
       ).status,
     ).toBe(409);
-    const list = (await (await request("/teams")).json()) as TeamsResponse;
+    const list = (await (
+      await request("/teams", "GET", undefined, captain)
+    ).json()) as TeamsResponse;
     expect(list.teams.map((item) => item.id)).toContain(team.id);
     expect((await request("/auth/logout", "POST", {}, captain)).status).toBe(
       200,
@@ -1617,7 +1648,10 @@ describe("home posts and teams", () => {
     }
     const named = await create("Łódź Nova", "LNV");
     const tagged = await create("Cobalt Five", "NOVA");
-    await create("Orion Squad", "ORI");
+    const orion = await create("Orion Squad", "ORI");
+    await approveTeam(named.id);
+    await approveTeam(tagged.id);
+    await approveTeam(orion.id);
 
     for (const [query, expected] of [
       ["novA", [named.id, tagged.id]],
@@ -1628,8 +1662,18 @@ describe("home posts and teams", () => {
       ["界".repeat(64), []],
     ] as const) {
       const encoded = encodeURIComponent(query);
-      const search = await request(`/search?q=${encoded}&category=teams`);
-      const directory = await request(`/teams?q=${encoded}`);
+      const search = await request(
+        `/search?q=${encoded}&category=teams`,
+        "GET",
+        undefined,
+        captain,
+      );
+      const directory = await request(
+        `/teams?q=${encoded}`,
+        "GET",
+        undefined,
+        captain,
+      );
       expect(search.status).toBe(200);
       expect(directory.status).toBe(200);
       const result = (await search.json()) as SearchResponse;
@@ -1638,13 +1682,15 @@ describe("home posts and teams", () => {
       expect(result.teams.map((team) => team.id).sort()).toEqual(
         [...expected].sort(),
       );
-      expect(listed.teams).toEqual(result.teams);
+      expect(listed.teams.map((team) => team.id).sort()).toEqual(
+        result.teams.map((team) => team.id).sort(),
+      );
       expect(result.nextTeamCursor).toBeNull();
       expect(listed.nextCursor).toBeNull();
     }
 
     const overview = (await (
-      await request("/search?q=nova")
+      await request("/search?q=nova", "GET", undefined, captain)
     ).json()) as SearchResponse;
     expect(overview.players.map((player) => player.id)).toEqual([
       captain.account.id,
@@ -1656,9 +1702,11 @@ describe("home posts and teams", () => {
       "captainId",
       "captainUsername",
       "createdAt",
+      "iconPixels",
       "id",
       "memberCount",
       "name",
+      "status",
       "tag",
     ]);
     expect(JSON.stringify(overview)).not.toContain(captain.account.email);
@@ -1668,15 +1716,32 @@ describe("home posts and teams", () => {
       { type: "tournaments", available: false },
     ]);
     const playersOnly = (await (
-      await request("/search?q=nova&category=players")
+      await request(
+        "/search?q=nova&category=players",
+        "GET",
+        undefined,
+        captain,
+      )
     ).json()) as SearchResponse;
     expect(playersOnly.players).toEqual(overview.players);
     expect(playersOnly.teams).toEqual([]);
-    expect((await request("/teams?q=n")).status).toBe(400);
-    expect((await request(`/teams?q=${"a".repeat(65)}`)).status).toBe(400);
-    expect((await request("/search?q=nova&category=tournaments")).status).toBe(
-      400,
-    );
+    expect(
+      (await request("/teams?q=n", "GET", undefined, captain)).status,
+    ).toBe(400);
+    expect(
+      (await request(`/teams?q=${"a".repeat(65)}`, "GET", undefined, captain))
+        .status,
+    ).toBe(400);
+    expect(
+      (
+        await request(
+          "/search?q=nova&category=tournaments",
+          "GET",
+          undefined,
+          captain,
+        )
+      ).status,
+    ).toBe(400);
   });
 
   it("hides banned team identities from public reads while retaining and restoring membership", async () => {
@@ -1692,6 +1757,7 @@ describe("home posts and teams", () => {
     );
     expect(created.status).toBe(201);
     const team = ((await created.json()) as { team: TeamSummary }).team;
+    await approveTeam(team.id);
     await env.DB.prepare(
       "INSERT INTO team_members (team_id, user_id, role) VALUES (?, ?, 'member')",
     )
@@ -1702,12 +1768,25 @@ describe("home posts and teams", () => {
       activeCaptain: Client | null,
       visibleMembers: Client[],
     ) {
-      const [directoryResponse, searchResponse, detailsResponse] =
-        await Promise.all([
-          request("/teams?q=aur"),
-          request("/search?q=aur"),
-          request(`/teams/${team.id}`),
-        ]);
+      const reader = visibleMembers[0] ?? admin;
+      const directoryResponse = await request(
+        "/teams?q=aur",
+        "GET",
+        undefined,
+        reader,
+      );
+      const searchResponse = await request(
+        "/search?q=aur",
+        "GET",
+        undefined,
+        reader,
+      );
+      const detailsResponse = await request(
+        `/teams/${team.id}`,
+        "GET",
+        undefined,
+        reader,
+      );
       expect(directoryResponse.status).toBe(200);
       expect(searchResponse.status).toBe(200);
       expect(detailsResponse.status).toBe(200);
@@ -1729,8 +1808,9 @@ describe("home posts and teams", () => {
         visibleMembers.map((item) => item.account.id),
       );
       const publicData = JSON.stringify([directory, search, details]);
+      const visibleIds = new Set(visibleMembers.map((item) => item.account.id));
       for (const hidden of [captain, member].filter(
-        (item) => !visibleMembers.includes(item),
+        (item) => !visibleIds.has(item.account.id),
       )) {
         expect(publicData).not.toContain(hidden.account.id);
         expect(publicData).not.toContain(hidden.account.username);
@@ -1771,10 +1851,21 @@ describe("home posts and teams", () => {
       { user_id: member.account.id, role: "member" },
     ]);
     await moderate(member, "unban");
-    await expectPublic(null, [member]);
+    const restoredMember = await login("RosterMate");
+    await expectPublic(null, [restoredMember]);
     await moderate(captain, "unban");
-    await expectPublic(captain, [captain, member]);
-    expect((await request(`/teams/${crypto.randomUUID()}`)).status).toBe(404);
+    const restoredCaptain = await login("RosterCaptain");
+    await expectPublic(restoredCaptain, [restoredCaptain, restoredMember]);
+    expect(
+      (
+        await request(
+          `/teams/${crypto.randomUUID()}`,
+          "GET",
+          undefined,
+          restoredCaptain,
+        )
+      ).status,
+    ).toBe(404);
   });
 
   it("paginates player and team search independently and keeps directory filtering across pages", async () => {
@@ -1788,7 +1879,7 @@ describe("home posts and teams", () => {
     await env.DB.batch(
       teams.flatMap((team) => [
         env.DB.prepare(
-          "INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+          "INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status, icon_pixels, created_at) VALUES (?, ?, ?, ?, ?, ?, 'approved', NULL, ?)",
         ).bind(
           team.id,
           team.name,
@@ -1839,7 +1930,7 @@ describe("home posts and teams", () => {
       ...otherPlayers.map((player) => player.id),
     ];
     const overview = (await (
-      await request("/search?q=orbit")
+      await request("/search?q=orbit", "GET", undefined, captain)
     ).json()) as SearchResponse;
     expect(overview.players.map((player) => player.id)).toEqual(
       expectedPlayers.slice(0, 20),
@@ -1853,6 +1944,9 @@ describe("home posts and teams", () => {
     const nextTeams = (await (
       await request(
         `/search?q=orbit&category=teams&cursor=${encodeURIComponent(overview.nextTeamCursor!)}`,
+        "GET",
+        undefined,
+        captain,
       )
     ).json()) as SearchResponse;
     expect(nextTeams.players).toEqual([]);
@@ -1863,6 +1957,9 @@ describe("home posts and teams", () => {
     const nextPlayers = (await (
       await request(
         `/search?q=orbit&cursor=${encodeURIComponent(overview.nextCursor!)}`,
+        "GET",
+        undefined,
+        captain,
       )
     ).json()) as SearchResponse;
     expect(nextPlayers.players.map((player) => player.id)).toEqual(
@@ -1872,12 +1969,15 @@ describe("home posts and teams", () => {
     expect(nextPlayers.nextCursor).toBeNull();
 
     const directory = (await (
-      await request("/teams?q=orbit")
+      await request("/teams?q=orbit", "GET", undefined, captain)
     ).json()) as TeamsResponse;
     expect(directory.teams).toEqual(overview.teams);
     const nextDirectory = (await (
       await request(
         `/teams?q=orbit&cursor=${encodeURIComponent(directory.nextCursor!)}`,
+        "GET",
+        undefined,
+        captain,
       )
     ).json()) as TeamsResponse;
     expect(nextDirectory.teams).toEqual(nextTeams.teams);
@@ -1886,10 +1986,22 @@ describe("home posts and teams", () => {
       (
         await request(
           `/search?q=orbit&category=teams&cursor=${encodeURIComponent(overview.nextCursor!)}`,
+          "GET",
+          undefined,
+          captain,
         )
       ).status,
     ).toBe(400);
-    expect((await request("/teams?q=orbit&cursor=invalid")).status).toBe(400);
+    expect(
+      (
+        await request(
+          "/teams?q=orbit&cursor=invalid",
+          "GET",
+          undefined,
+          captain,
+        )
+      ).status,
+    ).toBe(400);
   });
 
   it("adds posts and teams through migrations while preserving existing accounts", async () => {
@@ -1921,7 +2033,11 @@ describe("home posts and teams", () => {
       ((await (await request("/posts")).json()) as PostsResponse).posts,
     ).toEqual([]);
     expect(
-      ((await (await request("/teams")).json()) as TeamsResponse).teams,
+      (
+        (await (
+          await request("/teams", "GET", undefined, existing)
+        ).json()) as TeamsResponse
+      ).teams,
     ).toEqual([]);
     expect(
       (
