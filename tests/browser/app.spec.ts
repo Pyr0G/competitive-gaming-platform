@@ -1757,6 +1757,9 @@ test("keeps a team icon through signup and reviews the resubmitted snapshot", as
     await page.getByRole("button", { name: "Edit and resubmit" }).click();
     const edit = page.getByRole("dialog", { name: "Edit and resubmit" });
     await expect(edit.getByLabel(/^Tag/)).toHaveValue("SNAP");
+    const revisedName = name + " Revised";
+    await edit.getByLabel(/^Team name/).fill(revisedName);
+    await edit.getByLabel(/^Tag/).fill("SNAP2");
     const replacement = await page.evaluate(() => {
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 32;
@@ -1783,6 +1786,22 @@ test("keeps a team icon through signup and reviews the resubmitted snapshot", as
       .toEqual([0, 255, 0, 255]);
     await card.getByRole("button", { name: "Approve" }).click();
     await expect(card).toHaveCount(0);
+    await moderator.page.getByRole("button", { name: "Action log" }).click();
+    const history = moderator.page.getByRole("row").filter({
+      has: moderator.page.getByRole("link", { name: new RegExp(name) }),
+    });
+    await expect(history).toHaveCount(2);
+    await expect(history.nth(0)).toContainText("Team approved");
+    await expect(history.nth(0)).toContainText(revisedName);
+    await expect(history.nth(0)).toContainText("SNAP2");
+    await expect(history.nth(1)).toContainText("Team rejected");
+    await expect(history.nth(1)).toContainText(name);
+    await expect(history.nth(1)).not.toContainText(revisedName);
+    await expect(history.nth(1)).toContainText(/\bSNAP\b/);
+    for (const row of await history.all()) {
+      await expect(row).toContainText("IconModerator");
+      await expect(row.getByRole("link")).toHaveAttribute("href", teamPath);
+    }
     await moderator.page.goto(teamPath);
     await expect
       .poll(() => pixel(moderator.page.locator("canvas.team-icon")))

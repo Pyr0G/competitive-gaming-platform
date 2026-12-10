@@ -155,8 +155,15 @@ export interface AdminAction {
   id: number;
   actorUsername: string;
   targetUsername: string | null;
-  action: "ban" | "unban" | "resolve_report" | "review_notice";
-  reason: string;
+  team: { id: string; name: string; tag: string } | null;
+  action:
+    | "ban"
+    | "unban"
+    | "resolve_report"
+    | "review_notice"
+    | "approve_team"
+    | "reject_team";
+  reason: string | null;
   createdAt: string;
 }
 

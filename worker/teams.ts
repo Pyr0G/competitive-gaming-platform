@@ -295,12 +295,13 @@ teamsRouter.post(
     if (!parsed.success || (decision !== "approve" && decision !== "reject"))
       fail(404, "NOT_FOUND");
     const reviewed = await readJson(c, createSchema);
-    const result = await c.env.DB.prepare(
-      `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending'
-         AND name = ? AND tag = ? AND icon_pixels IS ?
-         AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
-    )
-      .bind(
+    const db = c.env.DB;
+    const [result] = await db.batch([
+      db.prepare(
+        `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending'
+           AND name = ? AND tag = ? AND icon_pixels IS ?
+           AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
+      ).bind(
         decision === "approve" ? "approved" : "rejected",
         parsed.data,
         reviewed.name,
@@ -308,8 +309,16 @@ teamsRouter.post(
         reviewed.iconPixels,
         account.id,
         c.get("session").token_hash,
-      )
-      .run();
+      ),
+      db.prepare(
+        `INSERT INTO admin_actions(actor_id, team_id, team_name, team_tag, action)
+         SELECT ?, id, name, tag, ? FROM teams WHERE id = ? AND changes() = 1`,
+      ).bind(
+        account.id,
+        decision === "approve" ? "approve_team" : "reject_team",
+        parsed.data,
+      ),
+    ]);
     if (!result.meta.changes) fail(409, "CONFLICT");
     if (decision === "reject") return c.json({ ok: true });
     const team = await c.env.DB.prepare(`${teamSql} WHERE teams.id = ?`)

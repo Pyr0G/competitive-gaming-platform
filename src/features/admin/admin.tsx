@@ -39,6 +39,15 @@ interface AdminPageResponse {
   nextCursor: string | null;
 }
 
+const actionLabels = {
+  ban: "admin.action.user_banned",
+  unban: "admin.action.user_unbanned",
+  resolve_report: "admin.action.report_resolved",
+  review_notice: "admin.action.review_notice",
+  approve_team: "admin.action.team_approved",
+  reject_team: "admin.action.team_rejected",
+} as const;
+
 export function AdminPage() {
   const { t, date } = useLocale();
   const { request, account, localDev } = useSession();
@@ -573,20 +582,20 @@ export function AdminPage() {
               <tbody>
                 {actions.map((item) => (
                   <tr key={item.id}>
+                    <td>{t(actionLabels[item.action])}</td>
+                    <td>{item.actorUsername}</td>
                     <td>
-                      {t(
-                        item.action === "ban"
-                          ? "admin.action.user_banned"
-                          : item.action === "unban"
-                            ? "admin.action.user_unbanned"
-                            : item.action === "review_notice"
-                              ? "admin.action.review_notice"
-                              : "admin.action.report_resolved",
+                      {item.team ? (
+                        <Link to={`/teams/${item.team.id}`}>
+                          {item.team.name} [{item.team.tag}]
+                        </Link>
+                      ) : (
+                        item.targetUsername || t("common.none")
                       )}
                     </td>
-                    <td>{item.actorUsername}</td>
-                    <td>{item.targetUsername || t("common.none")}</td>
-                    <td className="user-content">{item.reason}</td>
+                    <td className="user-content">
+                      {item.reason ?? t("common.none")}
+                    </td>
                     <td>
                       {date(item.createdAt, {
                         dateStyle: "short",

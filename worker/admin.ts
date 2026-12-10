@@ -52,8 +52,11 @@ interface ActionRow {
   id: number;
   actor_username: string;
   target_username: string | null;
+  team_id: string | null;
+  team_name: string | null;
+  team_tag: string | null;
   action: AdminAction["action"];
-  reason: string;
+  reason: string | null;
   created_at: string;
 }
 
@@ -332,7 +335,8 @@ adminRouter.get("/admin/actions", async (c) => {
   await throttle(c, `admin-read:${c.get("account").id}`, 120, 60);
   const { results } = await c.env.DB.prepare(
     `
-    SELECT a.id, actor.username AS actor_username, target.username AS target_username, a.action, a.reason, a.created_at
+    SELECT a.id, actor.username AS actor_username, target.username AS target_username,
+      a.team_id, a.team_name, a.team_tag, a.action, a.reason, a.created_at
     FROM admin_actions a
     JOIN users actor ON actor.id = a.actor_id
     LEFT JOIN users target ON target.id = a.target_user_id
@@ -346,6 +350,10 @@ adminRouter.get("/admin/actions", async (c) => {
     id: row.id,
     actorUsername: row.actor_username,
     targetUsername: row.target_username,
+    team:
+      row.team_id && row.team_name && row.team_tag
+        ? { id: row.team_id, name: row.team_name, tag: row.team_tag }
+        : null,
     action: row.action,
     reason: row.reason,
     createdAt: row.created_at,
