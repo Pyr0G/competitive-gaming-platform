@@ -115,6 +115,14 @@ Apply `0015_unread_conversation_pages.sql` before releasing the paginated notifi
 
 Apply `0016_team_status_revision.sql` before releasing the updated moderation controls. The index lets the Worker look up the latest status decision for each team, including past restorations. Release the Worker and its matching assets together. A moderator with an older client must reload before submitting a team status change.
 
+## Releasing account privacy
+
+For an authorized release of account privacy, apply migrations 0023 through 0031 and publish the matching Worker and assets. When upgrading an earlier privacy build, pause traffic, operator erasures and scheduled jobs, then drain in-flight requests before applying the pending migrations. Migration 0027 imports outstanding moderator offers. Migration 0030 defers message scrubbing and requires the matching Worker to hide erased text while cleanup is pending. Resume traffic and the hourly cron trigger (`13 * * * *`) after the new Worker is active. Confirm that the operator monitors private requests and can replay erasures from a recovery record independent of the restored database. Verify scheduled cleanup with isolated data before a hosted release. See [backup restoration and retention](ACCOUNT_PRIVACY.md#backups-and-restoration).
+
+Players with a tab open from an earlier release should reload it to refresh cached chat and notification previews after another player deletes their account.
+
+After the first erasure, use a rollback version that hides deleted profiles and pending chat erasures on every read, resumes scrubbing, protects FACEIT reservations, audits moderator-assisted handovers, keeps teams with a vacant captain intact, and enforces report expiry in reads and scheduled cleanup. If a compatible version is unavailable, pause traffic and repair the release. Before reopening a restored database, replay subsequent erasures and privacy decisions as described in the restoration procedure above.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

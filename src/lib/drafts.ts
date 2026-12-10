@@ -72,6 +72,21 @@ function draftKey(key: string, accountId?: string | null) {
   return accountId ? `${key}.${accountId}` : key;
 }
 
+export function discardOtherAccountDrafts(accountId: string | null) {
+  try {
+    for (const key of Object.keys(sessionStorage)) {
+      if (
+        (key.startsWith(teamKey + ".") || key.startsWith(recruitKey + ".")) &&
+        key !== draftKey(teamKey, accountId) &&
+        key !== draftKey(recruitKey, accountId)
+      )
+        sessionStorage.removeItem(key);
+    }
+  } catch {
+    return;
+  }
+}
+
 export function changeDraftAccount(
   previous: string | null,
   next: string | null,

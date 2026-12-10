@@ -156,7 +156,7 @@ async function issueActivation(
       .bind(...budget.values),
   ]);
   checkCapacity(c, capacity);
-  return issued.results[0]?.email;
+  return issued.results[0];
 }
 
 async function issueRecovery(
@@ -168,7 +168,7 @@ async function issueRecovery(
   const limit = dailyLimit(c.env.EMAIL_RECOVERY_DAILY_LIMIT, 10);
   const sourceLimit = Math.max(1, Math.min(3, Math.floor(limit / 2)));
   const sourceKey = await sha256(`email:recovery:ip:${requestKey(c)}`);
-  const [, , , issued] = await db.batch<{ email: string }>([
+  const [, , , issued] = await db.batch<{ email: string; user_id: string }>([
     cleanup(db),
     db.prepare(`DELETE FROM recovery_mail_budget WHERE id IN (
       SELECT id FROM recovery_mail_budget WHERE sent_at <= unixepoch() - 86400 LIMIT 100)`),
@@ -189,11 +189,11 @@ async function issueRecovery(
       WHERE changes() > 0 AND email_key = ? AND banned_at IS NULL AND email_verified_at IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM recovery_mail_budget
                       WHERE user_id = users.id AND sent_at > unixepoch() - 86400 LIMIT 1 OFFSET 2)
-      RETURNING email`,
+      RETURNING email, user_id`,
       )
       .bind(tokenHash, emailKey),
   ]);
-  return issued.results[0]?.email;
+  return issued.results[0];
 }
 
 async function requestPublicEmail(c: Context<AppEnv>, kind: MailKind) {
@@ -209,11 +209,18 @@ async function requestPublicEmail(c: Context<AppEnv>, kind: MailKind) {
   await throttle(c, `email:${kind}:target:${emailKey}`, 3, 3600);
   const token = randomBytes(32).toString("hex");
   const tokenHash = await sha256(token);
-  const recipient =
+  const recipient: { email: string; user_id?: string } | undefined =
     kind === "activation"
       ? await issueActivation(c, tokenHash, email, emailKey)
       : await issueRecovery(c, tokenHash, emailKey);
-  if (recipient) await deliver(c, { kind, to: recipient, language, token });
+  if (recipient)
+    await deliver(c, {
+      kind,
+      to: recipient.email,
+      language,
+      token,
+      ownerId: recipient.user_id,
+    });
   return c.json({}, 202);
 }
 
@@ -250,6 +257,7 @@ accountEmailRouter.post("/auth/recovery/confirm", async (c) => {
   await deliver(c, {
     kind: "password-reset",
     to: recipient.email,
+    ownerId: recipient.id,
     language: recipient.language,
   });
   return c.json({});
@@ -320,6 +328,7 @@ accountEmailRouter.post(
       await deliver(c, {
         kind: "confirm-email",
         to: email,
+        ownerId: id,
         language: user.language,
         username: user.username,
         token,
@@ -367,6 +376,7 @@ accountEmailRouter.post("/account/email/confirm", async (c) => {
     await deliver(c, {
       kind: "email-changed",
       to: pending.email,
+      ownerId: pending.user_id,
       language: pending.language,
     });
   }

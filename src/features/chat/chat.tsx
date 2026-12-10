@@ -5,6 +5,7 @@ import { json } from "../../lib/api";
 import { useLocale } from "../../i18n";
 import { useSession, useChat, type ReportTarget } from "../../app/contexts";
 import { Avatar, Dialog, Alert, useAction, Loading } from "../../components/ui";
+import { erasedWithPeer } from "./message-privacy";
 
 export function ChatDialog() {
   const { t, date } = useLocale();
@@ -61,10 +62,24 @@ export function ChatDialog() {
               key={item.id}
               onClick={() => chat.select(item.id)}
             >
-              <Avatar name={item.player.username} />
+              <Avatar
+                name={
+                  item.playerDeleted
+                    ? t("privacy.deletedPlayer")
+                    : item.player.username
+                }
+              />
               <span>
-                <strong>{item.player.username}</strong>
-                <small>{item.lastMessage?.body || t("chat.noMessages")}</small>
+                <strong>
+                  {item.playerDeleted
+                    ? t("privacy.deletedPlayer")
+                    : item.player.username}
+                </strong>
+                <small>
+                  {item.lastMessage?.deleted
+                    ? t("privacy.deletedMessage")
+                    : item.lastMessage?.body || t("chat.noMessages")}
+                </small>
               </span>
               {item.unreadCount > 0 && (
                 <span className="conversation-badge">{item.unreadCount}</span>
@@ -90,33 +105,39 @@ export function ChatDialog() {
                 >
                   <ArrowLeft size={18} />
                 </button>
-                <Link
-                  to={`/players/${conversation.player.id}`}
-                  onClick={chat.close}
-                >
-                  <Avatar name={conversation.player.username} />
-                  <strong>{conversation.player.username}</strong>
-                </Link>
-                <button
-                  className="icon-button"
-                  aria-label={t(
-                    conversation.blockedByMe
-                      ? "profile.unblock"
-                      : "profile.block",
-                  )}
-                  disabled={blockAction.busy}
-                  onClick={() =>
-                    void blockAction.run(async () => {
-                      await request(
-                        `/blocks/${conversation.player.id}`,
-                        json(conversation.blockedByMe ? "DELETE" : "PUT"),
-                      );
-                      chat.refresh();
-                    })
-                  }
-                >
-                  <ShieldBan size={18} />
-                </button>
+                {conversation.playerDeleted ? (
+                  <strong>{t("privacy.deletedPlayer")}</strong>
+                ) : (
+                  <>
+                    <Link
+                      to={`/players/${conversation.player.id}`}
+                      onClick={chat.close}
+                    >
+                      <Avatar name={conversation.player.username} />
+                      <strong>{conversation.player.username}</strong>
+                    </Link>
+                    <button
+                      className="icon-button"
+                      aria-label={t(
+                        conversation.blockedByMe
+                          ? "profile.unblock"
+                          : "profile.block",
+                      )}
+                      disabled={blockAction.busy}
+                      onClick={() =>
+                        void blockAction.run(async () => {
+                          await request(
+                            `/blocks/${conversation.player.id}`,
+                            json(conversation.blockedByMe ? "DELETE" : "PUT"),
+                          );
+                          chat.refresh();
+                        })
+                      }
+                    >
+                      <ShieldBan size={18} />
+                    </button>
+                  </>
+                )}
               </header>
               <div
                 className="message-history"
@@ -145,7 +166,13 @@ export function ChatDialog() {
                       className={`message ${message.senderId === account!.id ? "message-own" : ""}`}
                     >
                       <div className="message-bubble">
-                        <p className="user-content">{message.body}</p>
+                        <p className="user-content">
+                          {message.deleted ||
+                          (conversation.playerDeleted &&
+                            erasedWithPeer(message, account!.id))
+                            ? t("privacy.deletedMessage")
+                            : message.body}
+                        </p>
                         <footer>
                           <time dateTime={message.createdAt}>
                             {date(message.createdAt, {
@@ -153,20 +180,22 @@ export function ChatDialog() {
                               timeStyle: "short",
                             })}
                           </time>
-                          {message.senderId !== account!.id && (
-                            <button
-                              className="message-report"
-                              aria-label={t("chat.report")}
-                              onClick={() =>
-                                chat.report({
-                                  messageId: message.id,
-                                  username: conversation.player.username,
-                                })
-                              }
-                            >
-                              <Flag size={13} />
-                            </button>
-                          )}
+                          {message.senderId !== account!.id &&
+                            !message.deleted &&
+                            !conversation.playerDeleted && (
+                              <button
+                                className="message-report"
+                                aria-label={t("chat.report")}
+                                onClick={() =>
+                                  chat.report({
+                                    messageId: message.id,
+                                    username: conversation.player.username,
+                                  })
+                                }
+                              >
+                                <Flag size={13} />
+                              </button>
+                            )}
                         </footer>
                       </div>
                     </article>
@@ -182,7 +211,13 @@ export function ChatDialog() {
               <Alert code={blockAction.error} />
               <form className="message-composer" onSubmit={submit}>
                 {blocked ? (
-                  <p className="muted">{t("chat.blocked")}</p>
+                  <p className="muted">
+                    {t(
+                      conversation.playerDeleted
+                        ? "privacy.closedChat"
+                        : "chat.blocked",
+                    )}
+                  </p>
                 ) : (
                   <>
                     <textarea

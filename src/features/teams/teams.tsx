@@ -20,6 +20,7 @@ import { useVisibleShowcaseTeams } from "../preview/store";
 import { gameLabels, type Game } from "../showcase";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { TeamCard } from "./TeamCard";
+import { TeamHandoverInbox } from "./TeamHandover";
 import { TeamIcon } from "./team-icon";
 
 export { TeamPage } from "./TeamProfile";
@@ -210,6 +211,7 @@ export function TeamsPage() {
           </div>
         }
       />
+      {account && <TeamHandoverInbox key={account.id} />}
       <div className="filter-strip">
         <div className="input-with-icon team-search">
           <Search size={18} />

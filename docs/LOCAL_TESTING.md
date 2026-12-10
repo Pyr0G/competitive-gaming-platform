@@ -54,6 +54,8 @@ pnpm db:sql --command "SELECT kind, subject, body FROM local_email_outbox WHERE 
 3. In account settings, enter a replacement address and the current password. Read the inbox for the replacement address and confirm it using the link. Verify the previous address received a change notice and that the new one works for email sign-in and recovery.
 4. On an existing account created before email activation, sign in with the original credentials. Verify the current address or correct it in account settings. Recovery becomes available after confirmation.
 
+Migration `0023` clears old local inbox entries that have no reliable account owner. It keeps registration mail for unregistered addresses with a matching live activation window. If a link you need for password recovery or an email change has disappeared from the local inbox, request a fresh link.
+
 CGP exposes no application route for reading the local inbox. Messages include usable links, so keep local query output private. Browser tests use their own isolated inbox. See [account email delivery](DEPLOYMENT.md#account-email-delivery) for the Resend integration.
 
 ## Optional FACEIT linking

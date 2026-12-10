@@ -28,6 +28,7 @@ import {
 } from "../showcase";
 import { TeamAdminRail } from "./TeamAdminRail";
 import { CreateTeamDialog } from "./CreateTeamDialog";
+import { TeamHandover } from "./TeamHandover";
 import { TeamIcon } from "./team-icon";
 
 type Member = {
@@ -56,7 +57,17 @@ type View = {
   iconPixels?: string | null;
 };
 
-function Profile({ view, edit }: { view: View; edit?: () => void }) {
+function Profile({
+  view,
+  edit,
+  team,
+  updateTeam,
+}: {
+  view: View;
+  edit?: () => void;
+  team?: TeamDetails;
+  updateTeam?: (team: TeamDetails | null) => void;
+}) {
   const { t } = useLocale();
   const format = useFormat();
   const role = useViewerRole();
@@ -129,13 +140,18 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
             )}
             <span className="team-tag">{tag}</span> · {view.subtitle}
           </p>
+          {team?.frozen && (
+            <p className="team-notice">{t("handover.frozen")}</p>
+          )}
           {moderationStatus === "review" && (
             <p className="team-notice">{t("team.reviewNotice")}</p>
           )}
           {moderationStatus === "suspended" && (
             <p className="team-notice is-danger">
               {t(
-                view.status ? "team.suspendedVisibility" : "team.suspendedNotice",
+                view.status
+                  ? "team.suspendedVisibility"
+                  : "team.suspendedNotice",
               )}
             </p>
           )}
@@ -235,6 +251,9 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
           <p className="muted">{t("teams.rosterEmpty")}</p>
         )}
       </section>
+      {team && updateTeam && (
+        <TeamHandover key={team.id} team={team} updateTeam={updateTeam} />
+      )}
       {matches.length > 0 && (
         <section className="home-block">
           <h2 className="section-title">{t("team.matches")}</h2>
@@ -389,6 +408,8 @@ export function TeamPage() {
   return (
     <>
       <Profile
+        team={team}
+        updateTeam={setTeam}
         edit={
           team.status === "rejected" && account.id === team.captainId
             ? () => setEditing(true)

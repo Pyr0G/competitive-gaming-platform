@@ -3,10 +3,12 @@ import { z } from "zod";
 import { teamGames, type Game } from "../shared/contracts";
 import type {
   TeamDetails,
+  PendingTeamHandover,
   TeamMember,
   TeamSummary,
   TeamsResponse,
 } from "../shared/contracts";
+import { teamHandoverRouter } from "./team-handover";
 import { validTeamIcon } from "../shared/team-icon";
 import {
   activeSessionSql,
@@ -32,6 +34,7 @@ interface TeamRow {
   moderation_status: TeamSummary["moderationStatus"];
   icon_pixels: string | null;
   captain_id: string | null;
+  frozen: number;
   captain_username: string | null;
   member_count: number;
   created_at: string;
@@ -69,16 +72,20 @@ const createSchema = z
     iconPixels: z.string().refine(validTeamIcon).nullable().default(null),
   })
   .strict();
+const reviewSchema = createSchema.extend({ captainId: z.uuid() });
 const cursorSchema = z
   .object({ createdAt: z.string().datetime({ precision: 3 }), id: z.uuid() })
   .strict();
 
-const teamSql = `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels,
+const teamSql = (
+  includeBannedCaptain = false,
+) => `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels,
   COALESCE(team_moderation.status, 'active') AS moderation_status,
-  captain.id AS captain_id, captain.username AS captain_username,
+  teams.captain_id IS NULL AS frozen, captain.id AS captain_id, captain.username AS captain_username,
   (SELECT COUNT(*) FROM team_members JOIN users AS roster_user ON roster_user.id = team_members.user_id
    WHERE team_members.team_id = teams.id AND roster_user.banned_at IS NULL) AS member_count, teams.created_at
-  FROM teams LEFT JOIN users AS captain ON captain.id = teams.captain_id AND captain.banned_at IS NULL
+  FROM teams LEFT JOIN users AS captain ON captain.id = teams.captain_id
+    ${includeBannedCaptain ? "" : "AND captain.banned_at IS NULL"}
   LEFT JOIN team_moderation ON team_moderation.team_id = teams.id`;
 
 const publishedTeamSql =
@@ -86,6 +93,7 @@ const publishedTeamSql =
 export const canViewTeamSql = `(${publishedTeamSql} OR teams.captain_id = ? OR ? = 1)`;
 
 export const teamsRouter = new Hono<AppEnv>();
+teamsRouter.route("/", teamHandoverRouter);
 
 function toTeam(row: TeamRow): TeamSummary {
   return {
@@ -119,7 +127,9 @@ export async function listTeams(
   const conditions: string[] = [];
   const bindings: string[] = [];
   if (options?.pendingOnly) {
-    conditions.push("teams.status = 'pending'");
+    conditions.push(
+      "teams.status = 'pending' AND teams.captain_id IS NOT NULL",
+    );
   } else if (options?.captainId) {
     conditions.push(`(${publishedTeamSql} OR teams.captain_id = ?)`);
     bindings.push(options.captainId);
@@ -142,7 +152,7 @@ export async function listTeams(
   }
   const where = conditions.length ? `WHERE ${conditions.join(" AND ")}` : "";
   const statement = db.prepare(
-    `${teamSql} ${where} ORDER BY teams.created_at DESC, teams.id DESC LIMIT 21`,
+    `${teamSql(options?.pendingOnly)} ${where} ORDER BY teams.created_at DESC, teams.id DESC LIMIT 21`,
   );
   const result = await (
     bindings.length ? statement.bind(...bindings) : statement
@@ -179,24 +189,33 @@ teamsRouter.get("/teams/:id", async (c) => {
   await throttle(c, `teams:one:${account.id}`, 60, 60);
   const parsed = z.uuid().safeParse(c.req.param("id"));
   if (!parsed.success) fail(404, "NOT_FOUND");
-  const [teamResult, memberResult] = await c.env.DB.batch<TeamRow | MemberRow>([
-    c.env.DB.prepare(`${teamSql} WHERE teams.id = ? AND ${canViewTeamSql}`).bind(
-      parsed.data,
-      account.id,
-      Number(account.isAdmin),
-    ),
+  const [teamResult, memberResult, offerResult] = await c.env.DB.batch<
+    TeamRow | MemberRow | PendingTeamHandover
+  >([
+    c.env.DB.prepare(
+      `${teamSql()} WHERE teams.id = ? AND ${canViewTeamSql}`,
+    ).bind(parsed.data, account.id, Number(account.isAdmin)),
     c.env.DB.prepare(
       `SELECT users.id, users.username, team_members.role, team_members.joined_at
        FROM team_members INNER JOIN users ON users.id = team_members.user_id
        WHERE team_members.team_id = ? AND users.banned_at IS NULL
        ORDER BY CASE team_members.role WHEN 'captain' THEN 0 ELSE 1 END, users.username_key`,
     ).bind(parsed.data),
+    c.env.DB.prepare(
+      `SELECT offers.offer_id AS id, offers.nominee_id AS nomineeId FROM team_handover_offers offers
+       JOIN teams ON teams.id = offers.team_id WHERE teams.id = ?
+       AND EXISTS (SELECT 1 ${activeSessionSql} AND (teams.captain_id = users.id OR (teams.captain_id IS NULL AND users.is_admin = 1)))`,
+    ).bind(parsed.data, account.id, c.get("session").token_hash),
   ]);
   const team = teamResult.results[0] as TeamRow | undefined;
   if (!team) fail(404, "NOT_FOUND");
   const response: { team: TeamDetails } = {
     team: {
       ...toTeam(team),
+      frozen: Boolean(team.frozen),
+      ...(offerResult.results.length
+        ? { handoverOffer: offerResult.results[0] as PendingTeamHandover }
+        : {}),
       members: (memberResult.results as MemberRow[]).map(
         (member): TeamMember => ({
           id: member.id,
@@ -243,7 +262,7 @@ teamsRouter.post("/teams", requireAuth, csrfGuard, async (c) => {
     if (uniqueConflict(error)) fail(409, "TEAM_UNAVAILABLE");
     throw error;
   }
-  const team = await c.env.DB.prepare(`${teamSql} WHERE teams.id = ?`)
+  const team = await c.env.DB.prepare(`${teamSql()} WHERE teams.id = ?`)
     .bind(id)
     .first<TeamRow>();
   if (!team) fail(500, "INTERNAL_ERROR");
@@ -280,7 +299,7 @@ teamsRouter.post("/teams/:id/resubmit", requireAuth, csrfGuard, async (c) => {
     if (uniqueConflict(error)) fail(409, "TEAM_UNAVAILABLE");
     throw error;
   }
-  const team = await c.env.DB.prepare(`${teamSql} WHERE teams.id = ?`)
+  const team = await c.env.DB.prepare(`${teamSql()} WHERE teams.id = ?`)
     .bind(parsed.data)
     .first<TeamRow>();
   if (!team) fail(500, "INTERNAL_ERROR");
@@ -313,18 +332,19 @@ teamsRouter.post(
     const decision = c.req.param("decision");
     if (!parsed.success || (decision !== "approve" && decision !== "reject"))
       fail(404, "NOT_FOUND");
-    const reviewed = await readJson(c, createSchema);
+    const reviewed = await readJson(c, reviewSchema);
     const db = c.env.DB;
     const [result] = await db.batch([
       db
         .prepare(
-          `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending'
+          `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending' AND captain_id = ?
            AND name = ? AND tag = ? AND game IS ? AND icon_pixels IS ?
            AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
         )
         .bind(
           decision === "approve" ? "approved" : "rejected",
           parsed.data,
+          reviewed.captainId,
           reviewed.name,
           reviewed.tag,
           reviewed.game ?? null,
@@ -345,7 +365,7 @@ teamsRouter.post(
     ]);
     if (!result.meta.changes) fail(409, "CONFLICT");
     if (decision === "reject") return c.json({ ok: true });
-    const team = await c.env.DB.prepare(`${teamSql} WHERE teams.id = ?`)
+    const team = await c.env.DB.prepare(`${teamSql()} WHERE teams.id = ?`)
       .bind(parsed.data)
       .first<TeamRow>();
     if (!team) fail(404, "NOT_FOUND");

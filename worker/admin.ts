@@ -106,7 +106,7 @@ adminRouter.get("/admin/users", async (c) => {
   const { results } = await c.env.DB.prepare(
     `
     SELECT id, username, bio, created_at, is_admin, banned_at, ban_reason FROM users
-    WHERE (?1 = '' OR instr(username_key, ?1) > 0)
+    WHERE deleted_at IS NULL AND (?1 = '' OR instr(username_key, ?1) > 0)
       AND (?2 = '' OR created_at < ?2 OR (created_at = ?2 AND id < ?3))
     ORDER BY created_at DESC, id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
   `,
@@ -128,7 +128,7 @@ async function moderate(c: Context<AppEnv>, action: "ban" | "unban") {
     c.env.DB.prepare(
       `
       UPDATE users SET banned_at = ?1, ban_reason = ?2
-      WHERE id = ?3 AND id <> ?4 AND is_admin = 0 AND banned_at IS ${action === "ban" ? "NULL" : "NOT NULL"}
+      WHERE id = ?3 AND deleted_at IS NULL AND id <> ?4 AND is_admin = 0 AND banned_at IS ${action === "ban" ? "NULL" : "NOT NULL"}
         AND EXISTS (${adminActorSql})
     `,
     ).bind(
@@ -181,7 +181,7 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
   const db = c.env.DB;
   const target = await db
     .prepare(
-      "SELECT username, language, locale, banned_at, is_admin FROM users WHERE id = ?",
+      "SELECT username, language, locale, banned_at, is_admin FROM users WHERE id = ? AND deleted_at IS NULL",
     )
     .bind(targetId)
     .first<{
@@ -203,7 +203,7 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
         `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at, request_id)
        SELECT ?, ?, target.id, ?, ?, ?, ? FROM users AS target
        WHERE target.id = ? AND target.username = ?
-         AND target.banned_at IS NULL AND target.is_admin = 0
+         AND target.banned_at IS NULL AND target.deleted_at IS NULL AND target.is_admin = 0
          AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)
          AND NOT EXISTS (
            SELECT 1 FROM blocks
@@ -282,9 +282,10 @@ adminRouter.get("/admin/reports", async (c) => {
       reported.username AS reported_username, r.reason, r.status, r.evidence_json,
       r.resolution, r.created_at, r.resolved_at
     FROM reports r
-    JOIN users reporter ON reporter.id = r.reporter_id
-    JOIN users reported ON reported.id = r.reported_user_id
-    WHERE r.status = ?1 AND (?2 = '' OR r.created_at < ?2 OR (r.created_at = ?2 AND r.id < ?3))
+    JOIN retained_player_names reporter ON reporter.id = r.reporter_id
+    JOIN retained_player_names reported ON reported.id = r.reported_user_id
+    WHERE r.status = ?1 AND NOT EXISTS (SELECT 1 FROM expired_reports e WHERE e.id = r.id)
+      AND (?2 = '' OR r.created_at < ?2 OR (r.created_at = ?2 AND r.id < ?3))
     ORDER BY r.created_at DESC, r.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
   `,
   )
@@ -356,10 +357,11 @@ adminRouter.get("/admin/actions", async (c) => {
     SELECT a.id, actor.username AS actor_username, target.username AS target_username,
       a.team_id, a.team_name, a.team_tag, teams.id IS NOT NULL AS team_exists, a.action, a.reason, a.created_at
     FROM admin_actions a
-    JOIN users actor ON actor.id = a.actor_id
-    LEFT JOIN users target ON target.id = a.target_user_id
+    JOIN retained_player_names actor ON actor.id = a.actor_id
+    LEFT JOIN retained_player_names target ON target.id = a.target_user_id
     LEFT JOIN teams ON teams.id = a.team_id
-    WHERE (?1 = 0 OR a.id < ?1) ORDER BY a.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
+    WHERE (?1 = 0 OR a.id < ?1) AND NOT EXISTS (SELECT 1 FROM expired_reports e WHERE e.id = a.report_id)
+    ORDER BY a.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
   `,
   )
     .bind(after)

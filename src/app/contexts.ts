@@ -30,6 +30,7 @@ export type ReportTarget = { messageId: number; username: string };
 type Chat = {
   teamAlerts: TeamAlertRecord[];
   conversations: ConversationSummary[];
+  privacyRevision: number;
   selected: string | null;
   messages: Message[];
   hasMore: boolean;

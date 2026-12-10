@@ -174,3 +174,46 @@ test("reuses a chat send identifier on retry and renews it for the next message"
   expect(attempts[1]).toBe(attempts[0]);
   expect(attempts[2]).not.toBe(attempts[0]);
 });
+
+test("sign-in clears stale account drafts after startup session validation fails", async ({
+  page,
+}) => {
+  await mockSession(page);
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "SERVICE_UNAVAILABLE" } },
+    }),
+  );
+  await page.route("**/api/auth/login", (route) =>
+    route.fulfill({ json: { account: user, csrfToken: "fixture-session" } }),
+  );
+  const stale = "cgp.draft.team.00000000-0000-4000-8000-000000000002";
+  const current = "cgp.draft.recruit." + user.id;
+  await page.addInitScript(
+    ([previous, owner]) => {
+      sessionStorage.setItem(previous, "former owner's draft");
+      sessionStorage.setItem(owner, "current owner's draft");
+    },
+    [stale, current],
+  );
+  const startup = page.waitForResponse("**/api/auth/me");
+  await page.goto("/login");
+  expect((await startup).status()).toBe(503);
+  await expect(page.getByLabel("Username or email")).toBeVisible();
+  expect(await page.evaluate((key) => sessionStorage.getItem(key), stale)).toBe(
+    "former owner's draft",
+  );
+  await page.getByLabel("Username or email").fill(user.username);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("Synthetic sign-in password!");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL(/\/account$/);
+  expect(
+    await page.evaluate(
+      (keys) => keys.map((key) => sessionStorage.getItem(key)),
+      [stale, current],
+    ),
+  ).toEqual([null, "current owner's draft"]);
+});

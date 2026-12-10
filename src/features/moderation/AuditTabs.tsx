@@ -1,6 +1,6 @@
 import { Link } from "react-router-dom";
 import { Alert, Avatar, Loading } from "../../components/ui";
-import { useLocale } from "../../i18n";
+import { retainedPlayerName, useLocale } from "../../i18n";
 import { useModerationList } from "./useModerationList";
 import { PageControls } from "./PageControls";
 
@@ -29,9 +29,23 @@ export function LogTab() {
                   entry.teamName
                 )}
               </strong>
+              {entry.handover && (
+                <p>
+                  {t("handover.nominee")} ·{" "}
+                  {retainedPlayerName(entry.handover.nomineeUsername, t)} ·{" "}
+                  {t(`handover.outcome.${entry.handover.outcome}`)}
+                  {entry.handover.decidedByUsername !== null &&
+                    ` · ${retainedPlayerName(entry.handover.decidedByUsername, t)}`}
+                  {entry.handover.decidedAt &&
+                    ` · ${date(entry.handover.decidedAt, { dateStyle: "medium", timeStyle: "short" })}`}
+                </p>
+              )}
               <p>{entry.reason}</p>
               <small>
-                {t("mod.log.by", { name: entry.actorUsername })} ·{" "}
+                {t("mod.log.by", {
+                  name: retainedPlayerName(entry.actorUsername, t),
+                })}{" "}
+                ·{" "}
                 {date(entry.createdAt, {
                   dateStyle: "medium",
                   timeStyle: "short",

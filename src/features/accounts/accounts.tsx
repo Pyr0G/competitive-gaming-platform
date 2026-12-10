@@ -13,6 +13,7 @@ import { useLocale, type Preferences } from "../../i18n";
 import { useSession } from "../../app/contexts";
 import { Avatar, Alert, useAction, PageHeading } from "../../components/ui";
 import { AccountEmailSettings } from "./email-settings";
+import { AccountPrivacySettings } from "./privacy-settings";
 import { FlagSelect, flagRegions } from "../../components/FlagSelect";
 import { GamingProfileForm } from "../players/gaming";
 import { FaceitSettings } from "../players/faceit";
@@ -304,6 +305,7 @@ export function AccountPage() {
               </button>
             </form>
           </section>
+          <AccountPrivacySettings />
         </div>
       </div>
     </div>

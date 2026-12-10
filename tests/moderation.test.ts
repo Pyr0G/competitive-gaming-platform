@@ -38,11 +38,11 @@ async function createTeam(captain: Client, name: string, tag: string) {
 }
 
 async function approveTeam(staff: Client, team: TeamSummary) {
-  const { id, name, tag, game, iconPixels } = team;
+  const { id, name, tag, game, iconPixels, captainId } = team;
   const response = await request(
     `/admin/teams/${id}/approve`,
     "POST",
-    { name, tag, game, iconPixels },
+    { name, tag, game, iconPixels, captainId },
     staff,
   );
   expect(response.status).toBe(200);

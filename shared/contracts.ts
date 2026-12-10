@@ -92,6 +92,7 @@ export interface AuthResponse {
 }
 
 export interface Message {
+  deleted?: boolean;
   id: number;
   conversationId: string;
   senderId: string;
@@ -101,6 +102,7 @@ export interface Message {
 }
 
 export interface ConversationSummary {
+  playerDeleted?: boolean;
   id: string;
   player: Player;
   unreadCount: number;
@@ -111,6 +113,7 @@ export interface ConversationSummary {
 }
 
 export interface SyncResponse {
+  privacyRevision: number;
   teamAlerts?: TeamAlertRecord[];
   conversations: ConversationSummary[];
   messages: Message[];
@@ -120,6 +123,7 @@ export interface SyncResponse {
 
 export interface UnreadConversationsResponse {
   conversations: {
+    playerDeleted?: boolean;
     id: string;
     username: string;
     preview: string | null;
@@ -229,7 +233,25 @@ export interface TeamMember {
   joinedAt: string;
 }
 
+export interface TeamHandoverOffer {
+  id: string;
+  teamId: string;
+  teamName: string;
+}
+
+export interface TeamHandoverPage {
+  offers: TeamHandoverOffer[];
+  nextCursor: string | null;
+}
+
+export interface PendingTeamHandover {
+  id: string;
+  nomineeId: string;
+}
+
 export interface TeamDetails extends TeamSummary {
+  handoverOffer?: PendingTeamHandover;
+  frozen: boolean;
   members: TeamMember[];
 }
 

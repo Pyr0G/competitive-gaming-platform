@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { useSession } from "../../app/contexts";
 import { Alert, Dialog, Loading, useAction } from "../../components/ui";
-import { useLocale, type MessageKey } from "../../i18n";
+import { retainedPlayerName, useLocale, type MessageKey } from "../../i18n";
 import {
   alertDeadlineHours,
   alertTemplates,
@@ -289,7 +289,7 @@ export function HistoryDialog({
               <small>
                 {t("mod.history.sent", {
                   date: stamp(alert.createdAt),
-                  name: alert.senderUsername,
+                  name: retainedPlayerName(alert.senderUsername, t),
                 })}
               </small>
               <small>

@@ -285,3 +285,63 @@ test.describe("drafts after password recovery", () => {
     });
   }
 });
+
+test("clears account drafts when a tab returns after erasure and preserves guest drafts", async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const password = "Synthetic cold tab password 42!";
+  const registration = await registerUsingApi(
+    page.request,
+    origin,
+    "ColdTabOwner",
+    password,
+  );
+  expect(registration.status()).toBe(201);
+  const { account, csrfToken } = await registration.json();
+  await page.goto("/account");
+  await expect(
+    page.getByRole("button", { name: "Delete my account", exact: true }),
+  ).toBeVisible();
+  const owned = [
+    "cgp.draft.team." + account.id,
+    "cgp.draft.recruit." + account.id,
+  ];
+  await page.evaluate((keys) => {
+    keys.forEach((key) => sessionStorage.setItem(key, "private draft"));
+  }, owned);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Delete my account", exact: true }),
+  ).toBeVisible();
+  expect(
+    await page.evaluate(
+      (keys) => keys.map((key) => sessionStorage.getItem(key)),
+      owned,
+    ),
+  ).toEqual(["private draft", "private draft"]);
+  await page.evaluate(() =>
+    sessionStorage.setItem("cgp.draft.team", "guest draft"),
+  );
+
+  await page.goto("about:blank");
+  const erased = await page.request.post(
+    origin + "/api/account/privacy/delete",
+    {
+      headers: { Origin: origin, "X-CSRF-Token": csrfToken },
+      data: { currentPassword: password, confirm: true },
+    },
+  );
+  expect(erased.status()).toBe(204);
+  await page.goto("/login");
+  await expect
+    .poll(() =>
+      page.evaluate(
+        (keys) =>
+          [...keys, "cgp.draft.team"].map((key) => sessionStorage.getItem(key)),
+        owned,
+      ),
+    )
+    .toEqual([null, null, "guest draft"]);
+});

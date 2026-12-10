@@ -13,9 +13,19 @@ import type {
   Message,
   SyncResponse,
 } from "../../shared/contracts";
-import { fetchApi, json, RequestError, type Request } from "../lib/api";
+import {
+  fetchApi,
+  json,
+  RequestError,
+  type ApiRequestOptions,
+  type Request,
+} from "../lib/api";
 import type { TeamAlertRecord } from "../../shared/moderation";
-import { changeDraftAccount, takeEmailDraft } from "../lib/drafts";
+import {
+  changeDraftAccount,
+  discardOtherAccountDrafts,
+  takeEmailDraft,
+} from "../lib/drafts";
 import { useLocale } from "../i18n";
 import {
   SessionContext,
@@ -26,6 +36,7 @@ import {
 } from "./contexts";
 import { Shell } from "./Shell";
 import { ChatDialog, ReportDialog } from "../features/chat/chat";
+import { erasedWithPeer } from "../features/chat/message-privacy";
 import { AccountPreferencesProvider } from "../features/accounts/accounts";
 
 export function mergeMessages(current: Message[], incoming: Message[]) {
@@ -114,6 +125,7 @@ export function App() {
       abortPending();
       cancelValidation();
       loggingOut.current = false;
+      discardOtherAccountDrafts(result.account?.id ?? null);
       changeDraftAccount(
         session.current.accountId,
         result.account?.id ?? null,
@@ -162,6 +174,8 @@ export function App() {
           )
             return false;
           setLocalDev(Boolean(result.localDev));
+          if (session.current.accountId === null)
+            discardOtherAccountDrafts(result.account?.id ?? null);
           if (
             session.current.accountId !== (result.account?.id || null) ||
             session.current.csrfToken !== result.csrfToken
@@ -199,7 +213,7 @@ export function App() {
     [abortPending, loadAccountPreferences],
   );
   const request = useCallback<Request>(
-    async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
+    async <T,>(path: string, options: ApiRequestOptions = {}): Promise<T> => {
       if (loggingOut.current)
         throw new DOMException("Session changed", "AbortError");
       const generation = session.current.generation;
@@ -389,6 +403,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [privacyRevision, setPrivacyRevision] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
@@ -443,10 +458,33 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
         setConversations(result.conversations);
         setUnread(result.unreadCount);
+        setPrivacyRevision(result.privacyRevision ?? 0);
         setError("");
         failures = 0;
         if (selected && open) {
-          setMessages((current) => mergeMessages(current, result.messages));
+          const partner = result.conversations.find(
+            (item) => item.id === selected,
+          );
+          setMessages((current) => {
+            const merged = mergeMessages(current, result.messages);
+            return partner?.playerDeleted
+              ? merged.map((message) =>
+                  message.deleted || !erasedWithPeer(message, accountId!)
+                    ? message
+                    : {
+                        ...message,
+                        deleted: true,
+                        body: "",
+                        clientId: "",
+                        senderId:
+                          message.senderId === accountId
+                            ? accountId
+                            : partner.player.id,
+                      },
+                )
+              : merged;
+          });
+          if (partner?.playerDeleted && reportTarget) setReportTarget(null);
           if (!latest.current) setHasMore(result.hasMore);
           const last = Math.max(
             latest.current,
@@ -593,6 +631,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       value={{
         teamAlerts,
         conversations,
+        privacyRevision,
         selected,
         messages,
         hasMore,

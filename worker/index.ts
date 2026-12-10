@@ -4,6 +4,8 @@ import { HTTPException } from "hono/http-exception";
 import { adminRouter } from "./admin";
 import { authRouter } from "./auth";
 import { accountEmailRouter } from "./account-email";
+import { accountExportRouter } from "./account-export";
+import { privacyDeletionRoutes } from "./privacy-deletion";
 import {
   originGuard,
   runtimeSettings,
@@ -15,6 +17,10 @@ import { demoRouter } from "./demo";
 import { faceitRouter } from "./faceit";
 import { moderationRouter } from "./moderation";
 import { postsRouter } from "./posts";
+import {
+  privacyContactRouter,
+  purgeExpiredPrivacyData,
+} from "./privacy-retention";
 import { searchRouter } from "./search";
 import { socialRouter } from "./social";
 import { teamsRouter } from "./teams";
@@ -51,6 +57,9 @@ app.get("/api/health", async (c) => {
 
 app.route("/api", authRouter);
 app.route("/api", accountEmailRouter);
+app.route("/api", accountExportRouter);
+app.route("/api", privacyDeletionRoutes);
+app.route("/api", privacyContactRouter);
 app.route("/api", faceitRouter);
 app.route("/api", searchRouter);
 app.route("/api", socialRouter);
@@ -80,4 +89,8 @@ app.onError((error, c) => {
   return c.json({ error: { code: "INTERNAL_ERROR" } }, 500);
 });
 
-export default app;
+export default Object.assign(app, {
+  async scheduled(_event: ScheduledController, env: AppEnv["Bindings"]) {
+    await purgeExpiredPrivacyData(env.DB);
+  },
+});
