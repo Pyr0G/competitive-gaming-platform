@@ -13,9 +13,19 @@ import type {
   Message,
   SyncResponse,
 } from "../../shared/contracts";
-import { fetchApi, json, RequestError, type Request } from "../lib/api";
+import {
+  fetchApi,
+  json,
+  RequestError,
+  type ApiRequestOptions,
+  type Request,
+} from "../lib/api";
 import type { TeamAlertRecord } from "../../shared/moderation";
-import { changeDraftAccount, takeEmailDraft } from "../lib/drafts";
+import {
+  changeDraftAccount,
+  discardOtherAccountDrafts,
+  takeEmailDraft,
+} from "../lib/drafts";
 import { useLocale } from "../i18n";
 import {
   SessionContext,
@@ -163,6 +173,8 @@ export function App() {
           )
             return false;
           setLocalDev(Boolean(result.localDev));
+          if (session.current.accountId === null)
+            discardOtherAccountDrafts(result.account?.id ?? null);
           if (
             session.current.accountId !== (result.account?.id || null) ||
             session.current.csrfToken !== result.csrfToken
@@ -200,7 +212,7 @@ export function App() {
     [abortPending, loadAccountPreferences],
   );
   const request = useCallback<Request>(
-    async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
+    async <T,>(path: string, options: ApiRequestOptions = {}): Promise<T> => {
       if (loggingOut.current)
         throw new DOMException("Session changed", "AbortError");
       const generation = session.current.generation;

@@ -1,6 +1,7 @@
 import { createHmac, randomBytes } from "node:crypto";
 import { Hono } from "hono";
 import { z } from "zod";
+import { accountExportGrantSeconds } from "../shared/account-export";
 import type {
   ExportAccount,
   ExportLink,
@@ -75,7 +76,7 @@ accountExportRouter.post(
       const grant = await db
         .prepare(
           `INSERT INTO account_export_grants (session_hash, token_hash, expires_at, last_link, last_membership, last_message)
-       SELECT sessions.token_hash, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour'),
+       SELECT sessions.token_hash, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now',?),
          (SELECT COALESCE(MAX(rowid),0) FROM faceit_links WHERE user_id = users.id),
          (SELECT COALESCE(MAX(rowid),0) FROM team_members WHERE user_id = users.id),
          (SELECT COALESCE(MAX(id),0) FROM messages WHERE sender_id = users.id)
@@ -84,7 +85,13 @@ accountExportRouter.post(
          expires_at = excluded.expires_at, last_link = excluded.last_link,
          last_membership = excluded.last_membership, last_message = excluded.last_message`,
         )
-        .bind(tokenHash, owner, session, hash)
+        .bind(
+          tokenHash,
+          `+${accountExportGrantSeconds} seconds`,
+          owner,
+          session,
+          hash,
+        )
         .run();
       if (!grant.meta.changes) fail(401, "UNAUTHENTICATED");
     } else {

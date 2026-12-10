@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { ExportPage } from "../shared/account-export";
+import { sha256 } from "../worker/core";
 import { login, password, register, request } from "./client";
 
 const endpoint = "/account/privacy/export";
@@ -135,6 +136,18 @@ describe("account data export", () => {
     expect(first.messages).toHaveLength(100);
     expect(first.continuation).toBeDefined();
     const next = first.continuation!;
+    const budget = await sha256(`privacy:export-pages:${owner.account.id}`);
+    await env.DB.prepare(
+      "INSERT INTO rate_limits(key,count,reset_at) VALUES (?,600,unixepoch()+60)",
+    )
+      .bind(budget)
+      .run();
+    const throttled = await request(endpoint, "POST", next, owner);
+    expect(throttled.status).toBe(429);
+    expect(Number(throttled.headers.get("Retry-After"))).toBeGreaterThan(0);
+    await env.DB.prepare("DELETE FROM rate_limits WHERE key = ?")
+      .bind(budget)
+      .run();
     expect((await request(endpoint, "POST", next, peer)).status).toBe(409);
     expect(
       (

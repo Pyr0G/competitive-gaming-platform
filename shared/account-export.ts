@@ -1,5 +1,7 @@
 import type { Game, GamingProfile, Language } from "./contracts";
 
+export const accountExportGrantSeconds = 3600;
+
 export interface ExportAccount {
   id: string;
   username: string;

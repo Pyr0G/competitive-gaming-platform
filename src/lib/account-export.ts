@@ -1,4 +1,7 @@
-import type { ExportPage } from "../../shared/account-export";
+import {
+  accountExportGrantSeconds,
+  type ExportPage,
+} from "../../shared/account-export";
 import { json, type Request } from "./api";
 
 export async function accountArchive(
@@ -6,11 +9,13 @@ export async function accountArchive(
   currentPassword: string,
   signal: AbortSignal,
 ) {
+  const deadline = Date.now() + accountExportGrantSeconds * 1000;
   const page = (
     body: { currentPassword: string } | NonNullable<ExportPage["continuation"]>,
   ) =>
     request<ExportPage>("/account/privacy/export", {
       ...json("POST", body),
+      retryRateLimitsUntil: "token" in body ? deadline : undefined,
       signal,
     });
   let result = await page({ currentPassword });
