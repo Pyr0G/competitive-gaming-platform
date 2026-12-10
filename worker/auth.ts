@@ -15,6 +15,7 @@ import type {
   PlayerResponse,
 } from "../shared/contracts";
 import {
+  activeSessionSql,
   clearSessionCookie,
   csrfGuard,
   fail,
@@ -101,9 +102,14 @@ const loginSchema = z
   .strict();
 const accountSchema = z
   .object({
-    username: usernameSchema,
-    bio: z.string().refine((value) => [...value].length <= 500),
-    ...preferences,
+    username: usernameSchema.optional(),
+    bio: z
+      .string()
+      .refine((value) => [...value].length <= 500)
+      .optional(),
+    language: z.enum(["en", "pl"]).optional(),
+    locale: localeSchema.optional(),
+    timeZone: timeZoneSchema.optional(),
   })
   .strict();
 const gamingSchema = z
@@ -111,15 +117,15 @@ const gamingSchema = z
     role: z.enum(gamingRoles).nullable(),
     availability: z
       .array(z.enum(availabilityTimes))
-      .max(availabilityTimes.length),
-    languages: z.array(z.enum(spokenLanguages)).max(maxSpokenLanguages),
+      .max(availabilityTimes.length)
+      .refine((values) => new Set(values).size === values.length),
+    languages: z
+      .array(z.enum(spokenLanguages))
+      .max(maxSpokenLanguages)
+      .refine((values) => new Set(values).size === values.length),
   })
-  .strict()
-  .refine(
-    (value) =>
-      new Set(value.availability).size === value.availability.length &&
-      new Set(value.languages).size === value.languages.length,
-  );
+  .strict();
+const gamingPatchSchema = gamingSchema.partial();
 const changePasswordSchema = z
   .object({
     currentPassword: z.string().max(1024),
@@ -290,16 +296,21 @@ authRouter.patch("/account", requireAuth, csrfGuard, async (c) => {
   const body = await readJson(c, accountSchema);
   try {
     const result = await c.env.DB.prepare(
-      "UPDATE users SET username = ?, username_key = ?, bio = ?, language = ?, locale = ?, time_zone = ? WHERE id = ? AND banned_at IS NULL",
+      `UPDATE users SET username = COALESCE(?, username), username_key = COALESCE(?, username_key),
+         bio = COALESCE(?, bio), language = COALESCE(?, language),
+         locale = COALESCE(?, locale), time_zone = COALESCE(?, time_zone)
+       WHERE id = ? AND EXISTS (SELECT 1 ${activeSessionSql})`,
     )
       .bind(
-        body.username,
-        body.username.toLowerCase(),
-        body.bio,
-        body.language,
-        body.locale,
-        body.timeZone,
+        body.username ?? null,
+        body.username?.toLowerCase() ?? null,
+        body.bio ?? null,
+        body.language ?? null,
+        body.locale ?? null,
+        body.timeZone ?? null,
         account.id,
+        account.id,
+        c.get("session").token_hash,
       )
       .run();
     if (result.meta.changes !== 1) fail(401, "UNAUTHENTICATED");
@@ -318,29 +329,50 @@ authRouter.patch("/account", requireAuth, csrfGuard, async (c) => {
   });
 });
 
-authRouter.put("/account/gaming", requireAuth, csrfGuard, async (c) => {
-  const account = c.get("account");
-  await throttle(c, `account:gaming:${account.id}`, 30, 3600);
-  const body = await readJson(c, gamingSchema);
-  const updated = await c.env.DB.prepare(
-    "UPDATE users SET game_role = ?, availability = ?, spoken_languages = ? WHERE id = ? AND banned_at IS NULL RETURNING *",
-  )
-    .bind(
-      body.role,
-      JSON.stringify(
-        availabilityTimes.filter((time) => body.availability.includes(time)),
-      ),
-      JSON.stringify(
-        spokenLanguages.filter((language) => body.languages.includes(language)),
-      ),
-      account.id,
+authRouter.on(
+  ["PUT", "PATCH"],
+  "/account/gaming",
+  requireAuth,
+  csrfGuard,
+  async (c) => {
+    const account = c.get("account");
+    await throttle(c, `account:gaming:${account.id}`, 30, 3600);
+    const body = await readJson(
+      c,
+      c.req.method === "PUT" ? gamingSchema : gamingPatchSchema,
+    );
+    const { availability, languages } = body;
+    const updated = await c.env.DB.prepare(
+      `UPDATE users SET game_role = CASE WHEN ? THEN ? ELSE game_role END,
+       availability = COALESCE(?, availability), spoken_languages = COALESCE(?, spoken_languages)
+     WHERE id = ? AND EXISTS (SELECT 1 ${activeSessionSql}) RETURNING *`,
     )
-    .first<UserRow>();
-  if (!updated) fail(401, "UNAUTHENTICATED");
-  return c.json({
-    account: await accountDetails(c, toSessionAccount(updated)),
-  });
-});
+      .bind(
+        Number(body.role !== undefined),
+        body.role ?? null,
+        availability
+          ? JSON.stringify(
+              availabilityTimes.filter((time) => availability.includes(time)),
+            )
+          : null,
+        languages
+          ? JSON.stringify(
+              spokenLanguages.filter((language) =>
+                languages.includes(language),
+              ),
+            )
+          : null,
+        account.id,
+        account.id,
+        c.get("session").token_hash,
+      )
+      .first<UserRow>();
+    if (!updated) fail(401, "UNAUTHENTICATED");
+    return c.json({
+      account: await accountDetails(c, toSessionAccount(updated)),
+    });
+  },
+);
 
 authRouter.post("/account/password", requireAuth, csrfGuard, async (c) => {
   const account = c.get("account");
@@ -357,14 +389,26 @@ authRouter.post("/account/password", requireAuth, csrfGuard, async (c) => {
   const hash = await passwordHash(c, body.password);
   const results = await c.env.DB.batch([
     c.env.DB.prepare(
-      "UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ? AND banned_at IS NULL",
-    ).bind(hash, account.id, user.password_hash),
+      `UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?
+       AND EXISTS (SELECT 1 ${activeSessionSql})`,
+    ).bind(
+      hash,
+      account.id,
+      user.password_hash,
+      account.id,
+      c.get("session").token_hash,
+    ),
     c.env.DB.prepare(
       "DELETE FROM sessions WHERE user_id = ? AND changes() > 0",
     ).bind(account.id),
   ]);
+  if (results[0].meta.changes !== 1) {
+    const active = await c.env.DB.prepare(`SELECT 1 ${activeSessionSql}`)
+      .bind(account.id, c.get("session").token_hash)
+      .first();
+    fail(401, active ? "INVALID_CREDENTIALS" : "UNAUTHENTICATED");
+  }
   clearSessionCookie(c);
-  if (results[0].meta.changes !== 1) fail(401, "INVALID_CREDENTIALS");
   return c.json({});
 });
 
