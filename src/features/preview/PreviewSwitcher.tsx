@@ -10,6 +10,7 @@ import {
   type PreviewRole,
 } from "./store";
 import { findShowcaseTeam } from "../showcase";
+import { DemoToggle } from "../../components/DemoToggle";
 
 const options: { role: PreviewRole; key: MessageKey }[] = [
   { role: "guest", key: "preview.guest" },
@@ -41,6 +42,7 @@ export function PreviewSwitcher() {
           </button>
         ))}
       </div>
+      <DemoToggle compact />
       <button className="link-button" onClick={resetPreview}>
         {t("preview.reset")}
       </button>
