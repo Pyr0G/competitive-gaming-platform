@@ -208,6 +208,21 @@ export interface Post {
   updatedAt: string;
 }
 
+export interface AdminOverviewResponse {
+  players: number;
+  banned: number;
+  openReports: number;
+  pendingTeams: number;
+  activeTeams: number;
+  restrictedTeams: number;
+  openAlerts: number;
+  posts: number;
+  integrations: {
+    provider: "faceit" | "steam" | "riot";
+    mode: "live" | "sandbox";
+  }[];
+}
+
 export interface PostsResponse {
   posts: Post[];
 }
