@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { registerUsingApi } from "./account-mail";
+import { sql } from "./database";
 
 test("sends a private request from the footer while signed out", async ({
   page,
@@ -63,12 +64,27 @@ test("redacts an open conversation when its other participant deletes their acco
       },
     );
     expect(sent.ok()).toBe(true);
+    sql("UPDATE users SET is_admin = 1 WHERE username = 'PrivacyChatReader'");
+    const noticeText = "Synthetic notice for the scheduled review";
+    const notice = await page.request.post(
+      `/api/admin/users/${sender.account.id}/review`,
+      {
+        headers: { Origin: origin, "X-CSRF-Token": recipient.csrfToken },
+        data: {
+          requestId: crypto.randomUUID(),
+          meetingAt: "2040-06-15T13:40Z",
+          message: noticeText,
+        },
+      },
+    );
+    expect(notice.status()).toBe(200);
     await page.goto(`/players/${sender.account.id}`);
     await page
       .getByRole("button", { name: "Send message", exact: true })
       .click();
     const chat = page.getByRole("dialog", { name: "Messages", exact: true });
     const history = chat.getByRole("log");
+    await expect(history).toContainText(noticeText);
     await expect(
       history.getByText("A message that will be erased"),
     ).toBeVisible();
@@ -86,7 +102,8 @@ test("redacts an open conversation when its other participant deletes their acco
     expect(deleted.status()).toBe(204);
     await expect(
       history.getByText("Message deleted", { exact: true }),
-    ).toBeVisible({ timeout: 15000 });
+    ).toHaveCount(2, { timeout: 15000 });
+    await expect(history).not.toContainText(noticeText);
     await expect(chat).not.toContainText("A message that will be erased");
     await expect(history.getByText("My own reply")).toBeVisible();
     await expect(
@@ -96,4 +113,54 @@ test("redacts an open conversation when its other participant deletes their acco
   } finally {
     await other.close();
   }
+});
+
+test("refreshes an open, paginated unread list when a sender erases their account", async ({
+  page,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  expect(
+    (
+      await registerUsingApi(
+        page.request,
+        origin,
+        "PrivacyInboxViewer",
+        "Synthetic inbox password 42!",
+      )
+    ).status(),
+  ).toBe(201);
+  sql(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<21)
+    INSERT INTO users(id,username,username_key,email,email_key,password_hash)
+    SELECT printf('10000000-0000-4000-8000-%012d',i), 'NoticePeer'||i, 'noticepeer'||i,
+      'notice'||i||'@example.com', 'notice'||i||'@example.com', 'disabled' FROM n;
+    INSERT INTO conversations(id,user_low,user_high)
+    SELECT '2'||substr(p.id,2), min(p.id,viewer.id), max(p.id,viewer.id)
+    FROM users p, users viewer WHERE p.username GLOB 'NoticePeer[0-9]*' AND viewer.username='PrivacyInboxViewer';
+    INSERT INTO messages(conversation_id,sender_id,body,client_id)
+    SELECT '2'||substr(id,2),id,'Practice note from '||username,'fixture' FROM users
+    WHERE username GLOB 'NoticePeer[0-9]*' ORDER BY id;`);
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Open notifications", exact: true })
+    .click();
+  const panel = page.getByRole("dialog", { name: "Notifications" });
+  const more = panel.getByRole("button", { name: "Load more" });
+  await more.click();
+  await expect(
+    panel.getByText("Practice note from NoticePeer1", { exact: true }),
+  ).toBeVisible();
+  await expect(more).toHaveCount(0);
+  sql(
+    "UPDATE users SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE username='NoticePeer1'",
+  );
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(more).toBeVisible({ timeout: 30000 });
+  await more.click();
+  await expect(
+    panel.getByText("Message deleted", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    panel.getByText("Practice note from NoticePeer1", { exact: true }),
+  ).toHaveCount(0);
 });

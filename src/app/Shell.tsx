@@ -520,7 +520,7 @@ export function Shell() {
           className="notification-dialog"
         >
           <UnreadConversations
-            key={`${chat.unread}:${chat.conversations[0]?.lastMessage?.id ?? 0}`}
+            key={`${chat.privacyRevision}:${chat.unread}:${chat.conversations[0]?.lastMessage?.id ?? 0}`}
             select={(id) => {
               setNotifications(false);
               chat.select(id);

@@ -5,6 +5,7 @@ import { json } from "../../lib/api";
 import { useLocale } from "../../i18n";
 import { useSession, useChat, type ReportTarget } from "../../app/contexts";
 import { Avatar, Dialog, Alert, useAction, Loading } from "../../components/ui";
+import { erasedWithPeer } from "./message-privacy";
 
 export function ChatDialog() {
   const { t, date } = useLocale();
@@ -168,7 +169,7 @@ export function ChatDialog() {
                         <p className="user-content">
                           {message.deleted ||
                           (conversation.playerDeleted &&
-                            message.senderId !== account!.id)
+                            erasedWithPeer(message, account!.id))
                             ? t("privacy.deletedMessage")
                             : message.body}
                         </p>

@@ -1,4 +1,5 @@
 ALTER TABLE users ADD COLUMN deleted_at TEXT;
+ALTER TABLE users ADD COLUMN chat_privacy_revision INTEGER NOT NULL DEFAULT 0;
 ALTER TABLE messages ADD COLUMN redacted INTEGER NOT NULL DEFAULT 0 CHECK(redacted IN (0, 1));
 CREATE INDEX messages_sender ON messages(sender_id);
 CREATE INDEX users_erased ON users(deleted_at, id) WHERE deleted_at IS NOT NULL;
@@ -11,22 +12,14 @@ CREATE TABLE faceit_privacy_reservations (
 CREATE INDEX faceit_privacy_expiry ON faceit_privacy_reservations(expires_at) WHERE sanction_user_id IS NULL;
 
 ALTER TABLE local_email_outbox ADD COLUMN user_id TEXT REFERENCES users(id);
-UPDATE local_email_outbox SET user_id = (
-  SELECT id FROM users WHERE email_key = lower(local_email_outbox.recipient)
-) WHERE kind <> 'confirm-email';
-UPDATE local_email_outbox SET user_id = (
-  SELECT ch.user_id FROM account_email_challenges ch
-  WHERE ch.kind = 'confirm-email' AND ch.email_key = lower(local_email_outbox.recipient)
-    AND ch.expires_at > unixepoch() AND ch.expires_at - 1800 <= unixepoch(local_email_outbox.created_at)
-  GROUP BY ch.email_key HAVING count(*) = 1
-) WHERE kind = 'confirm-email';
-DELETE FROM local_email_outbox WHERE user_id IS NULL AND (
-  kind <> 'activation' OR NOT EXISTS (
-    SELECT 1 FROM account_email_challenges ch WHERE ch.kind = 'activation'
-      AND ch.email_key = lower(local_email_outbox.recipient) AND ch.expires_at > unixepoch()
-      AND ch.expires_at - 86400 <= unixepoch(local_email_outbox.created_at)
-  )
-);
+DELETE FROM local_email_outbox
+WHERE kind <> 'activation'
+   OR EXISTS (SELECT 1 FROM users WHERE email_key = lower(local_email_outbox.recipient))
+   OR NOT EXISTS (
+     SELECT 1 FROM account_email_challenges ch WHERE ch.kind = 'activation'
+       AND ch.email_key = lower(local_email_outbox.recipient) AND ch.expires_at > unixepoch()
+       AND unixepoch(local_email_outbox.created_at) BETWEEN ch.expires_at - 86400 AND ch.expires_at
+   );
 
 CREATE TRIGGER associate_activation_mail AFTER INSERT ON users
 BEGIN
@@ -53,6 +46,11 @@ BEGIN
   UPDATE email_change_mail_budget SET user_id = '' WHERE user_id = NEW.id;
   DELETE FROM blocks WHERE blocker_id = NEW.id OR blocked_id = NEW.id;
   DELETE FROM conversation_reads WHERE user_id = NEW.id;
+  UPDATE users SET chat_privacy_revision = chat_privacy_revision + 1
+  WHERE deleted_at IS NULL AND id IN (
+    SELECT user_low FROM conversations WHERE user_high = NEW.id
+    UNION ALL SELECT user_high FROM conversations WHERE user_low = NEW.id
+  );
 
   UPDATE messages SET body = ' ', client_id = 'deleted:' || id, redacted = 1 WHERE sender_id = NEW.id;
   UPDATE messages SET body = ' ', client_id = 'deleted:' || id, redacted = 1
@@ -65,6 +63,6 @@ BEGIN
     email = '', email_key = 'deleted:' || id, password_hash = '', email_verified_at = NULL,
     bio = '', language = 'en', locale = 'en-GB', time_zone = 'UTC', game_role = NULL,
     availability = '[]', spoken_languages = '[]', is_admin = 0, banned_at = NULL,
-    ban_reason = NULL, unread_count = 0, created_at = '1970-01-01T00:00:00.000Z'
+    ban_reason = NULL, unread_count = 0, chat_privacy_revision = 0, created_at = '1970-01-01T00:00:00.000Z'
   WHERE id = NEW.id;
 END;

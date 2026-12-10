@@ -74,7 +74,11 @@ export function UnreadConversations({
               })}
             </strong>
             {(item.playerDeleted || item.preview) && (
-              <small>{item.preview ?? t("privacy.deletedMessage")}</small>
+              <small>
+                {item.playerDeleted
+                  ? t("privacy.deletedMessage")
+                  : item.preview}
+              </small>
             )}
           </span>
           <ChevronRight size={18} />

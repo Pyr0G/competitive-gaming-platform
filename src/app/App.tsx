@@ -26,6 +26,7 @@ import {
 } from "./contexts";
 import { Shell } from "./Shell";
 import { ChatDialog, ReportDialog } from "../features/chat/chat";
+import { erasedWithPeer } from "../features/chat/message-privacy";
 import { AccountPreferencesProvider } from "../features/accounts/accounts";
 
 export function mergeMessages(current: Message[], incoming: Message[]) {
@@ -389,6 +390,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
   const [unread, setUnread] = useState(0);
+  const [privacyRevision, setPrivacyRevision] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [open, setOpen] = useState(false);
@@ -443,6 +445,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         }
         setConversations(result.conversations);
         setUnread(result.unreadCount);
+        setPrivacyRevision(result.privacyRevision ?? 0);
         setError("");
         failures = 0;
         if (selected && open) {
@@ -453,14 +456,17 @@ export function ChatProvider({ children }: { children: ReactNode }) {
             const merged = mergeMessages(current, result.messages);
             return partner?.playerDeleted
               ? merged.map((message) =>
-                  message.senderId === accountId || message.deleted
+                  message.deleted || !erasedWithPeer(message, accountId!)
                     ? message
                     : {
                         ...message,
                         deleted: true,
                         body: "",
                         clientId: "",
-                        senderId: partner.player.id,
+                        senderId:
+                          message.senderId === accountId
+                            ? accountId
+                            : partner.player.id,
                       },
                 )
               : merged;
@@ -612,6 +618,7 @@ export function ChatProvider({ children }: { children: ReactNode }) {
       value={{
         teamAlerts,
         conversations,
+        privacyRevision,
         selected,
         messages,
         hasMore,

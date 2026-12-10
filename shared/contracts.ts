@@ -113,6 +113,7 @@ export interface ConversationSummary {
 }
 
 export interface SyncResponse {
+  privacyRevision: number;
   teamAlerts?: TeamAlertRecord[];
   conversations: ConversationSummary[];
   messages: Message[];

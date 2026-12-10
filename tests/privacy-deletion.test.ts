@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, reset } from "cloudflare:test";
 import { expect, it } from "vitest";
+import { sha256 } from "../worker/core";
 import type { Message, SyncResponse } from "../shared/contracts";
 import {
   emailToken,
@@ -12,32 +13,51 @@ import {
   type Client,
 } from "./client";
 
-it("cleans stale legacy inbox addresses while preserving active registration mail and attributable notices", async () => {
+it("discards ambiguous legacy mail and preserves usable pending registration links", async () => {
   await reset();
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 22));
   const owner = await legacyPlayer("LegacyOwner");
+  const pendingAddress = "signup@example.com";
+  const token = "c".repeat(64);
+  const activationBody = `Open http://127.0.0.1/activate#token=${token}`;
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO account_email_challenges(token_hash, kind, email, email_key, expires_at) VALUES ('current', 'activation', 'signup@example.com', 'signup@example.com', unixepoch() + 86400)",
+      "INSERT INTO sessions(token_hash, csrf_token, user_id, expires_at) VALUES ('session', 'csrf', ?, strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour'))",
+    ).bind(owner),
+    env.DB.prepare(
+      "INSERT INTO account_email_challenges(token_hash,kind,email,email_key,user_id,session_hash,expires_at) VALUES ('current-confirmation','confirm-email','shared@example.com','shared@example.com',?,'session',unixepoch()+1800)",
+    ).bind(owner),
+    env.DB.prepare(
+      "INSERT INTO account_email_challenges(token_hash,kind,email,email_key,expires_at) VALUES (?1, 'activation', ?2, ?2, unixepoch()+86400)",
+    ).bind(await sha256(token), pendingAddress),
+    env.DB.prepare(
+      "INSERT INTO local_email_outbox(recipient,kind,subject,body) VALUES (?, 'activation', '', ?)",
+    ).bind(pendingAddress, activationBody),
+    env.DB.prepare(
+      `INSERT INTO local_email_outbox(recipient,kind,subject,body) VALUES
+       ('abandoned@example.com','activation','','expired signup'),
+       ('shared@example.com','confirm-email','','confirmation naming a former requester'),
+       ('shared@example.com','confirm-email','','current confirmation'),
+       ('legacyowner@example.com','email-changed','','notice for former account at this address'),
+       ('legacyowner@example.com','recovery','','recovery at a reused address')`,
     ),
     env.DB.prepare(
-      "INSERT INTO local_email_outbox(recipient, kind, subject, body) VALUES ('signup@example.com', 'activation', '', 'valid signup'), ('abandoned@example.com', 'activation', '', 'expired signup'), ('former@example.com', 'email-changed', '', 'former email'), ('used@example.com', 'confirm-email', '', 'consumed confirmation'), ('legacyowner@example.com', 'recovery', '', 'owned recovery')",
-    ),
-    env.DB.prepare(
-      "INSERT INTO local_email_outbox(recipient, kind, subject, body, created_at) VALUES ('signup@example.com', 'activation', '', 'old signup', '2000-01-01T00:00:00.000Z')",
-    ),
+      "INSERT INTO local_email_outbox(recipient,kind,subject,body,created_at) VALUES (?, 'activation', '', 'old signup', '2000-01-01T00:00:00.000Z')",
+    ).bind(pendingAddress),
   ]);
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(22));
   expect(
-    (
-      await env.DB.prepare(
-        "SELECT body, user_id FROM local_email_outbox ORDER BY id",
-      ).all()
-    ).results,
-  ).toEqual([
-    { body: "valid signup", user_id: null },
-    { body: "owned recovery", user_id: owner },
-  ]);
+    (await env.DB.prepare("SELECT body, user_id FROM local_email_outbox").all())
+      .results,
+  ).toEqual([{ body: activationBody, user_id: null }]);
+  const signup = await request("/auth/register", "POST", {
+    username: "PendingSignup",
+    email: pendingAddress,
+    password,
+    passwordConfirmation: password,
+    token: await emailToken(pendingAddress, "activation"),
+  });
+  expect(signup.status).toBe(201);
 });
 
 const endpoint = "/account/privacy/delete";
@@ -182,6 +202,9 @@ it("redacts chat history and notifications, keeps peer-authored messages and the
   );
   const report = { messageId: removed.id, reason: "Synthetic evidence report" };
   expect((await request("/reports", "POST", report, peer)).status).toBe(201);
+  const before = (await (
+    await request("/sync", "GET", undefined, peer)
+  ).json()) as SyncResponse;
 
   expect((await request(endpoint, "POST", confirmation, player)).status).toBe(
     204,
@@ -204,6 +227,13 @@ it("redacts chat history and notifications, keeps peer-authored messages and the
       deleted: true,
     },
   ]);
+  expect(inbox.privacyRevision).toBe(before.privacyRevision + 1);
+  expect(inbox.unreadCount).toBe(before.unreadCount);
+  expect(
+    (await (
+      await request("/sync", "GET", undefined, outsider)
+    ).json()) as SyncResponse,
+  ).toMatchObject({ privacyRevision: 0 });
   expect(inbox.conversations[0]).toMatchObject({
     playerDeleted: true,
     unavailable: true,

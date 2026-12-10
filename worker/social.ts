@@ -275,10 +275,14 @@ socialRouter.get("/sync", requireAuth, async (c) => {
     WHERE teams.captain_id = users.id
     ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1`;
   const count = c.env.DB.prepare(
-    `SELECT unread_count AS count, ${knownAlert === undefined ? "NULL" : `(${newestPending})`} AS team_alert_id
+    `SELECT unread_count AS count, chat_privacy_revision, ${knownAlert === undefined ? "NULL" : `(${newestPending})`} AS team_alert_id
      FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL`,
   ).bind(userId);
-  type InboxState = { count: number; team_alert_id: string | null };
+  type InboxState = {
+    count: number;
+    chat_privacy_revision: number;
+    team_alert_id: string | null;
+  };
   const [summaryResult, countResult] = await c.env.DB.batch<
     SummaryRow | InboxState
   >([summary, count]);
@@ -333,6 +337,7 @@ socialRouter.get("/sync", requireAuth, async (c) => {
     conversations,
     ...page,
     unreadCount: inbox?.count ?? 0,
+    privacyRevision: inbox?.chat_privacy_revision ?? 0,
     teamAlerts,
   });
 });
