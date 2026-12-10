@@ -58,7 +58,7 @@ export function CaptainAlertStrip() {
     return null;
   return (
     <div className="captain-strip" role="alert">
-      <span>{t("alert.strip", { team: team.name })}</span>
+      <span>{t("alert.strip", { team: moderation.name ?? team.name })}</span>
       <Link to={`/teams/${team.id}`}>{t("alert.view")}</Link>
     </div>
   );

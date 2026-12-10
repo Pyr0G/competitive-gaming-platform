@@ -6,6 +6,12 @@ import { useLocale, type MessageKey } from "../../i18n";
 import { useSession } from "../../app/contexts";
 import { clearRecruitDraft, readRecruitDraft } from "../../lib/drafts";
 import { PageBanner } from "../../components/esports/PageBanner";
+import type { RankTier } from "../../components/art/RankBadge";
+import { LfgControls, type LfgSort } from "../competition/LfgControls";
+import { rankByScore } from "../competition/lfg";
+import { savedListingsStore, toggleSaved } from "../competition/saved";
+import { gameLabels } from "../showcase/format";
+import type { Game } from "../showcase/types";
 import { ListingCard } from "./ListingCard";
 import { ListingDialog } from "./ListingDialog";
 
@@ -20,7 +26,10 @@ const kinds: { value: Kind; key: MessageKey }[] = [
 const demoListings = [
   {
     id: "nvg",
-    type: "team",
+    kind: "team",
+    game: "cs2",
+    tier: "platinum",
+    postedHoursAgo: 3,
     role: "support",
     minLevel: 7,
     maxLevel: 10,
@@ -28,7 +37,10 @@ const demoListings = [
   },
   {
     id: "freeAgent",
-    type: "player",
+    kind: "player",
+    game: "cs2",
+    tier: "diamond",
+    postedHoursAgo: 12,
     role: "awp",
     minLevel: 8,
     maxLevel: 8,
@@ -36,7 +48,10 @@ const demoListings = [
   },
   {
     id: "northline",
-    type: "team",
+    kind: "team",
+    game: "cs2",
+    tier: "gold",
+    postedHoursAgo: 30,
     role: "entry",
     minLevel: 6,
     maxLevel: 8,
@@ -57,19 +72,32 @@ export function RecruitmentPage() {
   const [role, setRole] = useState("");
   const [level, setLevel] = useState("");
   const [availability, setAvailability] = useState("");
+  const [game, setGame] = useState<Game | "any">("any");
+  const [tier, setTier] = useState<RankTier | "any">("any");
+  const [sort, setSort] = useState<LfgSort>("newest");
+  const [savedOnly, setSavedOnly] = useState(false);
+  const saved = savedListingsStore.use();
   const [previewOpen, setPreviewOpen] = useState(() =>
     Boolean(account && readRecruitDraft(account.id)),
   );
   const needle = query.trim().toLowerCase();
   const hasFilters = Boolean(
-    needle || kind !== "all" || role || level || availability,
+    needle ||
+    kind !== "all" ||
+    role ||
+    level ||
+    availability ||
+    game !== "any" ||
+    savedOnly,
   );
   const [minLevel, maxLevel] = level.split("-").map(Number);
   const showDemo = Boolean(account?.isAdmin);
   const listings = showDemo
     ? demoListings.filter(
         (listing) =>
-          (kind === "all" || listing.type === kind) &&
+          (kind === "all" || listing.kind === kind) &&
+          (game === "any" || listing.game === game) &&
+          (!savedOnly || saved.includes(listing.id)) &&
           (!needle ||
             [
               t(`recruitment.demo.${listing.id}.title`),
@@ -82,6 +110,15 @@ export function RecruitmentPage() {
           (!availability || listing.availability === availability),
       )
     : [];
+  const shown =
+    sort === "match"
+      ? rankByScore(listings, {
+          game,
+          role,
+          tier,
+          kind: kind === "all" ? "any" : kind,
+        })
+      : listings.map((candidate) => ({ candidate, score: undefined }));
   return (
     <div className="page-container section-page">
       <PageBanner
@@ -100,7 +137,7 @@ export function RecruitmentPage() {
                     : "recruitment.statPlayers",
                 ),
                 value: number(
-                  demoListings.filter((item) => item.type === type).length,
+                  demoListings.filter((item) => item.kind === type).length,
                 ),
               }))
             : []
@@ -167,6 +204,22 @@ export function RecruitmentPage() {
               ))}
             </div>
             <label>
+              {t("recruitment.game")}
+              <select
+                value={game}
+                onChange={(event) =>
+                  setGame(event.target.value as Game | "any")
+                }
+              >
+                <option value="any">{t("filters.all")}</option>
+                {(["cs2", "valorant"] as const).map((item) => (
+                  <option key={item} value={item}>
+                    {gameLabels[item]}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
               {t("recruitment.role")}
               <select
                 value={role}
@@ -207,12 +260,30 @@ export function RecruitmentPage() {
             </label>
           </div>
         )}
-        {listings.length ? (
+        {showDemo && (
+          <LfgControls
+            tier={tier}
+            setTier={setTier}
+            sort={sort}
+            setSort={setSort}
+            savedOnly={savedOnly}
+            setSavedOnly={setSavedOnly}
+            savedCount={
+              demoListings.filter((listing) => saved.includes(listing.id))
+                .length
+            }
+          />
+        )}
+        {shown.length ? (
           <div className="card-grid cgp-stagger">
-            {listings.map((listing) => (
+            {shown.map(({ candidate: listing, score }) => (
               <ListingCard
                 key={listing.id}
-                kind={listing.type}
+                kind={listing.kind}
+                game={listing.game}
+                score={score}
+                saved={saved.includes(listing.id)}
+                onToggleSave={() => toggleSaved(listing.id)}
                 title={t(`recruitment.demo.${listing.id}.title`)}
                 description={t(`recruitment.demo.${listing.id}.body`)}
                 role={listing.role}

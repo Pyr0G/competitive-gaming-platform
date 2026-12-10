@@ -5,12 +5,7 @@ import { EsportsIcon } from "../../components/art/EsportsIcon";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
-import {
-  gameLabels,
-  useCopy,
-  useFormat,
-  type ShowcaseTournament,
-} from "../showcase";
+import { gameLabels, useFormat, type ShowcaseTournament } from "../showcase";
 import { useVisibleShowcaseTeams } from "../preview/store";
 
 const actions = {
@@ -25,10 +20,10 @@ export function TournamentCard({
   tournament: ShowcaseTournament;
 }) {
   const { t } = useLocale();
-  const copy = useCopy();
   const format = useFormat();
-  const percent = Math.round((tournament.filled / tournament.slots) * 100);
-  const full = tournament.filled >= tournament.slots;
+  const filled = tournament.participants.length;
+  const percent = Math.round((filled / tournament.slots) * 100);
+  const full = filled >= tournament.slots;
   const crests = useVisibleShowcaseTeams(tournament.participants);
   const action = actions[tournament.status];
   return (
@@ -42,9 +37,15 @@ export function TournamentCard({
         <EsportsIcon name="trophy" tone={tournament.tone} size={52} />
       </header>
       <div className="tournament-body">
-        <h3>{tournament.name}</h3>
+        <h3>
+          <Link to={`/tournaments/${tournament.id}`}>{tournament.name}</Link>
+        </h3>
         <p className="muted">
-          {t("tournaments.sampleFormat", { format: copy(tournament.format) })}
+          {t("tournaments.sampleFormat", {
+            format: t(`cmp.format.${tournament.format}`, {
+              count: tournament.bestOf,
+            }),
+          })}
         </p>
         <dl className="tournament-facts">
           <div>
@@ -62,7 +63,7 @@ export function TournamentCard({
           <div className="slots-head">
             <span>{t("tournaments.slots")}</span>
             <b>
-              {tournament.filled}/{tournament.slots}
+              {filled}/{tournament.slots}
             </b>
           </div>
           <div
@@ -70,7 +71,7 @@ export function TournamentCard({
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={tournament.slots}
-            aria-valuenow={tournament.filled}
+            aria-valuenow={filled}
             aria-label={t("tournaments.slots")}
           >
             <span style={{ width: `${percent}%` }} />
@@ -87,8 +88,8 @@ export function TournamentCard({
                 title={team.name}
               />
             ))}
-            {tournament.filled > 5 && (
-              <span className="crest-more">+{tournament.filled - 5}</span>
+            {crests.length > 5 && (
+              <span className="crest-more">+{crests.length - 5}</span>
             )}
           </div>
           <Link to={action.to} className="card-link">

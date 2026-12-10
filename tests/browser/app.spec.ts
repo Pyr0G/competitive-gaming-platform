@@ -963,6 +963,55 @@ test("shows feed failures and opens a labeled sample story without reading posts
   expect(postReads).toEqual([]);
 });
 
+test("uses a renamed showcase team in standings, bracket controls and accessible match links", async ({
+  page,
+}) => {
+  await page.goto("/teams/polar-echo");
+  await page
+    .getByRole("group", { name: "Preview mode" })
+    .getByRole("button", { name: "Admin", exact: true })
+    .click();
+  await page.getByRole("button", { name: "Edit team" }).click();
+  const dialog = page.getByRole("dialog", { name: "Edit team" });
+  await dialog.getByLabel("Team name").fill("Polar Aurora");
+  await dialog.getByLabel("Tag", { exact: true }).fill("AURA");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Polar Aurora" }),
+  ).toBeVisible();
+
+  await page.goto("/rankings");
+  await page
+    .getByRole("searchbox", { name: "Search teams by name or tag" })
+    .fill("AURA");
+  await expect(
+    page.getByRole("table").getByRole("link", { name: /Polar Aurora/ }),
+  ).toBeVisible();
+  await page.goto("/tournaments/valorant-showdown");
+  await page.getByRole("button", { name: "Bracket", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "AURA", exact: true }),
+  ).toBeVisible();
+
+  await page.goto("/tournaments/sunday-micro");
+  await page.getByRole("button", { name: "Bracket", exact: true }).click();
+  await expect(
+    page.getByRole("table").getByRole("link", { name: "Polar Aurora" }),
+  ).toBeVisible();
+  const match = page.getByRole("link", {
+    name: "Open match between Polar Aurora and Neon Havoc",
+    exact: true,
+  });
+  await expect(match).toContainText("Polar Aurora");
+  await match.click();
+  await expect(
+    page.locator(".scoreboard").getByRole("link", { name: "Polar Aurora" }),
+  ).toHaveAttribute("href", "/teams/polar-echo");
+  await expect(
+    page.getByRole("heading", { name: "Polar Aurora" }),
+  ).toBeVisible();
+});
+
 test("removes a deleted showcase team from promotions, article links and its direct profile", async ({
   page,
 }) => {
@@ -987,6 +1036,26 @@ test("removes a deleted showcase team from promotions, article links and its dir
     await page.goto(path);
     await expect(otherLink.first()).toBeVisible();
     await expect(teamLink).toHaveCount(0);
+  }
+  await page.goto("/tournaments/winter-cup");
+  await page.getByRole("button", { name: "Teams", exact: true }).click();
+  await expect(otherLink.first()).toBeVisible();
+  await expect(teamLink).toHaveCount(0);
+  for (const tab of ["Bracket", "Matches"]) {
+    await page.getByRole("button", { name: tab, exact: true }).click();
+    await expect(
+      page.locator('a[href="/matches/winter-cup~r1~m2"]'),
+    ).toBeVisible();
+    await expect(
+      page.locator('a[href="/matches/winter-cup~r1~m1"]'),
+    ).toHaveCount(0);
+    await expect(page.getByText("Nova Strike", { exact: true })).toHaveCount(0);
+  }
+  for (const path of ["/matches/m1", "/matches/winter-cup~r1~m1"]) {
+    await page.goto(path);
+    await expect(
+      page.getByRole("heading", { name: "This match does not exist." }),
+    ).toBeVisible();
   }
   await page.goto(teamPath);
   await expect(

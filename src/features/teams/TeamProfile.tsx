@@ -14,6 +14,7 @@ import { AlertBanner } from "../preview/AlertBanner";
 import {
   useIsTeamCaptain,
   useModeration,
+  useShowcaseTeamLookup,
   useVisibleShowcaseMatches,
   useViewerRole,
 } from "../preview/store";
@@ -60,6 +61,7 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
   const format = useFormat();
   const role = useViewerRole();
   const preview = useModeration(view.id);
+  const getShowcaseTeam = useShowcaseTeamLookup();
   const moderation = view.status ? undefined : preview;
   const moderationStatus = view.moderationStatus ?? moderation?.status;
   const captain = useIsTeamCaptain(view.id, view.captainId);
@@ -238,7 +240,7 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
           <h2 className="section-title">{t("team.matches")}</h2>
           <div className="match-list">
             {matches.map((match) => {
-              const other = findShowcaseTeam(
+              const other = getShowcaseTeam(
                 match.teamA === view.id ? match.teamB : match.teamA,
               );
               const mine = match.teamA === view.id;
@@ -274,7 +276,7 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
                       </>
                     )}
                   </span>
-                  <small>{match.map}</small>
+                  <small>{t("cmp.bestOf", { count: match.bestOf })}</small>
                 </div>
               );
             })}

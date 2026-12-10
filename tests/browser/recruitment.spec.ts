@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { AuthResponse } from "../../shared/contracts";
 import { sql } from "./database";
 
-test("filters the admin recruitment preview by role, overlapping level ranges and availability", async ({
+test("filters, ranks and saves listings in the admin recruitment preview", async ({
   page,
   baseURL,
 }) => {
@@ -54,5 +54,25 @@ test("filters the admin recruitment preview by role, overlapping level ranges an
   await level.selectOption("1-4");
   await expect(titles).toHaveCount(0);
   await level.selectOption("");
+  await expect(titles).toHaveText([support, awp, entry]);
+
+  await page
+    .getByRole("combobox", { name: "Rank", exact: true })
+    .selectOption("diamond");
+  await page.getByRole("button", { name: "Best match" }).click();
+  await expect(titles).toHaveText([awp, support, entry]);
+  const awpCard = page.getByRole("article").filter({ hasText: awp });
+  await expect(awpCard.getByTitle("Match score")).toHaveText("71%");
+  await page.getByRole("button", { name: "Newest" }).click();
+  await expect(titles).toHaveText([support, awp, entry]);
+  await expect(page.getByTitle("Match score")).toHaveCount(0);
+
+  await awpCard.getByRole("button", { name: "Save listing" }).click();
+  await page.reload();
+  await page.getByRole("button", { name: "Saved (1)" }).click();
+  await expect(titles).toHaveText([awp]);
+  await awpCard.getByRole("button", { name: "Remove from saved" }).click();
+  await expect(titles).toHaveCount(0);
+  await page.getByRole("button", { name: "Saved (0)" }).click();
   await expect(titles).toHaveText([support, awp, entry]);
 });
