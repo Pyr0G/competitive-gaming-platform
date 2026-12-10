@@ -125,6 +125,7 @@ export function App() {
       abortPending();
       cancelValidation();
       loggingOut.current = false;
+      discardOtherAccountDrafts(result.account?.id ?? null);
       changeDraftAccount(
         session.current.accountId,
         result.account?.id ?? null,
