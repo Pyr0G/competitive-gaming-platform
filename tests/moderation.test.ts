@@ -1,6 +1,7 @@
+import { applyD1Migrations, reset } from "cloudflare:test";
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
-import type { TeamSummary } from "../shared/contracts";
+import type { AdminAction, TeamSummary } from "../shared/contracts";
 import type {
   BannedUsersResponse,
   ModeratedTeamsResponse,
@@ -22,6 +23,17 @@ async function createTeam(captain: Client, name: string, tag: string) {
   const response = await request("/teams", "POST", { name, tag }, captain);
   expect(response.status).toBe(201);
   return ((await response.json()) as { team: TeamSummary }).team;
+}
+
+async function approveTeam(staff: Client, team: TeamSummary) {
+  const { id, name, tag, game, iconPixels } = team;
+  const response = await request(
+    `/admin/teams/${id}/approve`,
+    "POST",
+    { name, tag, game, iconPixels },
+    staff,
+  );
+  expect(response.status).toBe(200);
 }
 
 async function listTeams(client: Client, query = "") {
@@ -71,13 +83,25 @@ describe("team moderation access", () => {
     expect((await listTeams(staff))[0].status).toBe("active");
   });
 
-  it("lets players read only the public status of a team", async () => {
+  it("enforces team visibility when reading moderation status", async () => {
     const captain = await register("CaptainTwo");
+    const player = await register("StatusViewer");
+    const staff = await admin("StatusModerator");
     const team = await createTeam(captain, "Public Status", "PUB");
-    const response = await request(`/teams/${team.id}/moderation`);
+    const status = (client?: Client) =>
+      request(`/teams/${team.id}/moderation`, "GET", undefined, client);
+    expect((await status()).status).toBe(401);
+    expect((await status(player)).status).toBe(404);
+    expect((await status(captain)).status).toBe(200);
+    expect((await status(staff)).status).toBe(200);
+    await approveTeam(staff, team);
+    const response = await status(player);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ status: "active" });
-    expect((await request("/teams/not-an-id/moderation")).status).toBe(404);
+    expect(
+      (await request("/teams/not-an-id/moderation", "GET", undefined, player))
+        .status,
+    ).toBe(404);
   });
 });
 
@@ -100,8 +124,13 @@ describe("team status", () => {
       expect(response.status).toBe(200);
       const [listed] = await listTeams(staff);
       expect(listed.status).toBe(status);
-      const publicStatus = await request(`/teams/${team.id}/moderation`);
-      expect(((await publicStatus.json()) as TeamStatusResponse).status).toBe(
+      const captainStatus = await request(
+        `/teams/${team.id}/moderation`,
+        "GET",
+        undefined,
+        captain,
+      );
+      expect(((await captainStatus.json()) as TeamStatusResponse).status).toBe(
         status,
       );
       const log = (await (
@@ -185,11 +214,25 @@ describe("team editing and deletion", () => {
     expect(empty.status).toBe(400);
   });
 
-  it("deletes a team immediately together with its roster and alerts", async () => {
+  it("deletes an existing approved team and preserves its approval history after migration", async () => {
+    const migrationIndex = env.TEST_MIGRATIONS.findIndex(({ name }) =>
+      name.endsWith("_team_moderation.sql"),
+    );
+    expect(migrationIndex).toBeGreaterThan(0);
+    await reset();
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, migrationIndex));
     const staff = await admin("StaffFive");
     const captain = await register("CaptainEight");
     const team = await createTeam(captain, "Doomed Squad", "DMD");
-    await request(`/admin/teams/${team.id}/alerts`, "POST", alertBody, staff);
+    await approveTeam(staff, team);
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(migrationIndex));
+    const alert = await request(
+      `/admin/teams/${team.id}/alerts`,
+      "POST",
+      alertBody,
+      staff,
+    );
+    expect(alert.status).toBe(201);
     const response = await request(
       `/admin/teams/${team.id}/delete`,
       "POST",
@@ -198,13 +241,26 @@ describe("team editing and deletion", () => {
     );
     expect(response.status).toBe(200);
     expect(await listTeams(staff)).toEqual([]);
-    expect((await request(`/teams/${team.id}`)).status).toBe(404);
-    const members = await env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM team_members WHERE team_id = ?",
+    expect(
+      (await request(`/teams/${team.id}`, "GET", undefined, captain)).status,
+    ).toBe(404);
+    const related = await env.DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM team_members WHERE team_id = ?1) AS members,
+              (SELECT COUNT(*) FROM team_alerts WHERE team_id = ?1) AS alerts`,
     )
       .bind(team.id)
-      .first<{ total: number }>();
-    expect(members!.total).toBe(0);
+      .first();
+    expect(related).toEqual({ members: 0, alerts: 0 });
+    const history = await request("/admin/actions", "GET", undefined, staff);
+    expect(history.status).toBe(200);
+    const { actions } = (await history.json()) as { actions: AdminAction[] };
+    expect(actions).toMatchObject([
+      {
+        actorUsername: staff.account.username,
+        action: "approve_team",
+        team: { id: team.id, name: team.name, tag: team.tag },
+      },
+    ]);
     const log = (await (
       await request("/admin/moderation/log", "GET", undefined, staff)
     ).json()) as ModerationLogResponse;

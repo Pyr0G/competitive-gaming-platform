@@ -1,0 +1,86 @@
+:root {
+  --cgp-red: #ff4655;
+  --cgp-red-bright: #ff7a84;
+  --cgp-red-deep: #b4202e;
+  --cgp-cyan: #35d6ff;
+  --cgp-blue: #4c9bff;
+  --cgp-violet: #8b6cff;
+  --cgp-green: #2ee59d;
+  --cgp-amber: #ffb020;
+  --cgp-gold: #ffc800;
+
+  --cgp-ink-0: #04070c;
+  --cgp-ink-1: #070c13;
+  --cgp-ink-2: #0b121b;
+  --cgp-ink-3: #101a26;
+  --cgp-ink-4: #172435;
+  --cgp-ink-5: #223449;
+  --cgp-line-soft: #ffffff0f;
+  --cgp-line: #ffffff1c;
+  --cgp-line-strong: #ffffff33;
+  --cgp-text: #f3efe6;
+  --cgp-text-soft: #c4cfdb;
+  --cgp-text-mute: #8191a2;
+
+  --cgp-gradient-brand: linear-gradient(120deg, #ff4655 0%, #ff7a3d 100%);
+  --cgp-gradient-cool: linear-gradient(120deg, #35d6ff 0%, #8b6cff 100%);
+  --cgp-gradient-panel: linear-gradient(160deg, #142030 0%, #0b121b 70%);
+  --cgp-gradient-panel-hot: linear-gradient(160deg, #2a1620 0%, #0b121b 70%);
+  --cgp-sheen: linear-gradient(
+    115deg,
+    transparent 30%,
+    #ffffff14 46%,
+    transparent 62%
+  );
+
+  --cgp-shadow-1: 0 1px 0 #ffffff0d inset, 0 6px 18px #0006;
+  --cgp-shadow-2: 0 1px 0 #ffffff12 inset, 0 16px 40px #0008;
+  --cgp-shadow-3: 0 1px 0 #ffffff1a inset, 0 30px 80px #000b;
+  --cgp-glow-red: 0 0 0 1px #ff465566, 0 0 28px #ff465559;
+  --cgp-glow-cyan: 0 0 0 1px #35d6ff55, 0 0 28px #35d6ff44;
+  --cgp-glow-green: 0 0 0 1px #2ee59d55, 0 0 24px #2ee59d44;
+
+  --cgp-radius-xs: 4px;
+  --cgp-radius-sm: 8px;
+  --cgp-radius-md: 12px;
+  --cgp-radius-lg: 18px;
+  --cgp-radius-pill: 999px;
+
+  --cgp-space-1: 4px;
+  --cgp-space-2: 8px;
+  --cgp-space-3: 12px;
+  --cgp-space-4: 16px;
+  --cgp-space-5: 24px;
+  --cgp-space-6: 32px;
+  --cgp-space-7: 48px;
+  --cgp-space-8: 72px;
+
+  --cgp-text-xs: 11px;
+  --cgp-text-sm: 13px;
+  --cgp-text-md: 15px;
+  --cgp-text-lg: 18px;
+  --cgp-text-xl: 24px;
+  --cgp-text-2xl: 34px;
+  --cgp-text-display: clamp(34px, 5vw, 62px);
+
+  --cgp-track-wide: 0.14em;
+  --cgp-track-tight: -0.02em;
+
+  --cgp-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --cgp-ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --cgp-fast: 140ms;
+  --cgp-base: 240ms;
+  --cgp-slow: 520ms;
+
+  --cgp-z-header: 40;
+  --cgp-z-menu: 60;
+  --cgp-z-overlay: 80;
+
+  --cgp-header-height: 68px;
+  --cgp-container: 1280px;
+  --cgp-gutter: clamp(14px, 3vw, 32px);
+
+  --cgp-grid-tactical:
+    linear-gradient(#ffffff08 1px, transparent 1px),
+    linear-gradient(90deg, #ffffff08 1px, transparent 1px);
+}

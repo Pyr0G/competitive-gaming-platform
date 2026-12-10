@@ -126,8 +126,8 @@ demoRouter.post(
       return [
         db
           .prepare(
-            `INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, created_at)
-           SELECT ?, ?, ?, ?, ?, (SELECT id FROM users WHERE username_key = ? AND email_key = ?), ?
+            `INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status, created_at)
+           SELECT ?, ?, ?, ?, ?, (SELECT id FROM users WHERE username_key = ? AND email_key = ?), 'approved', ?
            ${adminSql}
            AND NOT EXISTS (SELECT 1 FROM teams WHERE name_key = ? AND tag_key = ?)`,
           )

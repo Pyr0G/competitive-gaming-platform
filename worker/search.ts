@@ -6,7 +6,7 @@ import {
   encodeCursor,
   fail,
   parseSearchQuery,
-  requestKey,
+  requireAuth,
   throttle,
   toPlayer,
   type AppEnv,
@@ -51,8 +51,8 @@ async function searchPlayers(
 
 export const searchRouter = new Hono<AppEnv>();
 
-searchRouter.get("/search", async (c) => {
-  await throttle(c, `search:${c.get("account")?.id ?? requestKey(c)}`, 60, 60);
+searchRouter.get("/search", requireAuth, async (c) => {
+  await throttle(c, `search:${c.get("account").id}`, 60, 60);
   const query = parseSearchQuery(c.req.query("q") ?? "");
   const cursor = c.req.query("cursor");
   const category = categorySchema.safeParse(

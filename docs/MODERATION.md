@@ -11,11 +11,11 @@ This document describes the team moderation features of CGP. Everything here wor
 - Captains see a red strip with the alert text and the response deadline. They confirm with a single button.
 - The ban overview lists banned accounts. Bans and unbans still happen in the users tab of `/admin`.
 
-The public team pages and the preview switcher of the development build keep using the local demo data. The real moderation state is visible in the moderation center and in the API.
+The moderation center and API use the same team records as the signed-in team directory. The showcase and development preview switcher use demo data.
 
 ## Data
 
-Migration `0008_team_moderation.sql` adds three tables:
+Migration `0013_team_moderation.sql` adds three tables:
 
 | Table             | Purpose                                                                  |
 | ----------------- | ------------------------------------------------------------------------ |
@@ -23,7 +23,7 @@ Migration `0008_team_moderation.sql` adds three tables:
 | `team_alerts`     | Official alerts with a deadline and the captain's acknowledgement.       |
 | `moderation_log`  | Append-only history. It keeps the team name after the team is deleted.   |
 
-Apply it locally with `pnpm db:migrate`.
+The migration also preserves existing approval and rejection history when a team is deleted. Apply it locally with `pnpm db:migrate`.
 
 ## API
 
@@ -41,7 +41,9 @@ All administrator routes require a session of an administrator. Write routes als
 | `GET /api/admin/bans`                   | administrator | Banned accounts                        |
 | `GET /api/me/team-alerts`               | signed in     | Alerts for teams the caller captains   |
 | `POST /api/team-alerts/:id/acknowledge` | captain       | Confirm an alert once                  |
-| `GET /api/teams/:id/moderation`         | public        | Public status of a team                |
+| `GET /api/teams/:id/moderation`         | signed in     | Status of a team the caller can view   |
+
+Signed-in players can check approved teams. A captain can also check their own pending or rejected team, and administrators can check any team.
 
 ## Administrator access
 

@@ -12,7 +12,6 @@ import {
   newId,
   now,
   readJson,
-  requestKey,
   requireAdmin,
   requireAuth,
   throttle,
@@ -126,16 +125,18 @@ alertsRouter.post(
   },
 );
 
-alertsRouter.get("/teams/:id/moderation", async (c) => {
-  await throttle(c, `team-status:${requestKey(c)}`, 120, 60);
+alertsRouter.get("/teams/:id/moderation", requireAuth, async (c) => {
+  const account = c.get("account");
+  await throttle(c, `team-status:${account.id}`, 120, 60);
   const teamId = z.uuid().safeParse(c.req.param("id"));
   if (!teamId.success) fail(404, "NOT_FOUND");
   const row = await c.env.DB.prepare(
     `SELECT COALESCE(team_moderation.status, 'active') AS status
      FROM teams LEFT JOIN team_moderation ON team_moderation.team_id = teams.id
-     WHERE teams.id = ?1`,
+     WHERE teams.id = ?1
+       AND (teams.status = 'approved' OR teams.captain_id = ?2 OR ?3 = 1)`,
   )
-    .bind(teamId.data)
+    .bind(teamId.data, account.id, Number(account.isAdmin))
     .first<TeamStatusResponse>();
   if (!row) fail(404, "NOT_FOUND");
   return c.json(row);

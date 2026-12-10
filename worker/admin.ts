@@ -6,12 +6,16 @@ import type {
   Report,
   ReportEvidence,
 } from "../shared/contracts";
+import { validReviewMessage } from "../shared/review-message";
+import { reviewNotice } from "../shared/review-notice";
 import {
   ADMIN_PAGE_SIZE,
+  activeSessionSql,
   adminCursor,
   adminPage,
   csrfGuard,
   fail,
+  newId,
   now,
   readJson,
   requireAdmin,
@@ -48,9 +52,19 @@ interface ActionRow {
   id: number;
   actor_username: string;
   target_username: string | null;
+  team_id: string | null;
+  team_name: string | null;
+  team_tag: string | null;
   action: AdminAction["action"];
-  reason: string;
+  reason: string | null;
   created_at: string;
+}
+
+interface ReviewRow {
+  id: string;
+  target_user_id: string;
+  meeting_at: string;
+  message: string;
 }
 
 const idSchema = z.string().uuid();
@@ -139,6 +153,114 @@ adminRouter.post("/admin/users/:id/unban", csrfGuard, (c) =>
   moderate(c, "unban"),
 );
 
+adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
+  const targetId = parse(idSchema, c.req.param("id"));
+  const body = await readJson(
+    c,
+    z
+      .object({
+        requestId: z.uuid().transform((value) => value.toLowerCase()),
+        meetingAt: z
+          .union([z.iso.datetime(), z.iso.datetime({ precision: -1 })])
+          .transform((value) => new Date(value).toISOString()),
+        message: z.string().refine(validReviewMessage),
+      })
+      .strict(),
+  );
+  const actorId = c.get("account").id;
+  if (actorId === targetId) fail(403, "FORBIDDEN");
+  await throttle(c, `admin-write:${actorId}`, 30, 60);
+  const db = c.env.DB;
+  const target = await db
+    .prepare(
+      "SELECT username, language, locale, banned_at, is_admin FROM users WHERE id = ?",
+    )
+    .bind(targetId)
+    .first<{
+      username: string;
+      language: "en" | "pl";
+      locale: string;
+      banned_at: string | null;
+      is_admin: number;
+    }>();
+  const timestamp = now();
+  const reviewId = newId();
+  const notice = target
+    ? reviewNotice(target, body.meetingAt, body.message)
+    : "";
+  const [low, high] = [actorId, targetId].sort();
+  const [, , , , savedRequest] = await db.batch([
+    db
+      .prepare(
+        `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at, request_id)
+       SELECT ?, ?, target.id, ?, ?, ?, ? FROM users AS target
+       WHERE target.id = ? AND target.username = ?
+         AND target.banned_at IS NULL AND target.is_admin = 0
+         AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)
+         AND NOT EXISTS (
+           SELECT 1 FROM blocks
+           WHERE (blocker_id = ? AND blocked_id = target.id)
+              OR (blocker_id = target.id AND blocked_id = ?)
+         )
+       ON CONFLICT(actor_id, request_id) DO NOTHING`,
+      )
+      .bind(
+        reviewId,
+        actorId,
+        body.meetingAt,
+        body.message,
+        timestamp,
+        body.requestId,
+        targetId,
+        target?.username ?? null,
+        actorId,
+        c.get("session").token_hash,
+        actorId,
+        actorId,
+      ),
+    db
+      .prepare(
+        `INSERT INTO conversations(id, user_low, user_high)
+       SELECT ?, ?, ? FROM player_reviews WHERE id = ?
+       ON CONFLICT(user_low, user_high) DO NOTHING`,
+      )
+      .bind(newId(), low, high, reviewId),
+    db
+      .prepare(
+        `INSERT INTO messages(conversation_id, sender_id, body, client_id)
+       SELECT (SELECT id FROM conversations WHERE user_low = ? AND user_high = ?), actor_id, ?, ?
+       FROM player_reviews WHERE id = ?`,
+      )
+      .bind(low, high, notice, `review:${reviewId}`, reviewId),
+    db
+      .prepare(
+        `INSERT INTO admin_actions(actor_id, target_user_id, action, reason, created_at)
+       SELECT actor_id, target_user_id, 'review_notice', ?, created_at
+       FROM player_reviews WHERE id = ?`,
+      )
+      .bind([...notice].slice(0, 1000).join(""), reviewId),
+    db
+      .prepare(
+        `SELECT id, target_user_id, meeting_at, message FROM player_reviews
+       WHERE actor_id = ? AND request_id = ?
+         AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
+      )
+      .bind(actorId, body.requestId, actorId, c.get("session").token_hash),
+  ]);
+  const saved = savedRequest.results[0] as ReviewRow | undefined;
+  if (!saved) {
+    if (!target || target.banned_at || target.is_admin) fail(404, "NOT_FOUND");
+    fail(403, "UNAVAILABLE");
+  }
+  if (
+    saved.target_user_id !== targetId ||
+    saved.meeting_at !== body.meetingAt ||
+    saved.message !== body.message
+  )
+    fail(409, "CONFLICT");
+  return c.json({ ok: true, reviewId: saved.id });
+});
+
 adminRouter.get("/admin/reports", async (c) => {
   const status = parse(
     z.enum(["open", "resolved"]),
@@ -213,7 +335,8 @@ adminRouter.get("/admin/actions", async (c) => {
   await throttle(c, `admin-read:${c.get("account").id}`, 120, 60);
   const { results } = await c.env.DB.prepare(
     `
-    SELECT a.id, actor.username AS actor_username, target.username AS target_username, a.action, a.reason, a.created_at
+    SELECT a.id, actor.username AS actor_username, target.username AS target_username,
+      a.team_id, a.team_name, a.team_tag, a.action, a.reason, a.created_at
     FROM admin_actions a
     JOIN users actor ON actor.id = a.actor_id
     LEFT JOIN users target ON target.id = a.target_user_id
@@ -227,6 +350,10 @@ adminRouter.get("/admin/actions", async (c) => {
     id: row.id,
     actorUsername: row.actor_username,
     targetUsername: row.target_username,
+    team:
+      row.team_id && row.team_name && row.team_tag
+        ? { id: row.team_id, name: row.team_name, tag: row.team_tag }
+        : null,
     action: row.action,
     reason: row.reason,
     createdAt: row.created_at,
