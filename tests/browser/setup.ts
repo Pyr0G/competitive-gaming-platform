@@ -2,6 +2,7 @@ import { database, sql } from "./database";
 
 export default function setup() {
   database("migrations", "apply", "cgp-local");
+  sql("DELETE FROM privacy_requests; DELETE FROM faceit_privacy_reservations;");
   sql(
     "DELETE FROM local_email_outbox; DELETE FROM account_email_challenges; DELETE FROM activation_mail_budget; DELETE FROM email_change_mail_budget; DELETE FROM recovery_mail_budget;",
   );

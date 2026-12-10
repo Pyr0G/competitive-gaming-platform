@@ -122,6 +122,9 @@ export function LoginPage() {
   }
   return (
     <AuthCard title="auth.welcome" description="auth.loginHelp">
+      {location.state?.accountDeleted && (
+        <Alert success code="privacySettings.deleted" />
+      )}
       <form className="form-stack" onSubmit={submit}>
         <label>
           {t("auth.identifier")}

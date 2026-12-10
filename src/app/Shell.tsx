@@ -40,6 +40,7 @@ import {
   EmailLinkPage,
 } from "../features/accounts/auth-pages";
 import { SearchPanel } from "../features/search/search";
+import { PrivacyContactPage } from "../features/accounts/privacy-contact";
 import { UnreadConversations } from "../features/chat/UnreadConversations";
 import { ProfilePage } from "../features/players/profile";
 import { AdminPage } from "../features/admin/admin";
@@ -348,6 +349,7 @@ export function Shell() {
             <Loading />
           ) : (
             <Routes>
+              <Route path="/privacy" element={<PrivacyContactPage />} />
               <Route path="/" element={<HomePage />} />
               <Route path="/news/:id" element={<NewsArticlePage />} />
               <Route path="/tournaments" element={<TournamentsPage />} />
@@ -456,6 +458,7 @@ export function Shell() {
             <Link to="/recruitment">{t("nav.recruitment")}</Link>
             <Link to="/rankings">{t("nav.rankings")}</Link>
             <Link to="/guide">{t("nav.guide")}</Link>
+            <Link to="/privacy">{t("privacy.contact")}</Link>
             <button onClick={() => setSearch(true)}>{t("search.label")}</button>
             <button onClick={() => setLocale(true)}>{t("locale.title")}</button>
           </nav>

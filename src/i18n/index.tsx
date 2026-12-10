@@ -8,6 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { accountEmailEn, accountEmailPl } from "./account-email";
+import { accountPrivacyEn, accountPrivacyPl } from "./account-privacy";
+import { privacyContactEn, privacyContactPl } from "./privacy-contact";
 import { guideEn, guidePl } from "./guide";
 import { esportsEn, esportsPl } from "./esports";
 import { pagesEn, pagesPl } from "./pages";
@@ -19,6 +21,8 @@ import { extCompetitionEn, extCompetitionPl } from "./ext-competition";
 
 const en = {
   ...accountEmailEn,
+  ...accountPrivacyEn,
+  ...privacyContactEn,
   ...guideEn,
   ...esportsEn,
   ...pagesEn,
@@ -635,6 +639,8 @@ const en = {
 
 const pl: Record<keyof typeof en, string> = {
   ...accountEmailPl,
+  ...accountPrivacyPl,
+  ...privacyContactPl,
   ...guidePl,
   ...esportsPl,
   ...pagesPl,

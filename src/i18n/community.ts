@@ -1,4 +1,15 @@
 export const communityEn = {
+  "handover.title": "Transfer captaincy",
+  "handover.frozen":
+    "Team management is paused until a roster member accepts captaincy.",
+  "handover.nominee": "New captain",
+  "handover.choose": "Choose a roster member",
+  "handover.offer": "Offer captaincy",
+  "handover.sent":
+    "Offer sent. The player can accept it on the Teams page. A new offer replaces the previous one.",
+  "handover.inbox": "Captaincy offers",
+  "handover.accept": "Accept captaincy",
+  "handover.decline": "Decline",
   "teams.statTeams": "Teams",
   "teams.statRecruiting": "Recruiting",
   "teams.statGames": "Games",
@@ -33,6 +44,17 @@ export const communityEn = {
 };
 
 export const communityPl: Record<keyof typeof communityEn, string> = {
+  "handover.title": "Przekazanie funkcji kapitana",
+  "handover.frozen":
+    "Zarządzanie drużyną jest wstrzymane do czasu przyjęcia funkcji kapitana przez członka składu.",
+  "handover.nominee": "Nowy kapitan",
+  "handover.choose": "Wybierz osobę ze składu",
+  "handover.offer": "Zaproponuj funkcję kapitana",
+  "handover.sent":
+    "Wysłano propozycję. Gracz może ją przyjąć na stronie drużyn. Nowa propozycja zastępuje poprzednią.",
+  "handover.inbox": "Propozycje objęcia funkcji kapitana",
+  "handover.accept": "Przyjmij funkcję kapitana",
+  "handover.decline": "Odrzuć",
   "teams.statTeams": "Drużyny",
   "teams.statRecruiting": "Rekrutują",
   "teams.statGames": "Gry",

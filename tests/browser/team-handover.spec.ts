@@ -1,0 +1,60 @@
+import { expect, test } from "@playwright/test";
+import { registerUsingApi } from "./account-mail";
+import { sql } from "./database";
+
+test("offers captaincy from the team profile and lets the nominee accept in Teams", async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const password = "Synthetic team handover passphrase!";
+  const captain = await registerUsingApi(
+    page.request,
+    origin,
+    "HandoverCaptain",
+    password,
+  );
+  expect(captain.status()).toBe(201);
+  const { csrfToken } = await captain.json();
+  const response = await page.request.post(`${origin}/api/teams`, {
+    headers: { Origin: origin, "X-CSRF-Token": csrfToken },
+    data: { name: "Handover Lineup", tag: "HAND" },
+  });
+  expect(response.status()).toBe(201);
+  const { team } = await response.json();
+
+  const context = await browser.newContext({ baseURL });
+  try {
+    const member = await registerUsingApi(
+      context.request,
+      origin,
+      "HandoverMember",
+      password,
+    );
+    expect(member.status()).toBe(201);
+    sql(
+      "INSERT INTO team_members(team_id,user_id,role) SELECT teams.id, users.id, 'member' FROM teams JOIN users WHERE teams.tag_key = 'hand' AND users.username_key = 'handovermember'",
+    );
+    await page.goto(`/teams/${team.id}`);
+    await page
+      .getByLabel("New captain")
+      .selectOption({ label: "HandoverMember" });
+    await page.getByRole("button", { name: "Offer captaincy" }).click();
+    await expect(page.getByText(/^Offer sent\./)).toBeVisible();
+
+    const teammate = await context.newPage();
+    await teammate.goto("/teams");
+    await expect(
+      teammate.getByRole("heading", { name: "Captaincy offers" }),
+    ).toBeVisible();
+    await teammate.getByRole("button", { name: "Accept captaincy" }).click();
+    await expect(teammate).toHaveURL(`${origin}/teams/${team.id}`);
+    await expect(teammate.getByLabel("New captain")).toBeVisible();
+    await expect(
+      teammate.getByLabel("New captain").locator("option"),
+    ).toContainText(["Choose a roster member", "HandoverCaptain"]);
+  } finally {
+    await context.close();
+  }
+});

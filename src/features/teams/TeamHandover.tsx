@@ -1,0 +1,129 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import type { TeamDetails, TeamHandoverOffer } from "../../../shared/contracts";
+import { useSession } from "../../app/contexts";
+import { Alert, useAction } from "../../components/ui";
+import { useLocale } from "../../i18n";
+import { json, RequestError } from "../../lib/api";
+
+export function TeamHandover({ team }: { team: TeamDetails }) {
+  const { account, request } = useSession();
+  const { t } = useLocale();
+  const [nomineeId, setNominee] = useState("");
+  const action = useAction();
+  const members = team.members.filter((member) => member.role === "member");
+  if (
+    !(account?.id === team.captainId || (account?.isAdmin && team.frozen)) ||
+    !members.length
+  )
+    return null;
+  return (
+    <section className="home-block">
+      <h2 className="section-title">{t("handover.title")}</h2>
+      <form
+        className="form-stack"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void action.run(async () => {
+            await request(
+              `/teams/${team.id}/handover`,
+              json("POST", { nomineeId }),
+            );
+          }, "handover.sent");
+        }}
+      >
+        <label>
+          {t("handover.nominee")}
+          <select
+            required
+            value={nomineeId}
+            onChange={(event) => setNominee(event.target.value)}
+          >
+            <option value="">{t("handover.choose")}</option>
+            {members.map((member) => (
+              <option key={member.id} value={member.id}>
+                {member.username}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button
+          className="button button-secondary"
+          disabled={!nomineeId || action.busy}
+        >
+          {t("handover.offer")}
+        </button>
+      </form>
+      <Alert code={action.error} />
+      <Alert success code={action.success} />
+    </section>
+  );
+}
+
+export function TeamHandoverInbox() {
+  const { t } = useLocale();
+  const { request } = useSession();
+  const navigate = useNavigate();
+  const [offers, setOffers] = useState<TeamHandoverOffer[]>([]);
+  const [error, setError] = useState("");
+  const [revision, setRevision] = useState(0);
+  const action = useAction();
+  useEffect(() => {
+    const controller = new AbortController();
+    request<{ offers: TeamHandoverOffer[] }>("/me/team-handovers", {
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) {
+          setOffers(result.offers);
+          setError("");
+        }
+      })
+      .catch((failure) => {
+        if (!controller.signal.aborted)
+          setError(failure instanceof RequestError ? failure.code : "generic");
+      });
+    return () => controller.abort();
+  }, [request, revision]);
+
+  function decide(offer: TeamHandoverOffer, decision: "accept" | "decline") {
+    void action.run(async () => {
+      try {
+        await request(
+          `/me/team-handovers/${offer.id}/${decision}`,
+          json("POST"),
+        );
+        if (decision === "accept") navigate(`/teams/${offer.teamId}`);
+      } finally {
+        setRevision((value) => value + 1);
+      }
+    });
+  }
+
+  if (!offers.length) return <Alert code={error || action.error} />;
+  return (
+    <section className="home-block">
+      <h2 className="section-title">{t("handover.inbox")}</h2>
+      {offers.map((offer) => (
+        <div className="section-toolbar" key={offer.id}>
+          <span>{offer.teamName}</span>
+          <button
+            className="button"
+            disabled={action.busy}
+            onClick={() => decide(offer, "accept")}
+          >
+            {t("handover.accept")}
+          </button>
+          <button
+            className="button button-secondary"
+            disabled={action.busy}
+            onClick={() => decide(offer, "decline")}
+          >
+            {t("handover.decline")}
+          </button>
+        </div>
+      ))}
+      <Alert code={error || action.error} />
+    </section>
+  );
+}

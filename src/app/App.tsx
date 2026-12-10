@@ -446,7 +446,26 @@ export function ChatProvider({ children }: { children: ReactNode }) {
         setError("");
         failures = 0;
         if (selected && open) {
-          setMessages((current) => mergeMessages(current, result.messages));
+          const partner = result.conversations.find(
+            (item) => item.id === selected,
+          );
+          setMessages((current) => {
+            const merged = mergeMessages(current, result.messages);
+            return partner?.playerDeleted
+              ? merged.map((message) =>
+                  message.senderId === accountId || message.deleted
+                    ? message
+                    : {
+                        ...message,
+                        deleted: true,
+                        body: "",
+                        clientId: "",
+                        senderId: partner.player.id,
+                      },
+                )
+              : merged;
+          });
+          if (partner?.playerDeleted && reportTarget) setReportTarget(null);
           if (!latest.current) setHasMore(result.hasMore);
           const last = Math.max(
             latest.current,

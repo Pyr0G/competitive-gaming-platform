@@ -60,10 +60,22 @@ export function UnreadConversations({
           key={item.id}
           onClick={() => select(item.id)}
         >
-          <Avatar name={item.username} />
+          <Avatar
+            name={
+              item.playerDeleted ? t("privacy.deletedPlayer") : item.username
+            }
+          />
           <span>
-            <strong>{t("notifications.from", { name: item.username })}</strong>
-            {item.preview && <small>{item.preview}</small>}
+            <strong>
+              {t("notifications.from", {
+                name: item.playerDeleted
+                  ? t("privacy.deletedPlayer")
+                  : item.username,
+              })}
+            </strong>
+            {(item.playerDeleted || item.preview) && (
+              <small>{item.preview ?? t("privacy.deletedMessage")}</small>
+            )}
           </span>
           <ChevronRight size={18} />
         </button>
