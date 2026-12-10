@@ -1,0 +1,4 @@
+.game-accounts-slot {
+  display: grid;
+  gap: var(--cgp-space-3);
+}

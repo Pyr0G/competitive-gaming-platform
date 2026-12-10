@@ -18,6 +18,9 @@ import { moderationEn, moderationPl } from "./moderation";
 import { competitionEn, competitionPl } from "./competition";
 import { extModerationEn, extModerationPl } from "./ext-moderation";
 import { extCompetitionEn, extCompetitionPl } from "./ext-competition";
+import { proCoreEn, proCorePl } from "./pro-core";
+import { extGameAccountsEn, extGameAccountsPl } from "./ext-game-accounts";
+import { extCheckinEn, extCheckinPl } from "./ext-checkin";
 
 const en = {
   ...accountEmailEn,
@@ -31,6 +34,9 @@ const en = {
   ...competitionEn,
   ...extModerationEn,
   ...extCompetitionEn,
+  ...proCoreEn,
+  ...extGameAccountsEn,
+  ...extCheckinEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -649,6 +655,9 @@ const pl: Record<keyof typeof en, string> = {
   ...competitionPl,
   ...extModerationPl,
   ...extCompetitionPl,
+  ...proCorePl,
+  ...extGameAccountsPl,
+  ...extCheckinPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",
