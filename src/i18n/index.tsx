@@ -236,6 +236,8 @@ const en = {
   "admin.noPendingTeams": "No teams waiting for approval.",
   "draft.continueTeam": "Finish creating your team after sign-in.",
   "draft.continueRecruit": "Finish your listing after sign-in.",
+  "error.draft_storage":
+    "Your browser could not save this draft. Your entries are still in this form. Allow session storage and try again.",
   "recruitment.demoBadge": "Demo board",
   "recruitment.demo.teamMeta": "Team · {role} · Level {level}",
   "recruitment.demo.playerMeta": "Player · {role} · Level {level}",
@@ -836,6 +838,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.noPendingTeams": "Brak drużyn do zatwierdzenia.",
   "draft.continueTeam": "Dokończysz tworzenie drużyny po zalogowaniu.",
   "draft.continueRecruit": "Dokończysz ogłoszenie po zalogowaniu.",
+  "error.draft_storage":
+    "Nie udało się zapisać szkicu w przeglądarce. Twoje dane są nadal w formularzu. Zezwól na zapis danych sesji i spróbuj ponownie.",
   "recruitment.demoBadge": "Tablica demo",
   "recruitment.demo.teamMeta": "Drużyna · {role} · Poziom {level}",
   "recruitment.demo.playerMeta": "Gracz · {role} · Poziom {level}",

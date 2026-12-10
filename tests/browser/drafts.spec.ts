@@ -127,3 +127,66 @@ test("keeps only the requested draft and discards it when the owner signs out fr
   await expect(team.getByLabel(/^Team name/)).toHaveValue("");
   await expect(team.getByLabel(/^Tag/)).toHaveValue("");
 });
+
+test("keeps failed guest drafts editable and completes signed-in team creation with storage denied", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "sessionStorage", {
+      get() {
+        throw new DOMException("Session storage is disabled.", "SecurityError");
+      },
+    });
+  });
+  await page.goto("/recruitment");
+  await page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create listing" })
+    .click();
+  const listing = page.getByRole("dialog", { name: "Create listing" });
+  await listing.getByLabel("Description").fill("Available on weekends.");
+  await listing.getByRole("button", { name: "Create listing" }).click();
+  await expect(listing.getByRole("alert")).toContainText(
+    "Your browser could not save this draft",
+  );
+  await expect(listing.getByLabel("Description")).toHaveValue(
+    "Available on weekends.",
+  );
+  await listing.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(listing).toHaveCount(0);
+
+  await page.goto("/teams");
+  const openTeam = page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create team" });
+  await openTeam.click();
+  const team = page.getByRole("dialog", { name: "Create team" });
+  await team.getByLabel(/^Team name/).fill("Storage Free Team");
+  await team.getByLabel(/^Tag/).fill("SFT");
+  await team.getByRole("button", { name: "Create team" }).click();
+  await expect(team.getByRole("alert")).toContainText(
+    "Your browser could not save this draft",
+  );
+  await expect(team.getByLabel(/^Team name/)).toHaveValue("Storage Free Team");
+  await page.keyboard.press("Escape");
+  await expect(team).toHaveCount(0);
+
+  await page.goto("/register");
+  await register(page, "StorageFreeCaptain", "Synthetic storage password 42!");
+  await expect(page).toHaveURL(/\/account$/);
+  await page.goto("/teams");
+  await openTeam.click();
+  await team.getByLabel(/^Team name/).fill("Storage Free Team");
+  await team.getByLabel(/^Tag/).fill("SFT");
+  await team.getByRole("button", { name: "Create team" }).click();
+  await expect(page).toHaveURL(/\/teams\/[a-f0-9-]+$/);
+  await expect(
+    page.getByRole("heading", { name: "Storage Free Team" }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Pending approval", { exact: true }),
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+});

@@ -9,7 +9,7 @@ import {
   readRecruitDraft,
   saveRecruitDraft,
 } from "../../lib/drafts";
-import { Dialog, PageHeading } from "../../components/ui";
+import { Alert, Dialog, PageHeading } from "../../components/ui";
 
 const demoListings = [
   {
@@ -205,10 +205,14 @@ function RecruitDialog({ close }: { close: () => void }) {
   const [role, setRole] = useState(draft?.role ?? "entry");
   const [level, setLevel] = useState(draft?.level ?? "6");
   const [description, setDescription] = useState(draft?.description ?? "");
+  const [storageError, setStorageError] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!account) {
-      saveRecruitDraft({ type, role, level, description });
+      if (!saveRecruitDraft({ type, role, level, description })) {
+        setStorageError("draft_storage");
+        return;
+      }
       navigate("/register?next=/recruitment");
       return;
     }
@@ -267,6 +271,7 @@ function RecruitDialog({ close }: { close: () => void }) {
             {t("recruitment.previewReady")}
           </p>
         )}
+        <Alert code={storageError} />
         <button
           className="button"
           type={account ? "button" : "submit"}

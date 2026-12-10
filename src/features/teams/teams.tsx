@@ -284,7 +284,10 @@ function CreateTeamDialog({
           : storedIcon;
       if (controller.signal.aborted || !isCurrentSession()) return;
       if (!account) {
-        saveTeamDraft({ name, tag, iconUrl: "", iconPixels });
+        if (!saveTeamDraft({ name, tag, iconUrl: "", iconPixels })) {
+          action.setError("draft_storage");
+          return;
+        }
         navigate("/register?next=/teams");
         return;
       }

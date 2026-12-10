@@ -43,8 +43,25 @@ export type RecruitDraft = {
   description: string;
 };
 
+function saveDraft(key: string, draft: TeamDraft | RecruitDraft) {
+  try {
+    sessionStorage.setItem(key, JSON.stringify(draft));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function clearDraft(key: string, accountId?: string) {
+  try {
+    sessionStorage.removeItem(draftKey(key, accountId));
+  } catch {
+    return;
+  }
+}
+
 export function saveTeamDraft(draft: TeamDraft) {
-  sessionStorage.setItem(teamKey, JSON.stringify(draft));
+  return saveDraft(teamKey, draft);
 }
 
 export function readTeamDraft(accountId?: string): TeamDraft | null {
@@ -68,11 +85,11 @@ export function readTeamDraft(accountId?: string): TeamDraft | null {
 }
 
 export function clearTeamDraft(accountId?: string) {
-  sessionStorage.removeItem(draftKey(teamKey, accountId));
+  clearDraft(teamKey, accountId);
 }
 
 export function saveRecruitDraft(draft: RecruitDraft) {
-  sessionStorage.setItem(recruitKey, JSON.stringify(draft));
+  return saveDraft(recruitKey, draft);
 }
 
 export function readRecruitDraft(accountId?: string): RecruitDraft | null {
@@ -94,5 +111,5 @@ export function readRecruitDraft(accountId?: string): RecruitDraft | null {
 }
 
 export function clearRecruitDraft(accountId?: string) {
-  sessionStorage.removeItem(draftKey(recruitKey, accountId));
+  clearDraft(recruitKey, accountId);
 }
