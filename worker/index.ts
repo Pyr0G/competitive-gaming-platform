@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
 import { adminRouter } from "./admin";
+import { adminOverviewRouter } from "./admin-overview";
 import { authRouter } from "./auth";
 import { accountEmailRouter } from "./account-email";
 import { accountExportRouter } from "./account-export";
@@ -14,8 +15,12 @@ import {
 } from "./core";
 import type { AppEnv } from "./core";
 import { demoRouter } from "./demo";
+import { checkinRouter } from "./ext-checkin";
+import { gameAccountsRouter } from "./ext-game-accounts";
 import { faceitRouter } from "./faceit";
+import { purgeIntegrationCache } from "./integrations";
 import { moderationRouter } from "./moderation";
+import { playerCardRouter } from "./player-card";
 import { postsRouter } from "./posts";
 import {
   privacyContactRouter,
@@ -65,8 +70,12 @@ app.route("/api", searchRouter);
 app.route("/api", socialRouter);
 app.route("/api", postsRouter);
 app.route("/api", moderationRouter);
+app.route("/api", playerCardRouter);
 app.route("/api", teamsRouter);
+app.route("/api", adminOverviewRouter);
 app.route("/api", adminRouter);
+app.route("/api", gameAccountsRouter);
+app.route("/api", checkinRouter);
 app.route("/api", demoRouter);
 
 app.all("*", async (c) => {
@@ -92,5 +101,6 @@ app.onError((error, c) => {
 export default Object.assign(app, {
   async scheduled(_event: ScheduledController, env: AppEnv["Bindings"]) {
     await purgeExpiredPrivacyData(env.DB);
+    await purgeIntegrationCache(env.DB);
   },
 });
