@@ -205,6 +205,14 @@ it("disbands solo teams, freezes shared teams and requires a moderator offer acc
   expect((await offerTo(suspended, admin, member)).status).toBe(409);
   expect((await offerTo(suspended, admin, member, reason)).status).toBe(200);
   const [firstRecovery] = await offers(member);
+  await env.DB.prepare(
+    `CREATE TRIGGER reject_handover_decision BEFORE UPDATE OF outcome ON team_handover_outcomes
+    BEGIN SELECT RAISE(ABORT, 'Synthetic audit failure'); END`,
+  ).run();
+  expect((await decide(firstRecovery.id, member, "decline")).status).toBe(500);
+  expect(await offers(member)).toEqual([firstRecovery]);
+  expect((await audit())[0].handover?.outcome).toBe("pending");
+  await env.DB.prepare("DROP TRIGGER reject_handover_decision").run();
   expect((await decide(firstRecovery.id, member, "decline")).status).toBe(200);
   expect((await audit())[0]).toMatchObject({
     actorUsername: admin.account.username,
@@ -223,6 +231,7 @@ it("disbands solo teams, freezes shared teams and requires a moderator offer acc
     .bind(viewer.account.id)
     .run();
   expect((await withdraw(suspended, replacement.id, viewer)).status).toBe(200);
+  expect((await decide(replacement.id, member, "decline")).status).toBe(409);
   expect((await audit())[0]).toMatchObject({
     actorUsername: admin.account.username,
     handover: { decidedByUsername: viewer.account.username },

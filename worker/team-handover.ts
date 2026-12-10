@@ -26,22 +26,24 @@ const pageSize = 20;
 
 async function closeOffer(
   db: D1Database,
+  offerId: string,
   condition: string,
   bindings: string[],
   outcome: "declined" | "cancelled",
   actor: string,
 ) {
-  const [, removed] = await db.batch([
+  const [removed] = await db.batch([
     db
       .prepare(
-        `INSERT INTO team_handover_outcomes(offer_id, outcome, decided_by)
-      SELECT offer_id, ?, ? FROM team_handover_offers WHERE ${condition}
-      AND EXISTS (SELECT 1 FROM moderation_log WHERE handover_offer_id = team_handover_offers.offer_id)`,
+        `DELETE FROM team_handover_offers WHERE offer_id = ? AND ${condition}`,
       )
-      .bind(outcome, actor, ...bindings),
+      .bind(offerId, ...bindings),
     db
-      .prepare(`DELETE FROM team_handover_offers WHERE ${condition}`)
-      .bind(...bindings),
+      .prepare(
+        `UPDATE team_handover_outcomes SET outcome = ?, decided_by = ?
+      WHERE offer_id = ? AND changes() = 1 AND outcome = 'cancelled' AND decided_by IS NULL`,
+      )
+      .bind(outcome, actor, offerId),
   ]);
   if (!removed.meta.changes) fail(409, "CONFLICT");
 }
@@ -118,8 +120,9 @@ teamHandoverRouter.delete(
     await throttle(c, `team-handover:${actor}`, 30, 60);
     await closeOffer(
       c.env.DB,
-      `team_id = ? AND offer_id = ? AND EXISTS (SELECT 1 FROM teams WHERE teams.id = team_handover_offers.team_id AND ${canManage})`,
-      [teamId, offerId, actor, c.get("session").token_hash],
+      offerId,
+      `team_id = ? AND EXISTS (SELECT 1 FROM teams WHERE teams.id = team_handover_offers.team_id AND ${canManage})`,
+      [teamId, actor, c.get("session").token_hash],
       "cancelled",
       actor,
     );
@@ -164,8 +167,9 @@ teamHandoverRouter.post(
     if (decision === "decline") {
       await closeOffer(
         db,
-        `nominee_id = ? AND offer_id = ? AND EXISTS (SELECT 1 ${activeSessionSql})`,
-        [userId, offerId, userId, session],
+        offerId,
+        `nominee_id = ? AND EXISTS (SELECT 1 ${activeSessionSql})`,
+        [userId, userId, session],
         "declined",
         userId,
       );
