@@ -19,6 +19,7 @@ export const accountEmailEn = {
     "Choose a new password. You’ll use it the next time you sign in.",
   "email.passwordReset":
     "Your password has been reset. Sign in with your new password.",
+  "email.switchAccount": "Sign out of {username} to switch accounts",
   "email.resend": "Send another link",
   "email.confirm": "Confirm email address",
   "email.confirmHelp":
@@ -59,6 +60,7 @@ export const accountEmailPl: Record<keyof typeof accountEmailEn, string> = {
   "email.setPassword":
     "Wybierz nowe hasło, którego użyjesz przy następnym logowaniu.",
   "email.passwordReset": "Hasło zostało zmienione. Zaloguj się nowym hasłem.",
+  "email.switchAccount": "Wyloguj się z konta {username}, aby zmienić konto",
   "email.resend": "Wyślij link ponownie",
   "email.confirm": "Potwierdź adres e-mail",
   "email.confirmHelp":

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { beginSignup, inboxLink } from "./account-mail";
+import { beginSignup, inboxLink, registerUsingApi } from "./account-mail";
 
 async function skipToEmailForm(page: Page) {
   const main = page.getByRole("main");
@@ -17,7 +17,7 @@ test("changes a verified email and recovers the account using the new address", 
 }) => {
   const origin = new URL(baseURL!).origin;
   const oldEmail = "mailflow@example.com";
-  const newEmail = "new-mailflow@example.com";
+  const newEmail = "m".repeat(64) + "@example.com";
   const password = "Synthetic registration passphrase 42!";
   const replacement = "Synthetic replacement passphrase 42!";
   await page.goto("/register");
@@ -71,5 +71,52 @@ test("changes a verified email and recovers the account using the new address", 
   await page.getByLabel("Password", { exact: true }).fill(replacement);
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/account$/);
+  await page.setViewportSize({ width: 320, height: 640 });
   await expect(section).toContainText(newEmail);
+  const rightEdge = await section.evaluate(
+    (panel) => panel.getBoundingClientRect().left + panel.scrollWidth,
+  );
+  expect(rightEdge).toBeLessThanOrEqual(320);
+});
+
+test("switches from a signed-in account after recovering another account", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const owner = "RecoveredPlayer";
+  const current = "SignedInPlayer";
+  const email = owner.toLowerCase() + "@example.com";
+  const password = "Synthetic registration passphrase 42!";
+  const replacement = "Synthetic replacement passphrase 42!";
+  expect(
+    (await registerUsingApi(request, origin, owner, password)).status(),
+  ).toBe(201);
+  expect(
+    (await registerUsingApi(page.request, origin, current, password)).status(),
+  ).toBe(201);
+  const requested = await request.post("/api/auth/recovery/request", {
+    headers: { Origin: origin },
+    data: { email },
+  });
+  expect(requested.status()).toBe(202);
+
+  await page.goto(inboxLink(email, "recovery", origin));
+  await page.getByLabel(/^New password/).fill(replacement);
+  await page.getByLabel("Confirm password", { exact: true }).fill(replacement);
+  await page.getByRole("button", { name: "Reset password" }).click();
+  const switchAccount = page.getByRole("button", {
+    name: `Sign out of ${current} to switch accounts`,
+  });
+  await expect(switchAccount).toBeEnabled();
+  expect(await (await page.request.get("/api/auth/me")).json()).toMatchObject({
+    account: { username: current },
+  });
+  await switchAccount.click();
+  await expect(page).toHaveURL(/\/login$/);
+  await page.getByLabel("Username or email").fill(owner);
+  await page.getByLabel("Password", { exact: true }).fill(replacement);
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(page.getByRole("heading", { name: owner })).toBeVisible();
 });

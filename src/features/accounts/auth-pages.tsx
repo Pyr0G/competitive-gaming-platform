@@ -263,7 +263,7 @@ const linkPages = {
 
 export function EmailLinkPage({ kind }: { kind: LinkKind }) {
   const { t, preferences, language, locale } = useLocale();
-  const { account, authenticate, refreshSession } = useSession();
+  const { account, authenticate, refreshSession, logout } = useSession();
   const navigate = useNavigate();
   const location = useLocation();
   const post = usePageRequest();
@@ -271,6 +271,13 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
   const token = new URLSearchParams(location.hash.slice(1)).get("token") ?? "";
   const complete = !location.hash && location.state?.completed === kind;
   const page = linkPages[kind];
+  function signIntoRecoveredAccount() {
+    void action.run(() =>
+      logout(() =>
+        navigate("/login", { replace: true, state: { afterRecovery: true } }),
+      ),
+    );
+  }
   if (complete)
     return (
       <AuthCard title={page.title}>
@@ -278,6 +285,18 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
           success
           code={kind === "recovery" ? "email.passwordReset" : "email.confirmed"}
         />
+        {kind === "recovery" && account && (
+          <>
+            <Alert code={action.error} />
+            <button
+              className="button full-width"
+              disabled={action.busy}
+              onClick={signIntoRecoveredAccount}
+            >
+              {t("email.switchAccount", { username: account.username })}
+            </button>
+          </>
+        )}
         <p className="auth-switch">
           <Link
             to={account ? "/account" : "/login"}

@@ -38,7 +38,7 @@ export function AccountEmailSettings({ account }: { account: Account }) {
         <p>
           <strong>{t("email.verified")}</strong>
           <br />
-          {account.email}
+          <span className="user-content">{account.email}</span>
         </p>
       )}
       {editing ? (

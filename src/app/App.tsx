@@ -311,7 +311,7 @@ export function App() {
       window.removeEventListener("focus", focus);
     };
   }, [abortPending, cancelValidation, clearSession, revalidate]);
-  async function logout() {
+  async function logout(onSignedOut = () => navigate("/")) {
     if (loggingOut.current) return;
     const csrfToken = session.current.csrfToken;
     cancelValidation();
@@ -332,7 +332,7 @@ export function App() {
       )
         return;
       clearSession(true);
-      navigate("/");
+      onSignedOut();
     } catch (error) {
       if (
         !controller.signal.aborted &&
@@ -341,7 +341,7 @@ export function App() {
         error.code === "UNAUTHENTICATED"
       ) {
         clearSession(true);
-        navigate("/");
+        onSignedOut();
         return;
       }
       throw error;

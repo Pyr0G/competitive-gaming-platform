@@ -21,7 +21,7 @@ type Session = {
   updateAccount: (changes: AccountChanges) => void;
   captureSession: () => () => boolean;
   refreshSession: () => Promise<boolean>;
-  logout: () => Promise<void>;
+  logout: (onSignedOut?: () => void) => Promise<void>;
   requireLogin: (next?: string) => void;
 };
 export const SessionContext = createContext<Session>(null!);
