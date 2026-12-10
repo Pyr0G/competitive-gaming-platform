@@ -91,6 +91,10 @@ Once moderated submissions exist, use a rollback version that enforces the same 
 
 Apply migration `0012_team_game.sql` before publishing a Worker that reads team games. It adds a nullable column and preserves existing teams with an unknown game. Publish the matching interface and Worker together so the creation form and moderation queue send the selected game.
 
+### Team suspension and captain alerts
+
+Apply `0013_team_moderation.sql` and `0014_pending_team_alert_order.sql` before publishing the Worker and assets that use team suspension and captain alerts. Migration 0013 copies existing action records so approvals and rejections retain their team ID, name and tag after deletion. Migration 0014 updates the pending-alert index. Verify the upgrade on a disposable copy with approval history before rollout. Once teams have been suspended, any rollback Worker must enforce suspension on search, directory, profile and moderation status reads.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

@@ -23,7 +23,7 @@ Migration `0013_team_moderation.sql` adds three tables:
 | `team_alerts`     | Official alerts with a deadline and the captain's acknowledgement.       |
 | `moderation_log`  | Append-only history. It keeps the team name after the team is deleted.   |
 
-The migration also preserves existing approval and rejection history when a team is deleted. Apply it locally with `pnpm db:migrate`.
+The migration also preserves existing approval and rejection history when a team is deleted. Migration `0014_pending_team_alert_order.sql` indexes pending alerts in delivery order for existing and new databases. Apply the migrations locally with `pnpm db:migrate`.
 
 ## API
 
@@ -39,11 +39,11 @@ All administrator routes require a session of an administrator. Write routes als
 | `GET /api/admin/teams/:id/alerts`       | administrator | Alert history of one team              |
 | `GET /api/admin/moderation/log`         | administrator | Moderation log                         |
 | `GET /api/admin/bans`                   | administrator | Banned accounts                        |
-| `GET /api/me/team-alerts`               | signed in     | Alerts for teams the caller captains   |
+| `GET /api/me/team-alerts`               | signed in     | Pending alerts for the caller's teams  |
 | `POST /api/team-alerts/:id/acknowledge` | captain       | Confirm an alert once                  |
 | `GET /api/teams/:id/moderation`         | signed in     | Status of a team the caller can view   |
 
-Signed-in players can check approved teams. A captain can also check their own pending or rejected team, and administrators can check any team.
+Signed-in players can find and open approved teams that are active or under review. Suspension hides a team from general search and from other players' directory and profile views. Captains retain access to their own teams, and administrators can open any team from the moderation center. Restoring a team keeps its original approval status.
 
 ## Administrator access
 
