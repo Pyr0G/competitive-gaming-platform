@@ -1,10 +1,12 @@
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import type {
-  AdminPostsResponse,
-  Post,
-  PostResponse,
-  PostsResponse,
+import {
+  postCovers,
+  postTags,
+  type AdminPostsResponse,
+  type Post,
+  type PostResponse,
+  type PostsResponse,
 } from "../shared/contracts";
 import { postBannerUrl } from "../shared/post-banner";
 import {
@@ -30,6 +32,8 @@ interface PostRow {
   id: string;
   title: string;
   body: string;
+  tag: Post["tag"];
+  cover: Post["cover"];
   banner_url: string | null;
   author_username: string;
   created_at: string;
@@ -51,6 +55,8 @@ const postSchema = z
   .object({
     title: z.string().trim().min(1).max(120),
     body: z.string().trim().min(1).max(4000),
+    tag: z.enum(postTags).optional(),
+    cover: z.enum(postCovers).optional(),
     bannerUrl: bannerUrlSchema.optional(),
   })
   .strict();
@@ -62,6 +68,8 @@ function toPost(row: PostRow): Post {
     id: row.id,
     title: row.title,
     body: row.body,
+    tag: row.tag,
+    cover: row.cover,
     bannerUrl: postBannerUrl(row.banner_url) ?? null,
     authorUsername: row.author_username,
     createdAt: row.created_at,
@@ -69,10 +77,10 @@ function toPost(row: PostRow): Post {
   };
 }
 
-const listSql = `SELECT posts.id, posts.title, posts.body, posts.banner_url, author.username AS author_username, posts.created_at, posts.updated_at
+const listSql = `SELECT posts.id, posts.title, posts.body, posts.tag, posts.cover, posts.banner_url, author.username AS author_username, posts.created_at, posts.updated_at
   FROM posts JOIN retained_player_names author ON author.id = posts.author_id`;
 const postOrderSql = "ORDER BY posts.created_at DESC, posts.id DESC";
-const postReturningSql = `id, title, body, banner_url, (SELECT username FROM retained_player_names WHERE id = posts.author_id) AS author_username, created_at, updated_at`;
+const postReturningSql = `id, title, body, tag, cover, banner_url, (SELECT username FROM retained_player_names WHERE id = posts.author_id) AS author_username, created_at, updated_at`;
 
 function throttlePublicPosts(c: Context<AppEnv>) {
   return throttle(c, `posts:${c.get("account")?.id ?? requestKey(c)}`, 60, 60);
@@ -129,14 +137,16 @@ postsRouter.post(
     const id = newId();
     const created = now();
     const row = await c.env.DB.prepare(
-      `INSERT INTO posts (id, author_id, title, body, banner_url, created_at, updated_at)
-       SELECT ?, users.id, ?, ?, ?, ?, ? ${activeSessionSql} AND users.is_admin = 1
+      `INSERT INTO posts (id, author_id, title, body, tag, cover, banner_url, created_at, updated_at)
+       SELECT ?, users.id, ?, ?, ?, ?, ?, ?, ? ${activeSessionSql} AND users.is_admin = 1
        RETURNING ${postReturningSql}`,
     )
       .bind(
         id,
         body.title,
         body.body,
+        body.tag ?? "update",
+        body.cover ?? "hex",
         body.bannerUrl ?? null,
         created,
         created,
@@ -165,13 +175,15 @@ postsRouter.patch(
     const body = await readJson(c, postSchema);
     const updated = now();
     const row = await c.env.DB.prepare(
-      `UPDATE posts SET title = ?, body = ?,
+      `UPDATE posts SET title = ?, body = ?, tag = COALESCE(?, tag), cover = COALESCE(?, cover),
        banner_url = CASE WHEN ? THEN ? ELSE banner_url END, updated_at = ?
        WHERE id = ? AND EXISTS (${adminActorSql}) RETURNING ${postReturningSql}`,
     )
       .bind(
         body.title,
         body.body,
+        body.tag ?? null,
+        body.cover ?? null,
         body.bannerUrl === undefined ? 0 : 1,
         body.bannerUrl ?? null,
         updated,

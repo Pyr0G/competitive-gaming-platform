@@ -186,10 +186,22 @@ export interface AdminAction {
   createdAt: string;
 }
 
+export const postTags = [
+  "update",
+  "tournament",
+  "patch",
+  "announcement",
+] as const;
+export type PostTag = (typeof postTags)[number];
+export const postCovers = ["tactical", "hex", "arena", "radar"] as const;
+export type PostCover = (typeof postCovers)[number];
+
 export interface Post {
   id: string;
   title: string;
   body: string;
+  tag: PostTag;
+  cover: PostCover;
   bannerUrl: string | null;
   authorUsername: string;
   createdAt: string;
