@@ -26,15 +26,33 @@ privacyContactRouter.post("/privacy/requests", async (c) => {
 });
 
 export async function purgeExpiredPrivacyData(db: D1Database) {
-  await db.batch([
-    db.prepare(
-      "DELETE FROM reports WHERE id IN (SELECT id FROM expired_reports LIMIT 500)",
-    ),
-    db.prepare(
-      "DELETE FROM report_holds WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-    ),
-    db.prepare(
-      "DELETE FROM faceit_privacy_reservations WHERE sanction_user_id IS NULL AND expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now')",
-    ),
-  ]);
+  const batchSize = 500;
+  let pending = [
+    db
+      .prepare(
+        "DELETE FROM reports WHERE id IN (SELECT id FROM expired_reports LIMIT ?)",
+      )
+      .bind(batchSize),
+    db
+      .prepare(
+        `DELETE FROM report_holds WHERE report_id IN (
+        SELECT report_id FROM report_holds WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now') LIMIT ?
+      )`,
+      )
+      .bind(batchSize),
+    db
+      .prepare(
+        `DELETE FROM faceit_privacy_reservations WHERE player_id IN (
+        SELECT player_id FROM faceit_privacy_reservations
+        WHERE sanction_user_id IS NULL AND expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now') LIMIT ?
+      )`,
+      )
+      .bind(batchSize),
+  ];
+  while (pending.length) {
+    const results = await db.batch(pending);
+    pending = pending.filter(
+      (_, index) => results[index].meta.changes >= batchSize,
+    );
+  }
 }

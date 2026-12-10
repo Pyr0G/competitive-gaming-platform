@@ -36,6 +36,99 @@ describe("private account requests", () => {
 });
 
 describe("moderation evidence retention", () => {
+  it("removes a departed pair's history only after its last case expires", async () => {
+    const first = await legacyPlayer("DepartingFirst");
+    const second = await legacyPlayer("DepartingSecond");
+    const third = await legacyPlayer("DepartingThird");
+    const db = env.DB;
+    const conversation = db.prepare(
+      "INSERT INTO conversations(id,user_low,user_high) VALUES (?,?,?)",
+    );
+    await db.batch([
+      conversation.bind("with-case", ...[first, second].sort()),
+      conversation.bind("without-case", ...[first, third].sort()),
+      db
+        .prepare(
+          `INSERT INTO messages(conversation_id,sender_id,body,client_id) VALUES
+        ('with-case',?1,'Example evidence','reported'),
+        ('without-case',?1,'Example message','ordinary')`,
+        )
+        .bind(first),
+      db
+        .prepare(
+          `INSERT INTO reports(id,reporter_id,reported_user_id,conversation_id,message_id,reason,evidence_json)
+        SELECT 'case',?,sender_id,conversation_id,id,'Example report','[]' FROM messages WHERE client_id='reported'`,
+        )
+        .bind(second),
+    ]);
+    const erase = db.prepare(
+      "UPDATE users SET deleted_at=strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id=?",
+    );
+    await erase.bind(first).run();
+    expect(
+      await db.prepare("SELECT count(*) FROM conversations").first("count(*)"),
+    ).toBe(2);
+    await db.batch([erase.bind(second), erase.bind(third)]);
+    expect(await db.prepare("SELECT id FROM conversations").raw()).toEqual([
+      ["with-case"],
+    ]);
+    expect(
+      await db.prepare("SELECT conversation_id FROM messages").raw(),
+    ).toEqual([["with-case"]]);
+    await db
+      .prepare(
+        "UPDATE reports SET status='resolved',resolved_at='2000-01-01T00:00:00.000Z' WHERE id='case'",
+      )
+      .run();
+    await purgeExpiredPrivacyData(db);
+    expect(await db.prepare("SELECT id FROM conversations").raw()).toEqual([]);
+    expect(await db.prepare("SELECT id FROM messages").raw()).toEqual([]);
+    expect(await db.prepare("PRAGMA foreign_key_check").raw()).toEqual([]);
+  });
+
+  it("drains more than one batch of expired evidence in a single scheduled run", async () => {
+    const reporter = await legacyPlayer("BacklogReporter");
+    const sender = await legacyPlayer("BacklogSender");
+    const db = env.DB;
+    await db.batch([
+      db
+        .prepare(
+          "INSERT INTO conversations(id,user_low,user_high) VALUES ('backlog',?,?)",
+        )
+        .bind(...[reporter, sender].sort()),
+      db
+        .prepare(
+          `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM seq WHERE n<502)
+        INSERT INTO messages(conversation_id,sender_id,body,client_id)
+        SELECT 'backlog',?,'Example message',CAST(n AS TEXT) FROM seq`,
+        )
+        .bind(sender),
+      db
+        .prepare(
+          `INSERT INTO reports(id,reporter_id,reported_user_id,conversation_id,message_id,reason,evidence_json,status,resolved_at)
+        SELECT client_id,?,sender_id,conversation_id,id,'Example report','[]','resolved','2000-01-01T00:00:00.000Z'
+        FROM messages WHERE conversation_id='backlog'`,
+        )
+        .bind(reporter),
+      db.prepare(`INSERT INTO report_holds(report_id,reason,expires_at)
+        VALUES ('1','Active dispute',strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 day'))`),
+      db.prepare(`INSERT INTO faceit_privacy_reservations(player_id,expires_at)
+        SELECT id,'2000-01-01T00:00:00.000Z' FROM reports`),
+      db
+        .prepare(
+          "UPDATE faceit_privacy_reservations SET sanction_user_id=? WHERE player_id='1'",
+        )
+        .bind(sender),
+    ]);
+    await purgeExpiredPrivacyData(db);
+    expect(await db.prepare("SELECT id FROM reports").raw()).toEqual([["1"]]);
+    expect(
+      await db
+        .prepare("SELECT player_id FROM faceit_privacy_reservations")
+        .raw(),
+    ).toEqual([["1"]]);
+  });
+
   it("hides expired cases immediately and purges the snapshot, audit copy and elapsed hold", async () => {
     const a = await legacyPlayer("Reporter");
     const b = await legacyPlayer("Reported");
