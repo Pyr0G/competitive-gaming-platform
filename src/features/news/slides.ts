@@ -1,5 +1,5 @@
 import type { Post, PostsResponse } from "../../../shared/contracts";
-import { useLocale, type MessageKey } from "../../i18n";
+import { retainedPlayerName, useLocale, type MessageKey } from "../../i18n";
 import { showcaseNews, useCopy, useFormat } from "../showcase";
 import type { NewsTheme, ShowcaseNews } from "../showcase/types";
 import type { Slide } from "./NewsSlider";
@@ -19,7 +19,10 @@ export function useStorySlides() {
   const copy = useCopy();
   const format = useFormat();
   function fromPost(post: Post): Slide {
-    const meta = [date(post.createdAt), post.authorUsername];
+    const meta = [
+      date(post.createdAt),
+      retainedPlayerName(post.authorUsername, t),
+    ];
     if (post.updatedAt !== post.createdAt)
       meta.push(t("home.newsEdited", { date: date(post.updatedAt) }));
     return {

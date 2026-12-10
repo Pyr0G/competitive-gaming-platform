@@ -21,7 +21,7 @@ import {
   POST_BANNER_URL_MAX_LENGTH,
   postBannerUrl,
 } from "../../../shared/post-banner";
-import { useLocale } from "../../i18n";
+import { retainedPlayerName, useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
 import {
   Avatar,
@@ -424,7 +424,7 @@ export function AdminPage() {
                       <div>
                         <strong>{post.title}</strong>
                         <small>
-                          {post.authorUsername} · {date(post.createdAt)}
+                          {retainedPlayerName(post.authorUsername, t)} · {date(post.createdAt)}
                           {post.updatedAt !== post.createdAt
                             ? ` · ${t("admin.postEdited", { date: date(post.updatedAt) })}`
                             : ""}
@@ -525,10 +525,10 @@ export function AdminPage() {
                 <article className="report-card" key={report.id}>
                   <header>
                     <div>
-                      <strong>{report.reportedUsername}</strong>
+                      <strong>{retainedPlayerName(report.reportedUsername, t)}</strong>
                       <small>
                         {t("admin.reportedBy", {
-                          name: report.reporterUsername,
+                          name: retainedPlayerName(report.reporterUsername, t),
                         })}
                       </small>
                     </div>
@@ -596,7 +596,7 @@ export function AdminPage() {
                 {actions.map((item) => (
                   <tr key={item.id}>
                     <td>{t(actionLabels[item.action])}</td>
-                    <td>{item.actorUsername}</td>
+                    <td>{retainedPlayerName(item.actorUsername, t)}</td>
                     <td>
                       {item.team?.exists ? (
                         <Link to={`/teams/${item.team.id}`}>
@@ -605,7 +605,7 @@ export function AdminPage() {
                       ) : item.team ? (
                         `${item.team.name} [${item.team.tag}]`
                       ) : (
-                        item.targetUsername || t("common.none")
+                        item.targetUsername === null ? t("common.none") : retainedPlayerName(item.targetUsername, t)
                       )}
                     </td>
                     <td className="user-content">

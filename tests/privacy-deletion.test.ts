@@ -284,3 +284,32 @@ it("redacts chat history and notifications, keeps peer-authored messages and the
     ).json(),
   ).toMatchObject({ players: [] });
 });
+
+it("upgrades retained bylines from an existing database without rewriting live or erased users", async () => {
+  await reset();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 28));
+  const owner = await legacyPlayer("ArchivedAuthor");
+  const live = await legacyPlayer("CurrentAuthor");
+  await env.DB.prepare(
+    "UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+  )
+    .bind(owner)
+    .run();
+  const postId = crypto.randomUUID();
+  await env.DB.prepare(
+    "INSERT INTO posts(id,author_id,title,body) VALUES (?, ?, 'Archive', 'First article')",
+  )
+    .bind(postId, owner)
+    .run();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(28));
+  expect(await (await request("/posts/" + postId)).json()).toMatchObject({
+    post: { authorUsername: "" },
+  });
+  expect(
+    await env.DB.prepare(
+      "SELECT username FROM retained_player_names WHERE id = ?",
+    )
+      .bind(live)
+      .first("username"),
+  ).toBe("CurrentAuthor");
+});

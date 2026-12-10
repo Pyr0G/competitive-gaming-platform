@@ -69,10 +69,10 @@ function toPost(row: PostRow): Post {
   };
 }
 
-const listSql = `SELECT posts.id, posts.title, posts.body, posts.banner_url, users.username AS author_username, posts.created_at, posts.updated_at
-  FROM posts INNER JOIN users ON users.id = posts.author_id`;
+const listSql = `SELECT posts.id, posts.title, posts.body, posts.banner_url, author.username AS author_username, posts.created_at, posts.updated_at
+  FROM posts JOIN retained_player_names author ON author.id = posts.author_id`;
 const postOrderSql = "ORDER BY posts.created_at DESC, posts.id DESC";
-const postReturningSql = `id, title, body, banner_url, (SELECT username FROM users WHERE users.id = posts.author_id) AS author_username, created_at, updated_at`;
+const postReturningSql = `id, title, body, banner_url, (SELECT username FROM retained_player_names WHERE id = posts.author_id) AS author_username, created_at, updated_at`;
 
 function throttlePublicPosts(c: Context<AppEnv>) {
   return throttle(c, `posts:${c.get("account")?.id ?? requestKey(c)}`, 60, 60);

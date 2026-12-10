@@ -87,3 +87,28 @@ test("downloads the owner's JSON file, reviews deletion and signs out permanentl
     account: null,
   });
 });
+
+test("localizes an erased news author while preserving a matching legacy display name", async ({
+  page,
+}) => {
+  const author = "44444444-4444-4444-8444-444444444401";
+  const legacy = "44444444-4444-4444-8444-444444444402";
+  const deletedPost = "44444444-4444-4444-8444-444444444403";
+  const legacyPost = "44444444-4444-4444-8444-444444444404";
+  sql(`INSERT INTO users(id,username,username_key,email,email_key,password_hash) VALUES
+    ('${author}','FormerNewsWriter','formernewswriter','writer@example.com','writer@example.com','disabled'),
+    ('${legacy}','Deleted player','deleted player','legacy-writer@example.com','legacy-writer@example.com','disabled');
+    INSERT INTO posts(id,author_id,title,body) VALUES
+    ('${deletedPost}','${author}','Former author','First article.'), ('${legacyPost}','${legacy}','Current author','Second article.');
+    UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '${author}';`);
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      "cgp.preferences",
+      JSON.stringify({ language: "pl", region: "PL", timeZone: "UTC" }),
+    );
+  });
+  await page.goto("/news/post-" + deletedPost);
+  await expect(page.getByText(/Usunięty gracz/)).toBeVisible();
+  await page.goto("/news/post-" + legacyPost);
+  await expect(page.getByText(/Deleted player/)).toBeVisible();
+});

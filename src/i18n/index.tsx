@@ -1440,6 +1440,10 @@ export function LocaleProvider({ children }: { children: ReactNode }) {
 export function useLocale() {
   return useContext(Context);
 }
+export function retainedPlayerName(username: string, t: LocaleContext["t"]) {
+  return username === "" ? t("privacy.deletedPlayer") : username;
+}
+
 export function errorKey(code?: string): MessageKey {
   const aliases: Record<string, MessageKey> = {
     invalid_input: "error.invalid_request",

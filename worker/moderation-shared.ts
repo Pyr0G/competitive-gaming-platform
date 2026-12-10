@@ -93,7 +93,7 @@ export const alertSql = `SELECT team_alerts.id, team_alerts.team_id, teams.name 
   team_alerts.acknowledged_at, team_alerts.created_at, sender.username AS sender_username
   FROM team_alerts
   JOIN teams ON teams.id = team_alerts.team_id
-  JOIN users AS sender ON sender.id = team_alerts.sender_id`;
+  JOIN retained_player_names AS sender ON sender.id = team_alerts.sender_id`;
 
 export async function pendingTeamAlerts(db: D1Database, captainId: string) {
   const { results } = await db

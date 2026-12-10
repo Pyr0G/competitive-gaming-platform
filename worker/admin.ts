@@ -282,8 +282,8 @@ adminRouter.get("/admin/reports", async (c) => {
       reported.username AS reported_username, r.reason, r.status, r.evidence_json,
       r.resolution, r.created_at, r.resolved_at
     FROM reports r
-    JOIN users reporter ON reporter.id = r.reporter_id
-    JOIN users reported ON reported.id = r.reported_user_id
+    JOIN retained_player_names reporter ON reporter.id = r.reporter_id
+    JOIN retained_player_names reported ON reported.id = r.reported_user_id
     WHERE r.status = ?1 AND NOT EXISTS (SELECT 1 FROM expired_reports e WHERE e.id = r.id)
       AND (?2 = '' OR r.created_at < ?2 OR (r.created_at = ?2 AND r.id < ?3))
     ORDER BY r.created_at DESC, r.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
@@ -357,8 +357,8 @@ adminRouter.get("/admin/actions", async (c) => {
     SELECT a.id, actor.username AS actor_username, target.username AS target_username,
       a.team_id, a.team_name, a.team_tag, teams.id IS NOT NULL AS team_exists, a.action, a.reason, a.created_at
     FROM admin_actions a
-    JOIN users actor ON actor.id = a.actor_id
-    LEFT JOIN users target ON target.id = a.target_user_id
+    JOIN retained_player_names actor ON actor.id = a.actor_id
+    LEFT JOIN retained_player_names target ON target.id = a.target_user_id
     LEFT JOIN teams ON teams.id = a.team_id
     WHERE (?1 = 0 OR a.id < ?1) AND NOT EXISTS (SELECT 1 FROM expired_reports e WHERE e.id = a.report_id)
     ORDER BY a.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
