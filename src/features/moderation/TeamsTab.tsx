@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import {
   Ban,
@@ -10,7 +10,6 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import { useSession } from "../../app/contexts";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { Alert, Loading } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
@@ -19,7 +18,9 @@ import {
   type ModeratedTeam,
   type TeamStatus,
 } from "../../../shared/moderation";
-import { fetchTeams } from "./api";
+import { teamListPath } from "./api";
+import { useModerationList } from "./useModerationList";
+import { PageControls } from "./PageControls";
 import {
   AlertDialog,
   DeleteDialog,
@@ -37,54 +38,24 @@ export function TeamsTab({
   notify: (message: MessageKey) => void;
 }) {
   const { t } = useLocale();
-  const { request } = useSession();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<Filter>("all");
-  const [teams, setTeams] = useState<ModeratedTeam[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [more, setMore] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [revision, setRevision] = useState(0);
+  const page = useModerationList(teamListPath(query, status), "teams");
+  const { rows: teams, loading, error } = page;
   const [dialog, setDialog] = useState<{
     kind: DialogKind;
     team: ModeratedTeam;
   } | null>(null);
-  useEffect(() => {
-    let active = true;
-    fetchTeams(request, query, status, cursor)
-      .then((result) => {
-        if (!active) return;
-        setTeams((current) =>
-          cursor ? [...current, ...result.teams] : result.teams,
-        );
-        setMore(result.nextCursor);
-        setError("");
-        setLoading(false);
-      })
-      .catch((failure: { code?: string }) => {
-        if (!active) return;
-        setError(failure.code ?? "generic");
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [request, query, status, cursor, revision]);
-  function restart(next: () => void) {
-    setLoading(true);
-    setCursor(null);
-    next();
-  }
   function search(event: FormEvent) {
     event.preventDefault();
-    restart(() => setQuery(draft.trim().toLowerCase()));
+    setQuery(draft.trim().toLowerCase());
+    page.reset();
   }
   function finish(message: MessageKey) {
     setDialog(null);
     notify(message);
-    restart(() => setRevision((value) => value + 1));
+    page.reset();
   }
   const open = (kind: DialogKind, team: ModeratedTeam) =>
     setDialog({ kind, team });
@@ -107,7 +78,10 @@ export function TeamsTab({
               key={item}
               className={`chip${status === item ? " is-active" : ""}`}
               aria-pressed={status === item}
-              onClick={() => restart(() => setStatus(item))}
+              onClick={() => {
+                setStatus(item);
+                page.reset();
+              }}
             >
               {item === "all" ? t("mod.filter.all") : t(`mod.status.${item}`)}
             </button>
@@ -118,7 +92,7 @@ export function TeamsTab({
       {loading && teams.length === 0 ? (
         <Loading />
       ) : teams.length === 0 ? (
-        <p className="muted">{t("mod.empty")}</p>
+        !error && <p className="muted">{t("mod.empty")}</p>
       ) : (
         <div className="table-scroll">
           <table className="mod-table">
@@ -238,14 +212,7 @@ export function TeamsTab({
           </table>
         </div>
       )}
-      {more && (
-        <button
-          className="button button-secondary load-more"
-          onClick={() => setCursor(more)}
-        >
-          {t("common.more")}
-        </button>
-      )}
+      <PageControls {...page} />
       {dialog?.kind === "edit" && (
         <EditDialog
           team={dialog.team}
@@ -263,6 +230,7 @@ export function TeamsTab({
             team={dialog.team}
             close={() => setDialog(null)}
             done={finish}
+            refresh={page.reset}
           />
         )}
       {dialog?.kind === "alert" && (

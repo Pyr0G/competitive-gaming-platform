@@ -1467,6 +1467,69 @@ test("shows team decision failures and refreshes the queue after a stale decisio
   }
 });
 
+test("repeats an empty moderation search and retries the same action-log page", async ({
+  browser,
+}) => {
+  const moderator = await createUser(browser, "ListModerator");
+  try {
+    sql(`UPDATE users SET is_admin = 1 WHERE id = '${moderator.account.id}'`);
+    const { page } = moderator;
+    await page.goto("/admin/moderation");
+    const search = page.getByRole("searchbox", {
+      name: "Search teams by name or tag",
+    });
+    await search.fill("No matching moderation team");
+    await search.press("Enter");
+    const empty = page.getByText("No teams match these filters.");
+    await expect(empty).toBeVisible();
+    await search.press("Enter");
+    await expect(empty).toBeVisible();
+
+    let attempts = 0;
+    const entry = {
+      actorUsername: "Example moderator",
+      teamId: null,
+      teamExists: false,
+      teamName: "Former team",
+      action: "delete",
+      createdAt: "2026-01-01T10:00:00.000Z",
+    };
+    await page.route("**/api/admin/moderation/log*", async (route) => {
+      const cursor = new URL(route.request().url()).searchParams.get("cursor");
+      if (cursor === "2" && ++attempts === 1) {
+        await route.fulfill({
+          status: 503,
+          json: { error: { code: "SERVICE_UNAVAILABLE" } },
+        });
+        return;
+      }
+      const next = cursor === "2";
+      await route.fulfill({
+        json: {
+          entries: [
+            {
+              ...entry,
+              id: next ? 1 : 2,
+              reason: next ? "Older action" : "Recent action",
+            },
+          ],
+          nextCursor: next ? null : "2",
+        },
+      });
+    });
+    await page.getByRole("button", { name: "Action log" }).click();
+    await page.getByRole("button", { name: "Load more" }).click();
+    await page.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByText("Older action", { exact: true })).toBeVisible();
+    await expect(page.getByText("Recent action", { exact: true })).toHaveCount(
+      1,
+    );
+    expect(attempts).toBe(2);
+  } finally {
+    await moderator.context.close();
+  }
+});
+
 test("delivers the selected alert deadline to the captain and accepts acknowledgement", async ({
   browser,
 }) => {
@@ -1490,7 +1553,10 @@ test("delivers the selected alert deadline to the captain and accepts acknowledg
     const message = await dialog
       .getByLabel("Message to the captain")
       .inputValue();
-    expect(message).toContain("by the response deadline");
+    expect(message).toContain("review the roster on your team profile");
+    expect(message).toContain(
+      "acknowledge this notice by the response deadline",
+    );
     await dialog.getByRole("button", { name: "Send official alert" }).click();
     await expect(dialog).toHaveCount(0);
 

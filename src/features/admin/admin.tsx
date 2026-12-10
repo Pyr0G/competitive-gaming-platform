@@ -353,10 +353,18 @@ export function AdminPage() {
                   {users.map((user) => (
                     <tr key={user.id}>
                       <td>
-                        <Link className="table-user" to={`/players/${user.id}`}>
+                        <span className="table-user">
                           <Avatar name={user.username} />
-                          <strong>{user.username}</strong>
-                        </Link>
+                          <strong>
+                            {user.bannedAt ? (
+                              user.username
+                            ) : (
+                              <Link to={`/players/${user.id}`}>
+                                {user.username}
+                              </Link>
+                            )}
+                          </strong>
+                        </span>
                       </td>
                       <td>
                         <span
@@ -590,10 +598,12 @@ export function AdminPage() {
                     <td>{t(actionLabels[item.action])}</td>
                     <td>{item.actorUsername}</td>
                     <td>
-                      {item.team ? (
+                      {item.team?.exists ? (
                         <Link to={`/teams/${item.team.id}`}>
                           {item.team.name} [{item.team.tag}]
                         </Link>
+                      ) : item.team ? (
+                        `${item.team.name} [${item.team.tag}]`
                       ) : (
                         item.targetUsername || t("common.none")
                       )}

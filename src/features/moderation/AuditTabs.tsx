@@ -1,42 +1,13 @@
-import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { useSession } from "../../app/contexts";
 import { Alert, Avatar, Loading } from "../../components/ui";
 import { useLocale } from "../../i18n";
-import type {
-  BannedUser,
-  ModerationLogEntry,
-} from "../../../shared/moderation";
-import { fetchBans, fetchLog } from "./api";
+import { useModerationList } from "./useModerationList";
+import { PageControls } from "./PageControls";
 
 export function LogTab() {
   const { t, date } = useLocale();
-  const { request } = useSession();
-  const [entries, setEntries] = useState<ModerationLogEntry[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [more, setMore] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    fetchLog(request, cursor)
-      .then((result) => {
-        if (!active) return;
-        setEntries((current) =>
-          cursor ? [...current, ...result.entries] : result.entries,
-        );
-        setMore(result.nextCursor);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setError("generic");
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [request, cursor]);
+  const page = useModerationList("/admin/moderation/log", "entries");
+  const { rows: entries, loading, error } = page;
   if (loading && entries.length === 0) return <Loading />;
   return (
     <>
@@ -52,7 +23,7 @@ export function LogTab() {
             </span>
             <div>
               <strong>
-                {entry.teamId ? (
+                {entry.teamId && entry.teamExists ? (
                   <Link to={`/teams/${entry.teamId}`}>{entry.teamName}</Link>
                 ) : (
                   entry.teamName
@@ -70,46 +41,15 @@ export function LogTab() {
           </li>
         ))}
       </ul>
-      {more && (
-        <button
-          className="button button-secondary load-more"
-          onClick={() => setCursor(more)}
-        >
-          {t("common.more")}
-        </button>
-      )}
+      <PageControls {...page} />
     </>
   );
 }
 
 export function BansTab() {
   const { t, date } = useLocale();
-  const { request } = useSession();
-  const [users, setUsers] = useState<BannedUser[]>([]);
-  const [cursor, setCursor] = useState<string | null>(null);
-  const [more, setMore] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    fetchBans(request, cursor)
-      .then((result) => {
-        if (!active) return;
-        setUsers((current) =>
-          cursor ? [...current, ...result.users] : result.users,
-        );
-        setMore(result.nextCursor);
-        setLoading(false);
-      })
-      .catch(() => {
-        if (!active) return;
-        setError("generic");
-        setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [request, cursor]);
+  const page = useModerationList("/admin/bans", "users");
+  const { rows: users, loading, error } = page;
   if (loading && users.length === 0) return <Loading />;
   return (
     <>
@@ -122,9 +62,7 @@ export function BansTab() {
           <li key={user.id}>
             <Avatar name={user.username} />
             <div>
-              <strong>
-                <Link to={`/players/${user.id}`}>{user.username}</Link>
-              </strong>
+              <strong>{user.username}</strong>
               <p>{user.banReason ?? t("mod.bans.noReason")}</p>
               <small>
                 {t("mod.bans.since", {
@@ -138,14 +76,7 @@ export function BansTab() {
           </li>
         ))}
       </ul>
-      {more && (
-        <button
-          className="button button-secondary load-more"
-          onClick={() => setCursor(more)}
-        >
-          {t("common.more")}
-        </button>
-      )}
+      <PageControls {...page} />
       <p>
         <Link to="/admin">{t("mod.bans.manage")}</Link>
       </p>

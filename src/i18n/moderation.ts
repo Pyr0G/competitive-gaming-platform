@@ -22,14 +22,6 @@ export const moderationEn = {
   "alert.deadline": "Time to respond",
   "alert.hours": "{count} hours",
   "alert.send": "Send alert",
-  "alert.tpl.rename":
-    "Team name change required within 24 hours, otherwise the team may be banned.",
-  "alert.tpl.logo":
-    "Crest or logo change required within 24 hours, otherwise the team may be banned.",
-  "alert.tpl.roster":
-    "Complete the roster to five players within 48 hours to stay eligible for events.",
-  "alert.tpl.conduct":
-    "Conduct warning. Another violation will result in a ban for the team.",
   "alert.official": "Official CGP moderation notice · {team}",
   "alert.sent": "Sent {date}",
   "alert.remaining": "{hours} h {minutes} min left",
@@ -71,14 +63,6 @@ export const moderationPl: Record<keyof typeof moderationEn, string> = {
   "alert.deadline": "Czas na reakcję",
   "alert.hours": "{count} godz.",
   "alert.send": "Wyślij alert",
-  "alert.tpl.rename":
-    "Wymagana zmiana nazwy drużyny w ciągu 24 godzin, w przeciwnym razie grozi ban.",
-  "alert.tpl.logo":
-    "Wymagana zmiana herbu lub logo w ciągu 24 godzin, w przeciwnym razie grozi ban.",
-  "alert.tpl.roster":
-    "Uzupełnij skład do pięciu graczy w ciągu 48 godzin, aby zachować prawo do udziału w wydarzeniach.",
-  "alert.tpl.conduct":
-    "Ostrzeżenie za zachowanie. Kolejne naruszenie skutkuje banem drużyny.",
   "alert.official": "Oficjalne ostrzeżenie moderacji CGP · {team}",
   "alert.sent": "Wysłano {date}",
   "alert.remaining": "Pozostało {hours} godz. {minutes} min",

@@ -35,17 +35,17 @@ export const extModerationEn = {
   "mod.field.message": "Message to the captain",
   "mod.field.deadline": "Time to respond",
   "mod.hours": "{count} hours",
-  "mod.template.rename": "Name change required",
-  "mod.template.logo": "Crest change required",
-  "mod.template.roster": "Complete the roster",
+  "mod.template.rename": "Team name review",
+  "mod.template.logo": "Crest review",
+  "mod.template.roster": "Roster review",
   "mod.template.conduct": "Conduct warning",
   "mod.template.custom": "Custom message",
   "mod.preset.rename":
-    "Change the team name by the response deadline to avoid a team ban.",
+    "Please review the name on your team profile and acknowledge this notice by the response deadline.",
   "mod.preset.logo":
-    "Change the team crest or logo by the response deadline to avoid a team ban.",
+    "Please review the crest on your team profile and acknowledge this notice by the response deadline.",
   "mod.preset.roster":
-    "Complete the five-player roster by the response deadline to stay eligible for events.",
+    "Please review the roster on your team profile and acknowledge this notice by the response deadline.",
   "mod.preset.conduct":
     "Conduct warning. Another violation will result in a ban for the team.",
   "mod.preset.custom": "",
@@ -124,17 +124,17 @@ export const extModerationPl: Record<keyof typeof extModerationEn, string> = {
   "mod.field.message": "Wiadomość do kapitana",
   "mod.field.deadline": "Czas na reakcję",
   "mod.hours": "{count} godz.",
-  "mod.template.rename": "Wymagana zmiana nazwy",
-  "mod.template.logo": "Wymagana zmiana herbu",
-  "mod.template.roster": "Uzupełnij skład",
+  "mod.template.rename": "Weryfikacja nazwy drużyny",
+  "mod.template.logo": "Weryfikacja herbu",
+  "mod.template.roster": "Weryfikacja składu",
   "mod.template.conduct": "Ostrzeżenie za zachowanie",
   "mod.template.custom": "Własna wiadomość",
   "mod.preset.rename":
-    "Zmień nazwę drużyny we wskazanym terminie, aby uniknąć bana.",
+    "Sprawdź nazwę na profilu swojej drużyny i potwierdź odczytanie tej wiadomości we wskazanym terminie.",
   "mod.preset.logo":
-    "Zmień herb lub logo drużyny we wskazanym terminie, aby uniknąć bana.",
+    "Sprawdź herb na profilu swojej drużyny i potwierdź odczytanie tej wiadomości we wskazanym terminie.",
   "mod.preset.roster":
-    "Uzupełnij skład do pięciu graczy we wskazanym terminie, aby zachować prawo do udziału w wydarzeniach.",
+    "Sprawdź skład na profilu swojej drużyny i potwierdź odczytanie tej wiadomości we wskazanym terminie.",
   "mod.preset.conduct":
     "Ostrzeżenie za zachowanie. Kolejne naruszenie skutkuje banem drużyny.",
   "mod.preset.custom": "",
