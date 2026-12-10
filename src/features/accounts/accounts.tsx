@@ -1,20 +1,18 @@
 import {
   createContext,
   useContext,
-  useEffect,
-  useRef,
   useState,
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
-import { ArrowUpRight, Globe2, LoaderCircle, Shield } from "lucide-react";
-import type { Account, AuthResponse } from "../../../shared/contracts";
+import { Link, useNavigate } from "react-router-dom";
+import { ArrowUpRight, Globe2, Shield } from "lucide-react";
+import type { Account } from "../../../shared/contracts";
 import { json } from "../../lib/api";
 import { useLocale, type Preferences } from "../../i18n";
 import { useSession } from "../../app/contexts";
 import { Avatar, Alert, useAction, PageHeading } from "../../components/ui";
-import { BrandLogo } from "../../components/BrandLogo";
+import { AccountEmailSettings } from "./email-settings";
 import { FlagSelect, flagRegions } from "../../components/FlagSelect";
 import { GamingProfileForm } from "../players/gaming";
 import { FaceitSettings } from "../players/faceit";
@@ -36,206 +34,6 @@ export function AccountPreferencesProvider({
     <PreferenceEditsContext.Provider value={{ saved, markSaved }}>
       {children}
     </PreferenceEditsContext.Provider>
-  );
-}
-
-export function AuthPage({ register = false }: { register?: boolean }) {
-  const { t, preferences, language, locale } = useLocale();
-  const { request, authenticate, account, captureSession } = useSession();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
-  const next = params.get("next");
-  const destination =
-    next === "/teams" || next === "/recruitment" ? next : "/account";
-  const authSwitchPath = register ? "/login" : "/register";
-  const [values, setValues] = useState({
-    username: "",
-    email: "",
-    identifier: "",
-    password: "",
-    confirmation: "",
-  });
-  const action = useAction();
-  const pendingAuth = useRef<AbortController | null>(null);
-  useEffect(() => () => pendingAuth.current?.abort(), [register]);
-  useEffect(() => {
-    if (account) navigate(destination, { replace: true });
-  }, [account, destination, navigate]);
-  useEffect(() => {
-    function dismiss(event: KeyboardEvent) {
-      if (
-        event.key === "Escape" &&
-        !event.defaultPrevented &&
-        !event.isComposing &&
-        !document.querySelector("dialog[open]")
-      ) {
-        event.preventDefault();
-        navigate("/");
-      }
-    }
-    window.addEventListener("keydown", dismiss);
-    return () => window.removeEventListener("keydown", dismiss);
-  }, [navigate]);
-  function update(name: keyof typeof values, value: string) {
-    setValues((current) => ({ ...current, [name]: value }));
-  }
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (register && values.password !== values.confirmation) {
-      action.setError("password_mismatch");
-      return;
-    }
-    void action.run(async () => {
-      const isCurrentSession = captureSession();
-      const controller = new AbortController();
-      pendingAuth.current?.abort();
-      pendingAuth.current = controller;
-      const result = await request<AuthResponse>(
-        register ? "/auth/register" : "/auth/login",
-        {
-          ...json(
-            "POST",
-            register
-              ? {
-                  username: values.username,
-                  email: values.email,
-                  password: values.password,
-                  passwordConfirmation: values.confirmation,
-                  language,
-                  locale,
-                  timeZone:
-                    preferences.timeZone ||
-                    Intl.DateTimeFormat().resolvedOptions().timeZone,
-                }
-              : { identifier: values.identifier, password: values.password },
-          ),
-          signal: controller.signal,
-        },
-      );
-      if (controller.signal.aborted || !isCurrentSession()) return;
-      authenticate(result, destination);
-      setValues({
-        username: "",
-        email: "",
-        identifier: "",
-        password: "",
-        confirmation: "",
-      });
-    });
-  }
-  return (
-    <div className="auth-layout">
-      <section className="auth-card">
-        <Link to="/" className="auth-brand" aria-label={t("nav.home")}>
-          <BrandLogo variant="full" />
-        </Link>
-        <h1>{t(register ? "auth.register" : "auth.welcome")}</h1>
-        <p className="section-description">
-          {t(register ? "auth.registerHelp" : "auth.loginHelp")}
-        </p>
-        <form onSubmit={submit} className="form-stack">
-          {register ? (
-            <>
-              <label>
-                {t("auth.username")}
-                <input
-                  autoComplete="username"
-                  required
-                  minLength={3}
-                  maxLength={24}
-                  value={values.username}
-                  onChange={(event) => update("username", event.target.value)}
-                />
-                <small>{t("auth.usernameHint")}</small>
-              </label>
-              <label>
-                {t("auth.email")}
-                <input
-                  type="email"
-                  autoComplete="email"
-                  required
-                  maxLength={254}
-                  value={values.email}
-                  onChange={(event) => update("email", event.target.value)}
-                />
-                <small>{t("auth.emailHint")}</small>
-              </label>
-            </>
-          ) : (
-            <label>
-              {t("auth.identifier")}
-              <input
-                autoComplete="username"
-                required
-                maxLength={254}
-                value={values.identifier}
-                onChange={(event) => update("identifier", event.target.value)}
-              />
-            </label>
-          )}
-          <label>
-            {t("auth.password")}
-            <input
-              type="password"
-              autoComplete={register ? "new-password" : "current-password"}
-              pattern={register ? "[\\s\\S]{8,128}" : undefined}
-              required
-              value={values.password}
-              onChange={(event) => update("password", event.target.value)}
-            />
-            {register && <small>{t("auth.passwordHint")}</small>}
-          </label>
-          {register && (
-            <label>
-              {t("auth.confirm")}
-              <input
-                type="password"
-                autoComplete="new-password"
-                required
-                pattern="[\s\S]{8,128}"
-                value={values.confirmation}
-                onChange={(event) => update("confirmation", event.target.value)}
-              />
-            </label>
-          )}
-          {action.error === "password_mismatch" ? (
-            <p role="alert" className="alert alert-error">
-              {t("auth.mismatch")}
-            </p>
-          ) : (
-            <Alert code={action.error} />
-          )}
-          <button className="button full-width" disabled={action.busy}>
-            {action.busy ? (
-              <LoaderCircle size={17} className="spinner" />
-            ) : (
-              <ArrowUpRight size={17} />
-            )}
-            {t(
-              action.busy
-                ? register
-                  ? "auth.creating"
-                  : "auth.signingIn"
-                : register
-                  ? "auth.register"
-                  : "auth.login",
-            )}
-          </button>
-        </form>
-        <p className="auth-switch">
-          {t(register ? "auth.haveAccount" : "auth.needAccount")}{" "}
-          <Link
-            to={
-              destination === "/account"
-                ? authSwitchPath
-                : `${authSwitchPath}?next=${destination}`
-            }
-          >
-            {t(register ? "auth.login" : "auth.register")}
-          </Link>
-        </p>
-      </section>
-    </div>
   );
 }
 
@@ -416,11 +214,6 @@ export function AccountPage() {
               <small>{t("account.usernameHelp")}</small>
             </label>
             <label>
-              {t("auth.email")}
-              <input type="email" value={account!.email} readOnly />
-              <small>{t("account.emailPrivate")}</small>
-            </label>
-            <label>
               {t("account.bio")}
               <textarea
                 rows={5}
@@ -443,6 +236,10 @@ export function AccountPage() {
           </form>
         </section>
         <div className="account-side">
+          <AccountEmailSettings
+            key={account!.email + account!.emailVerified}
+            account={account!}
+          />
           <FaceitSettings />
           <GamingProfileForm />
           <section className="panel security-panel">

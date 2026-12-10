@@ -19,6 +19,7 @@ type Session = {
   authenticate: (result: AuthResponse, resumePath?: string) => void;
   updateAccount: (changes: AccountChanges) => void;
   captureSession: () => () => boolean;
+  refreshSession: () => Promise<boolean>;
   logout: () => Promise<void>;
   requireLogin: (next?: string) => void;
 };

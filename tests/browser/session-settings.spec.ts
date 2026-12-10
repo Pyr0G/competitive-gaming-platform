@@ -7,6 +7,7 @@ const user = {
   bio: "",
   createdAt: "2026-01-01T00:00:00.000Z",
   email: "fixture@example.com",
+  emailVerified: true,
   language: "en",
   locale: "en-GB",
   timeZone: "UTC",
@@ -88,7 +89,7 @@ test("discards a queued settings save when the session ends", async ({
 test("accepts a password of 128 supplementary Unicode characters", async ({
   page,
 }) => {
-  await page.goto("/register");
+  await page.goto(`/activate#token=${"0".repeat(64)}`);
   const password = page.getByLabel(/^Password/);
   const value = "🎮".repeat(128);
   await password.fill(value);

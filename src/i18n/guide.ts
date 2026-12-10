@@ -5,7 +5,7 @@ export const guideEn = {
   "guide.how.steps": "How CGP works",
   "guide.how.register": "Create an account",
   "guide.how.registerHelp":
-    "Choose a username, email address, and password. Accounts are usable immediately; your email stays private.",
+    "Open the activation link in your email, then choose a username and password. Your email stays private.",
   "guide.how.recruit": "Find players and teams",
   "guide.how.recruitHelp":
     "Explore listings by role, FACEIT level, and availability. Find a player or a team that fits your requirements.",
@@ -133,7 +133,7 @@ export const guidePl: Record<keyof typeof guideEn, string> = {
   "guide.how.steps": "Jak działa CGP",
   "guide.how.register": "Utwórz konto",
   "guide.how.registerHelp":
-    "Wybierz nazwę użytkownika, adres e-mail i hasło. Konto jest od razu aktywne, a adres e-mail pozostaje prywatny.",
+    "Otwórz link aktywacyjny z wiadomości e-mail, a następnie wybierz nazwę użytkownika i hasło. Twój adres e-mail pozostaje prywatny.",
   "guide.how.recruit": "Znajdź graczy i drużyny",
   "guide.how.recruitHelp":
     "Przeglądaj ogłoszenia według roli, poziomu FACEIT i dostępności. Znajdź gracza lub drużynę spełniającą Twoje wymagania.",

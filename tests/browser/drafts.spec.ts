@@ -1,17 +1,9 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function register(page: Page, username: string, password: string) {
-  await page.getByLabel(/^Username/).fill(username);
-  await page
-    .getByLabel(/^Email address/)
-    .fill(`${username.toLowerCase()}@example.com`);
-  await page.getByLabel(/^Password/).fill(password);
-  await page.getByLabel("Confirm password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-}
+import { expect, test } from "@playwright/test";
+import { register } from "./account-mail";
 
 test("resumes a guest team draft after signup and a recruitment draft after sign-in", async ({
   page,
+  context,
 }) => {
   const username = "DraftCaptain";
   const password = "Synthetic draft password 42!";
@@ -26,7 +18,10 @@ test("resumes a guest team draft after signup and a recruitment draft after sign
   await team.getByRole("group", { name: "Game" }).getByText("Valorant").click();
   await team.getByRole("button", { name: "Create team" }).click();
   await expect(page).toHaveURL(/\/register\?next=\/teams$/);
-  await register(page, username, password);
+  const mailTab = await context.newPage();
+  await register(page, username, password, "draftcaptain@example.com", mailTab);
+  await expect(mailTab).toHaveURL(/\/account$/);
+  await mailTab.close();
   await expect(page).toHaveURL(/\/teams$/);
   await expect(team.getByLabel(/^Team name/)).toHaveValue("Draft Roster");
   await expect(team.getByLabel(/^Tag/)).toHaveValue("DRFT");

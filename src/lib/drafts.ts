@@ -2,6 +2,37 @@ import { validTeamIcon } from "../../shared/team-icon";
 
 const teamKey = "cgp.draft.team";
 const recruitKey = "cgp.draft.recruit";
+const signupKey = "cgp.draft.signup";
+
+export function draftDestination(value: unknown) {
+  return value === "/teams" || value === "/recruitment" ? value : undefined;
+}
+
+export function rememberSignupDraft(email: string, destination?: string) {
+  try {
+    if (draftDestination(destination)) {
+      sessionStorage.setItem(
+        signupKey,
+        JSON.stringify({ email: email.trim().toLowerCase(), destination }),
+      );
+    } else {
+      sessionStorage.removeItem(signupKey);
+    }
+  } catch {
+    return;
+  }
+}
+
+export function takeSignupDraft(email: string) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(signupKey) || "null");
+    sessionStorage.removeItem(signupKey);
+    if (saved?.email === email.toLowerCase())
+      return draftDestination(saved.destination);
+  } catch {
+    return;
+  }
+}
 
 function draftKey(key: string, accountId?: string | null) {
   return accountId ? `${key}.${accountId}` : key;
