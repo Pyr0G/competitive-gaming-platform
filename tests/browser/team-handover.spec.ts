@@ -36,12 +36,20 @@ test("offers captaincy from the team profile and lets the nominee accept in Team
     sql(
       "INSERT INTO team_members(team_id,user_id,role) SELECT teams.id, users.id, 'member' FROM teams JOIN users WHERE teams.tag_key = 'hand' AND users.username_key = 'handovermember'",
     );
+    const teammate = await context.newPage();
+    await teammate.goto("/teams");
+    const inbox = teammate.getByRole("region", { name: "Captaincy offers" });
+    const refresh = inbox.getByRole("button", { name: "Refresh" });
+    const accept = inbox.getByRole("button", { name: "Accept captaincy" });
+    await expect(inbox.getByText("No pending captaincy offers.")).toBeVisible();
     await page.goto(`/teams/${team.id}`);
     await page
       .getByLabel("New captain")
       .selectOption({ label: "HandoverMember" });
     await page.getByRole("button", { name: "Offer captaincy" }).click();
     await expect(page.getByText(/^Offer sent\./)).toBeVisible();
+    await refresh.click();
+    await expect(accept).toBeVisible();
 
     await page.reload();
     const withdraw = page.getByRole("button", { name: "Withdraw offer" });
@@ -60,6 +68,9 @@ test("offers captaincy from the team profile and lets the nominee accept in Team
     ).toBeVisible();
     await withdraw.click();
     await expect(page.getByText("Offer withdrawn.")).toBeVisible();
+    await refresh.click();
+    await expect(inbox.getByText("No pending captaincy offers.")).toBeVisible();
+    await expect(accept).toHaveCount(0);
     await expect(
       page.getByRole("button", { name: "Withdraw offer" }),
     ).toHaveCount(0);
@@ -71,12 +82,8 @@ test("offers captaincy from the team profile and lets the nominee accept in Team
       page.getByRole("button", { name: "Withdraw offer" }),
     ).toBeVisible();
 
-    const teammate = await context.newPage();
-    await teammate.goto("/teams");
-    await expect(
-      teammate.getByRole("heading", { name: "Captaincy offers" }),
-    ).toBeVisible();
-    await teammate.getByRole("button", { name: "Accept captaincy" }).click();
+    await refresh.click();
+    await accept.click();
     await expect(teammate).toHaveURL(`${origin}/teams/${team.id}`);
     await expect(teammate.getByLabel("New captain")).toBeVisible();
     await expect(

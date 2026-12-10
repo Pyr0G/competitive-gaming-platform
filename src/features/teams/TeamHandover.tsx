@@ -200,23 +200,36 @@ export function TeamHandoverInbox() {
     });
   }
 
-  if (!offers.length && !error) return <Alert code={action.error} />;
   return (
-    <section className="home-block">
-      <h2 className="section-title">{t("handover.inbox")}</h2>
+    <section className="home-block" aria-labelledby="handover-inbox-title">
+      <div className="section-toolbar">
+        <h2 id="handover-inbox-title" className="section-title">
+          {t("handover.inbox")}
+        </h2>
+        <button
+          className="button button-secondary button-small"
+          disabled={loading || action.busy}
+          onClick={() => load(null)}
+        >
+          {t("common.refresh")}
+        </button>
+      </div>
+      {!offers.length && !error && (
+        <p role="status">{t(loading ? "common.loading" : "handover.empty")}</p>
+      )}
       {offers.map((offer) => (
         <div className="section-toolbar" key={offer.id}>
           <span>{offer.teamName}</span>
           <button
             className="button"
-            disabled={action.busy}
+            disabled={loading || action.busy}
             onClick={() => decide(offer, "accept")}
           >
             {t("handover.accept")}
           </button>
           <button
             className="button button-secondary"
-            disabled={action.busy}
+            disabled={loading || action.busy}
             onClick={() => decide(offer, "decline")}
           >
             {t("handover.decline")}
@@ -224,7 +237,7 @@ export function TeamHandoverInbox() {
         </div>
       ))}
       <Alert code={error || action.error} />
-      {(error || nextCursor) && (
+      {(error ? page.cursor : nextCursor) && (
         <button
           className="button button-secondary"
           disabled={loading || action.busy}

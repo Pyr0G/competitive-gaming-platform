@@ -19,6 +19,7 @@ export const communityEn = {
   "handover.sent":
     "Offer sent. The player can accept it on the Teams page. A new offer replaces the previous one.",
   "handover.inbox": "Captaincy offers",
+  "handover.empty": "No pending captaincy offers.",
   "handover.accept": "Accept captaincy",
   "handover.decline": "Decline",
   "teams.statTeams": "Teams",
@@ -76,6 +77,7 @@ export const communityPl: Record<keyof typeof communityEn, string> = {
   "handover.sent":
     "Wysłano propozycję. Gracz może ją przyjąć na stronie drużyn. Nowa propozycja zastępuje poprzednią.",
   "handover.inbox": "Propozycje objęcia funkcji kapitana",
+  "handover.empty": "Brak oczekujących propozycji objęcia funkcji kapitana.",
   "handover.accept": "Przyjmij funkcję kapitana",
   "handover.decline": "Odrzuć",
   "teams.statTeams": "Drużyny",
