@@ -6,7 +6,7 @@ This page describes the tournament, match, ranking and recruitment views that ar
 
 - `/tournaments`: featured live event, status and game filters, tournament cards and an upcoming schedule.
 - `/tournaments/:id`: overview, interactive bracket or group table, participating teams and matches grouped by state.
-- `/matches/:id`: scoreboard, per-map results and both rosters.
+- `/matches/:id`: a labeled sample scoreboard, series format, per-map results and both rosters.
 - `/rankings`: global or per-tournament table with search, game filter, sorting, rating sparklines and position movement.
 - `/recruitment`: guests can draft a listing before signing in. Administrators can filter sample listings, sort them by match score using a preferred rank, and save them in the browser.
 
@@ -14,8 +14,8 @@ This page describes the tournament, match, ranking and recruitment views that ar
 
 The logic lives in `src/features/competition/` and has no network access.
 
-- `bracket.ts` seeds teams by rating, builds a single-elimination bracket with byes or a round-robin table, and resolves winners with a rating-based decision seeded by a hash of the match id.
-- `matches.ts` turns a match id of the form `tournamentId~rN~mM` into a view with map results.
+- `bracket.ts` builds a single-elimination bracket from a fixed draw or rating-based seeds. In round robin, each pair meets once and a team plays at most once per round. An odd field gives one team a bye each round.
+- The ticker, tournament pages and scoreboards use the same match IDs, opponents, scores and status. Match URLs use the form `tournamentId~rN~mM`.
 - `lfg.ts` scores a listing against the chosen game, role, rank and kind. The score is capped at 100.
 - `trend.ts` produces rating series and movement for the sparklines.
 
