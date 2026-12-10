@@ -304,11 +304,6 @@ a.match-card:hover {
   letter-spacing: 0.12em;
 }
 
-.scoreboard-map {
-  margin: 0;
-  text-align: center;
-}
-
 .map-list {
   display: grid;
   gap: var(--cgp-space-2);

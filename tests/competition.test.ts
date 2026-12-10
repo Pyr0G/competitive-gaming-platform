@@ -1,19 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
-  bestOf,
   bracketSize,
   buildBracket,
   buildRoundRobin,
   decide,
-  isRoundRobin,
   matchId,
-  parseMatchId,
   seedOrder,
   seedTeams,
-  tournamentMatches,
 } from "../src/features/competition/bracket";
 import { matchScore, rankByScore } from "../src/features/competition/lfg";
-import { mapResults, resolveMatch } from "../src/features/competition/matches";
+import {
+  findTournamentSchedule,
+  mapResults,
+  resolveMatch,
+  showcaseMatches,
+} from "../src/features/competition/matches";
 import {
   movement,
   ratingSeries,
@@ -45,23 +46,6 @@ describe("bracket seeding", () => {
     expect(seeded[0]).toBe("nova-strike");
     expect(seeded.at(-1)).toBe("gamma-ray");
   });
-
-  it("parses formats", () => {
-    expect(bestOf("Double elimination · BO3")).toBe(3);
-    expect(bestOf("Swiss stage + playoffs")).toBe(1);
-    expect(isRoundRobin("Round robin · BO1")).toBe(true);
-    expect(isRoundRobin("Single elimination · BO1")).toBe(false);
-  });
-
-  it("builds and parses match identifiers", () => {
-    expect(matchId("winter-cup", 1, 0)).toBe("winter-cup~r2~m1");
-    expect(parseMatchId("winter-cup~r2~m1")).toEqual({
-      tournamentId: "winter-cup",
-      round: 1,
-      index: 0,
-    });
-    expect(parseMatchId("not a match")).toBeNull();
-  });
 });
 
 describe("live bracket", () => {
@@ -72,10 +56,10 @@ describe("live bracket", () => {
     expect(bracket.rounds.map((round) => round.length)).toEqual([4, 2, 1]);
   });
 
-  it("starts with seed one against seed eight", () => {
+  it("uses the published opening draw", () => {
     const [first] = bracket.rounds[0];
-    expect(first.a.teamId).toBe("nova-strike");
-    expect(first.b.teamId).toBe("gamma-ray");
+    expect(first.a.teamId).toBe("crimson-wolves");
+    expect(first.b.teamId).toBe("nova-strike");
   });
 
   it("finishes the first round and advances the winners", () => {
@@ -141,15 +125,34 @@ describe("provisional brackets", () => {
 describe("round robin", () => {
   const robin = buildRoundRobin(tournament("sunday-micro"));
 
-  it("schedules every pair once", () => {
-    expect(robin.matches).toHaveLength(6);
-    const pairs = new Set(
-      robin.matches.map((match) =>
-        [match.a.teamId, match.b.teamId].sort().join(),
-      ),
-    );
-    expect(pairs.size).toBe(6);
-  });
+  it.each([2, 3, 4, 5, 6, 7, 8])(
+    "schedules each pairing once without double-booking a team in a round of %i entrants",
+    (count) => {
+      const participants = Array.from({ length: count }, (_, i) => `team-${i}`);
+      const { matches } = buildRoundRobin({
+        ...tournament("sunday-micro"),
+        participants,
+      });
+      const pairs = new Set(
+        matches.map(({ a, b }) => [a.teamId, b.teamId].sort().join()),
+      );
+      expect(matches).toHaveLength((count * (count - 1)) / 2);
+      expect(pairs.size).toBe(matches.length);
+      const roundCount = count % 2 === 0 ? count - 1 : count;
+      for (let round = 0; round < roundCount; round++) {
+        const games = matches.filter((match) => match.round === round);
+        expect(games).toHaveLength(Math.floor(count / 2));
+        const teams = games.flatMap(({ a, b }) => [a.teamId, b.teamId]);
+        expect(new Set(teams).size).toBe(teams.length);
+        expect(
+          teams.every((id) => id !== null && participants.includes(id)),
+        ).toBe(true);
+        expect(games.map((match) => match.id)).toEqual(
+          games.map((_, i) => matchId("sunday-micro", round, i)),
+        );
+      }
+    },
+  );
 
   it("keeps one live match and one upcoming match", () => {
     const states = robin.matches.map((match) => match.state);
@@ -164,11 +167,6 @@ describe("round robin", () => {
     for (const row of robin.standings) expect(row.points).toBe(row.won * 3);
     const points = robin.standings.map((row) => row.points);
     expect(points).toEqual([...points].sort((a, b) => b - a));
-  });
-
-  it("is routed through the tournament match helper", () => {
-    expect(tournamentMatches(tournament("sunday-micro"))).toHaveLength(6);
-    expect(tournamentMatches(tournament("winter-cup"))).toHaveLength(7);
   });
 });
 
@@ -193,21 +191,76 @@ describe("decisions", () => {
 });
 
 describe("match pages", () => {
-  it("resolves featured and bracket matches", () => {
-    expect(resolveMatch("m1")).toMatchObject({
-      kind: "rounds",
-      state: "live",
-      label: "featured",
-    });
+  it("resolves exact fixture identifiers", () => {
     expect(resolveMatch("winter-cup~r3~m1")).toMatchObject({
-      kind: "maps",
       label: "final",
       bestOf: 3,
     });
     expect(resolveMatch("winter-cup~r1~m1")?.label).toBe("quarter");
     expect(resolveMatch("winter-cup~r9~m9")).toBeNull();
+    expect(resolveMatch("winter-cup~r01~m1")).toBeNull();
     expect(resolveMatch("unknown")).toBeNull();
   });
+
+  it("publishes the same scheduled series in the feed, tournament and scoreboard", () => {
+    const expectedIds: string[] = [];
+    for (const tournament of showcaseTournaments) {
+      const schedule = findTournamentSchedule(tournament.id)!;
+      expect(Boolean(schedule.robin)).toBe(tournament.format === "roundRobin");
+      expect(Boolean(schedule.bracket)).toBe(
+        tournament.format === "singleElimination",
+      );
+      for (const match of schedule.matches) {
+        const view = resolveMatch(match.id)!;
+        expect(view).toMatchObject({
+          tournamentId: tournament.id,
+          teamA: match.a.teamId,
+          teamB: match.b.teamId,
+          scoreA: match.a.score,
+          scoreB: match.b.score,
+          state: match.state,
+          bestOf: tournament.bestOf,
+        });
+        if (match.bye || !match.a.teamId || !match.b.teamId) continue;
+        if (match.state === "finished") {
+          expect(mapResults(view).at(-1)?.winner).toBe(
+            view.winner === view.teamA ? "a" : "b",
+          );
+        }
+        expectedIds.push(match.id);
+        const feed = showcaseMatches.find(({ id }) => id === match.id);
+        expect(feed).toMatchObject({
+          status: match.state,
+          teamA: match.a.teamId,
+          teamB: match.b.teamId,
+          scoreA: match.a.score,
+          scoreB: match.b.score,
+        });
+      }
+    }
+    expect(showcaseMatches.map(({ id }) => id)).toEqual(expectedIds);
+  });
+
+  it.each([
+    ["m1", "nova-strike", "crimson-wolves"],
+    ["m2", "iron-vanguard", "black-mamba"],
+    ["m3", "polar-echo", "neon-havoc"],
+    ["m4", "silent-forge", "orbital-kings"],
+    ["m5", "apex-rift", "pixel-reapers"],
+    ["m6", "dust-runners", "gamma-ray"],
+    ["m7", "nova-strike", "iron-vanguard"],
+    ["sunday-micro~r2~m3", "polar-echo", "pixel-reapers"],
+    ["sunday-micro~r2~m4", "neon-havoc", "apex-rift"],
+    ["sunday-micro~r3~m5", "neon-havoc", "pixel-reapers"],
+    ["sunday-micro~r3~m6", "apex-rift", "pixel-reapers"],
+  ])(
+    "keeps the original opponents behind the legacy %s link",
+    (id, teamA, teamB) => {
+      const match = resolveMatch(id)!;
+      expect([match.teamA, match.teamB].sort()).toEqual([teamA, teamB].sort());
+      expect(resolveMatch(match.id)).toBe(match);
+    },
+  );
 
   it("splits a finished series into maps that add up", () => {
     const match = resolveMatch("winter-cup~r1~m1")!;
@@ -217,7 +270,7 @@ describe("match pages", () => {
       match.scoreA!,
     );
     for (const map of maps) expect(Math.max(map.scoreA, map.scoreB)).toBe(13);
-    expect(mapResults(resolveMatch("m1")!)).toEqual([]);
+    expect(mapResults(resolveMatch("winter-cup~r3~m1")!)).toEqual([]);
   });
 });
 

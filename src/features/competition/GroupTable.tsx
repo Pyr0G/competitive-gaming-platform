@@ -1,17 +1,17 @@
 import { Link } from "react-router-dom";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
-import { useModerationMap } from "../preview/store";
-import { findShowcaseTeam } from "../showcase/teams";
+import { useShowcaseTeamLookup } from "../preview/store";
 import type { RoundRobin } from "./bracket";
 import { MatchCard } from "./MatchCard";
 
 export function GroupTable({ robin }: { robin: RoundRobin }) {
   const { t } = useLocale();
-  const moderation = useModerationMap();
-  const standings = robin.standings.filter(
-    (row) => !moderation[row.teamId]?.deleted,
-  );
+  const getTeam = useShowcaseTeamLookup();
+  const standings = robin.standings.flatMap((row) => {
+    const team = getTeam(row.teamId);
+    return team ? [{ row, team }] : [];
+  });
   return (
     <div className="group-stage">
       <section className="panel">
@@ -29,34 +29,30 @@ export function GroupTable({ robin }: { robin: RoundRobin }) {
               </tr>
             </thead>
             <tbody>
-              {standings.map((row, index) => {
-                const team = findShowcaseTeam(row.teamId);
-                if (!team) return null;
-                return (
-                  <tr key={row.teamId} className={index === 0 ? "is-top" : ""}>
-                    <td>
-                      <span className={`rank-place place-${index + 1}`}>
-                        {index + 1}
-                      </span>
-                    </td>
-                    <td>
-                      <Link to={`/teams/${team.id}`} className="rank-team">
-                        <TeamCrest name={team.name} tag={team.tag} size={30} />
-                        <strong>{team.name}</strong>
-                      </Link>
-                    </td>
-                    <td>{row.played}</td>
-                    <td>{row.won}</td>
-                    <td>{row.lost}</td>
-                    <td>
-                      {row.mapsFor}:{row.mapsAgainst}
-                    </td>
-                    <td>
-                      <b>{row.points}</b>
-                    </td>
-                  </tr>
-                );
-              })}
+              {standings.map(({ row, team }, index) => (
+                <tr key={row.teamId} className={index === 0 ? "is-top" : ""}>
+                  <td>
+                    <span className={`rank-place place-${index + 1}`}>
+                      {index + 1}
+                    </span>
+                  </td>
+                  <td>
+                    <Link to={`/teams/${team.id}`} className="rank-team">
+                      <TeamCrest name={team.name} tag={team.tag} size={30} />
+                      <strong>{team.name}</strong>
+                    </Link>
+                  </td>
+                  <td>{row.played}</td>
+                  <td>{row.won}</td>
+                  <td>{row.lost}</td>
+                  <td>
+                    {row.mapsFor}:{row.mapsAgainst}
+                  </td>
+                  <td>
+                    <b>{row.points}</b>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

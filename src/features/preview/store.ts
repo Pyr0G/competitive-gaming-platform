@@ -1,7 +1,7 @@
 import { useSession } from "../../app/contexts";
 import { createLocalStore } from "../../lib/local-store";
 import { findShowcaseTeam, showcaseTeams } from "../showcase/teams";
-import { showcaseMatches } from "../showcase/tournaments";
+import { showcaseMatches } from "../competition/matches";
 
 export type PreviewRole = "guest" | "captain" | "admin";
 
@@ -53,12 +53,23 @@ export function useModerationMap() {
   return moderationStore.use();
 }
 
-export function useVisibleShowcaseTeams(ids?: string[]) {
+export function useShowcaseTeamLookup() {
   const moderation = useModerationMap();
-  const teams = ids
-    ? ids.map(findShowcaseTeam).filter((team) => team !== undefined)
-    : showcaseTeams;
-  return teams.filter((team) => !moderation[team.id]?.deleted);
+  return (id: string | null) => {
+    const team = id ? findShowcaseTeam(id) : undefined;
+    if (!team) return undefined;
+    const edit = moderation[team.id];
+    if (edit?.deleted) return undefined;
+    if (!edit) return team;
+    return { ...team, name: edit.name ?? team.name, tag: edit.tag ?? team.tag };
+  };
+}
+
+export function useVisibleShowcaseTeams(ids?: string[]) {
+  const getTeam = useShowcaseTeamLookup();
+  return (ids ?? showcaseTeams.map((team) => team.id))
+    .map(getTeam)
+    .filter((team) => team !== undefined);
 }
 
 export function useShowcaseMatchVisibility() {

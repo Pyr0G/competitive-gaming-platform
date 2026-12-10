@@ -3,9 +3,8 @@ import { StatusBadge } from "../../components/art/StatusBadge";
 import { RankBadge } from "../../components/art/RankBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
-import { useShowcaseMatchVisibility } from "../preview/store";
+import { useShowcaseTeamLookup } from "../preview/store";
 import {
-  findShowcaseTeam,
   findShowcaseTournament,
   useFormat,
   type ShowcaseTeam,
@@ -65,9 +64,11 @@ export function MatchPage() {
   const { id = "" } = useParams();
   const { t } = useLocale();
   const format = useFormat();
-  const isVisible = useShowcaseMatchVisibility();
+  const getTeam = useShowcaseTeamLookup();
   const match = resolveMatch(id);
-  if (!match || !isVisible(match.teamA, match.teamB)) {
+  const teamA = getTeam(match?.teamA ?? null);
+  const teamB = getTeam(match?.teamB ?? null);
+  if (!match || (match.teamA && !teamA) || (match.teamB && !teamB)) {
     return (
       <div className="page-container section-page">
         <section className="panel">
@@ -79,22 +80,20 @@ export function MatchPage() {
       </div>
     );
   }
-  const teamA = match.teamA ? findShowcaseTeam(match.teamA) : undefined;
-  const teamB = match.teamB ? findShowcaseTeam(match.teamB) : undefined;
   const tournament = findShowcaseTournament(match.tournamentId);
   const maps = mapResults(match);
   return (
     <div className="page-container section-page match-page">
       <header className="scoreboard">
         <div className="scoreboard-meta">
+          <strong>{t("cmp.sampleMatch")}</strong>
           <StatusBadge status={statusOf(match)} />
           {tournament && (
             <Link to={`/tournaments/${tournament.id}`}>{tournament.name}</Link>
           )}
           <span className="muted">
             {t(`cmp.stage.${match.label}`, { number: match.round + 1 })}
-            {match.kind === "maps" &&
-              ` · ${t("cmp.bestOf", { count: match.bestOf })}`}
+            {` · ${t("cmp.bestOf", { count: match.bestOf })}`}
           </span>
           <span className="muted">{format.when(match.startsAt)}</span>
         </div>
@@ -111,11 +110,6 @@ export function MatchPage() {
             winner={match.winner !== null && match.winner === match.teamB}
           />
         </div>
-        {match.map && (
-          <p className="muted scoreboard-map">
-            {t("cmp.map")}: <b>{match.map}</b>
-          </p>
-        )}
       </header>
       {maps.length > 0 && (
         <section className="panel">

@@ -45,17 +45,8 @@ export interface RoundRobin {
 
 type TournamentInput = Pick<
   ShowcaseTournament,
-  "id" | "status" | "participants" | "format"
+  "id" | "status" | "participants" | "format" | "bestOf" | "openingDraw"
 >;
-
-export function bestOf(format: string) {
-  const found = /BO(\d)/i.exec(format);
-  return found ? Number(found[1]) : 1;
-}
-
-export function isRoundRobin(format: string) {
-  return /round robin/i.test(format);
-}
 
 export function ratingOf(teamId: string) {
   return findShowcaseTeam(teamId)?.rating ?? 1500;
@@ -99,16 +90,6 @@ export function matchId(tournamentId: string, round: number, index: number) {
   return `${tournamentId}~r${round + 1}~m${index + 1}`;
 }
 
-export function parseMatchId(id: string) {
-  const found = /^([a-z0-9-]+)~r(\d+)~m(\d+)$/.exec(id);
-  if (!found) return null;
-  return {
-    tournamentId: found[1],
-    round: Number(found[2]) - 1,
-    index: Number(found[3]) - 1,
-  };
-}
-
 function emptyMatch(
   tournamentId: string,
   round: number,
@@ -128,11 +109,13 @@ function emptyMatch(
 }
 
 export function buildBracket(tournament: TournamentInput): Bracket {
+  const size = bracketSize(tournament.participants.length);
   const seeded = seedTeams(tournament.participants);
-  const size = bracketSize(seeded.length);
-  const order = seedOrder(size);
+  const draw = tournament.openingDraw
+    ? tournament.participants
+    : seedOrder(size).map((seed) => seeded[seed - 1]);
   const total = Math.log2(size);
-  const maps = bestOf(tournament.format.en);
+  const maps = tournament.bestOf;
   const rounds: BracketMatch[][] = [];
   for (let round = 0; round < total; round++) {
     rounds.push(
@@ -142,8 +125,8 @@ export function buildBracket(tournament: TournamentInput): Bracket {
     );
   }
   rounds[0].forEach((match, index) => {
-    match.a.teamId = seeded[order[index * 2] - 1] ?? null;
-    match.b.teamId = seeded[order[index * 2 + 1] - 1] ?? null;
+    match.a.teamId = draw[index * 2] ?? null;
+    match.b.teamId = draw[index * 2 + 1] ?? null;
   });
   const played = tournament.status === "live" ? Math.max(0, total - 2) : 0;
   rounds.forEach((matches, round) => {
@@ -188,29 +171,37 @@ export function buildBracket(tournament: TournamentInput): Bracket {
 
 export function buildRoundRobin(tournament: TournamentInput): RoundRobin {
   const seeded = seedTeams(tournament.participants);
-  const maps = bestOf(tournament.format.en);
-  const pairs: [string, string][] = [];
-  for (let first = 0; first < seeded.length; first++)
-    for (let second = first + 1; second < seeded.length; second++)
-      pairs.push([seeded[first], seeded[second]]);
+  const rotation: (string | null)[] = [...seeded];
+  if (rotation.length % 2 !== 0) rotation.push(null);
+  const pairs: {
+    teamA: string;
+    teamB: string;
+    round: number;
+    index: number;
+  }[] = [];
+  for (let round = 0; round < rotation.length - 1; round++) {
+    let index = 0;
+    for (let slot = 0; slot < rotation.length / 2; slot++) {
+      const teamA = rotation[slot];
+      const teamB = rotation[rotation.length - 1 - slot];
+      if (teamA === null || teamB === null) continue;
+      pairs.push({ teamA, teamB, round, index: index++ });
+    }
+    rotation.splice(1, 0, rotation.pop()!);
+  }
   const finished =
     tournament.status === "live" ? Math.max(0, pairs.length - 2) : 0;
-  const matches = pairs.map(([teamA, teamB], index): BracketMatch => {
-    const match = emptyMatch(
-      tournament.id,
-      Math.floor(index / Math.max(1, seeded.length / 2)),
-      index,
-    );
-    match.id = matchId(tournament.id, match.round, index);
+  const matches = pairs.map(({ teamA, teamB, round, index }, position) => {
+    const match = emptyMatch(tournament.id, round, index);
     match.a.teamId = teamA;
     match.b.teamId = teamB;
-    if (index < finished) {
-      const result = decide(teamA, teamB, match.id, maps);
+    if (position < finished) {
+      const result = decide(teamA, teamB, match.id, tournament.bestOf);
       match.a.score = result.scoreA;
       match.b.score = result.scoreB;
       match.winner = result.winner;
       match.state = "finished";
-    } else if (tournament.status === "live" && index === finished) {
+    } else if (tournament.status === "live" && position === finished) {
       match.a.score = 0;
       match.b.score = 0;
       match.state = "live";
@@ -258,10 +249,13 @@ export function buildRoundRobin(tournament: TournamentInput): RoundRobin {
   return { tournamentId: tournament.id, matches, standings };
 }
 
-export function tournamentMatches(tournament: TournamentInput) {
-  return isRoundRobin(tournament.format.en)
-    ? buildRoundRobin(tournament).matches
-    : buildBracket(tournament).rounds.flat();
+export function tournamentSchedule(tournament: TournamentInput) {
+  if (tournament.format === "roundRobin") {
+    const robin = buildRoundRobin(tournament);
+    return { robin, bracket: null, matches: robin.matches };
+  }
+  const bracket = buildBracket(tournament);
+  return { robin: null, bracket, matches: bracket.rounds.flat() };
 }
 
 export function roundLabelKey(round: number, total: number) {

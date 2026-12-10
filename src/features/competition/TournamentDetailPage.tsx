@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { PageBanner } from "../../components/esports/PageBanner";
@@ -8,19 +8,9 @@ import {
   useVisibleShowcaseTeams,
 } from "../preview/store";
 import { TeamCard } from "../teams/TeamCard";
-import {
-  findShowcaseTournament,
-  gameLabels,
-  useCopy,
-  useFormat,
-} from "../showcase";
-import {
-  buildBracket,
-  buildRoundRobin,
-  isRoundRobin,
-  tournamentMatches,
-  type MatchState,
-} from "./bracket";
+import { gameLabels, useFormat } from "../showcase";
+import type { MatchState } from "./bracket";
+import { findTournamentSchedule } from "./matches";
 import { BracketView } from "./BracketView";
 import { GroupTable } from "./GroupTable";
 import { MatchCard } from "./MatchCard";
@@ -45,27 +35,14 @@ const groups: { state: MatchState; key: MessageKey }[] = [
 export function TournamentDetailPage() {
   const { id = "" } = useParams();
   const { t } = useLocale();
-  const copy = useCopy();
   const format = useFormat();
   const [tab, setTab] = useState<Tab>("overview");
-  const tournament = findShowcaseTournament(id);
-  const participants = useVisibleShowcaseTeams(tournament?.participants);
+  const schedule = findTournamentSchedule(id);
+  const participants = useVisibleShowcaseTeams(
+    schedule?.tournament.participants,
+  );
   const isMatchVisible = useShowcaseMatchVisibility();
-  const robin = useMemo(
-    () =>
-      tournament && isRoundRobin(tournament.format.en)
-        ? buildRoundRobin(tournament)
-        : null,
-    [tournament],
-  );
-  const bracket = useMemo(
-    () =>
-      tournament && !isRoundRobin(tournament.format.en)
-        ? buildBracket(tournament)
-        : null,
-    [tournament],
-  );
-  if (!tournament) {
+  if (!schedule) {
     return (
       <div className="page-container section-page">
         <section className="panel">
@@ -77,14 +54,19 @@ export function TournamentDetailPage() {
       </div>
     );
   }
-  const matches = tournamentMatches(tournament).filter(
+  const { tournament, robin, bracket } = schedule;
+  const formatLabel = t(`cmp.format.${tournament.format}`, {
+    count: tournament.bestOf,
+  });
+  const matches = schedule.matches.filter(
     (match) =>
       match.a.teamId &&
       match.b.teamId &&
       !match.bye &&
       isMatchVisible(match.a.teamId, match.b.teamId),
   );
-  const percent = Math.round((tournament.filled / tournament.slots) * 100);
+  const filled = tournament.participants.length;
+  const percent = Math.round((filled / tournament.slots) * 100);
   const action =
     tournament.status === "open"
       ? { to: "/teams", key: "home.ctaTeams" as const }
@@ -94,7 +76,7 @@ export function TournamentDetailPage() {
   return (
     <div className="page-container section-page tournament-detail">
       <PageBanner
-        eyebrow={`${gameLabels[tournament.game]} · ${t("tournaments.sampleFormat", { format: copy(tournament.format) })}`}
+        eyebrow={`${gameLabels[tournament.game]} · ${t("tournaments.sampleFormat", { format: formatLabel })}`}
         title={tournament.name}
         icon="trophy"
         tone={tournament.tone}
@@ -106,7 +88,7 @@ export function TournamentDetailPage() {
           },
           {
             label: t("tournaments.slots"),
-            value: `${tournament.filled}/${tournament.slots}`,
+            value: `${filled}/${tournament.slots}`,
           },
           {
             label: t("tournaments.starts"),
@@ -141,7 +123,7 @@ export function TournamentDetailPage() {
             <dl className="detail-facts">
               <div>
                 <dt>{t("cmp.format")}</dt>
-                <dd>{copy(tournament.format)}</dd>
+                <dd>{formatLabel}</dd>
               </div>
               <div>
                 <dt>{t("tournaments.starts")}</dt>
@@ -154,7 +136,7 @@ export function TournamentDetailPage() {
               <div>
                 <dt>{t("tournaments.slots")}</dt>
                 <dd>
-                  {tournament.filled}/{tournament.slots}
+                  {filled}/{tournament.slots}
                 </dd>
               </div>
             </dl>
@@ -163,7 +145,7 @@ export function TournamentDetailPage() {
               role="progressbar"
               aria-valuemin={0}
               aria-valuemax={tournament.slots}
-              aria-valuenow={tournament.filled}
+              aria-valuenow={filled}
               aria-label={t("tournaments.slots")}
             >
               <span style={{ width: `${percent}%` }} />

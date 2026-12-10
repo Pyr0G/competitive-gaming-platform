@@ -50,7 +50,7 @@ export function TournamentsPage() {
   );
   const freeSlots = showcaseTournaments
     .filter((item) => item.status === "open")
-    .reduce((sum, item) => sum + item.slots - item.filled, 0);
+    .reduce((sum, item) => sum + item.slots - item.participants.length, 0);
   return (
     <div className="page-container section-page">
       <PageBanner

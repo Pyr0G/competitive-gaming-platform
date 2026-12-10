@@ -1,18 +1,10 @@
 import { hashString } from "../../components/art/hash";
 import {
   findShowcaseTournament,
-  showcaseMatches,
+  showcaseTournaments,
 } from "../showcase/tournaments";
-import type { Game } from "../showcase/types";
-import {
-  bestOf,
-  buildBracket,
-  buildRoundRobin,
-  isRoundRobin,
-  parseMatchId,
-  roundLabelKey,
-  type MatchState,
-} from "./bracket";
+import type { Game, ShowcaseMatch } from "../showcase/types";
+import { roundLabelKey, tournamentSchedule, type MatchState } from "./bracket";
 
 export interface MatchView {
   id: string;
@@ -23,12 +15,10 @@ export interface MatchView {
   scoreB: number | null;
   winner: string | null;
   state: MatchState;
-  kind: "maps" | "rounds";
   bestOf: number;
   startsAt: string;
-  map: string | null;
   round: number;
-  label: "final" | "semi" | "quarter" | "round" | "group" | "featured";
+  label: "final" | "semi" | "quarter" | "round" | "group";
 }
 
 export interface MapResult {
@@ -43,48 +33,29 @@ const mapPools: Record<Game, string[]> = {
   valorant: ["Ascent", "Bind", "Haven", "Split", "Lotus", "Sunset", "Icebox"],
 };
 
-export function matchStart(startsAt: string, round: number, index: number) {
+function matchStart(startsAt: string, round: number, index: number) {
   const start = Date.parse(startsAt) + round * 3 * 3600000 + index * 2700000;
   return new Date(start).toISOString();
 }
 
-export function resolveMatch(id: string): MatchView | null {
-  const featured = showcaseMatches.find((item) => item.id === id);
-  if (featured) {
-    return {
-      id: featured.id,
-      tournamentId: featured.tournamentId,
-      teamA: featured.teamA,
-      teamB: featured.teamB,
-      scoreA: featured.status === "upcoming" ? null : featured.scoreA,
-      scoreB: featured.status === "upcoming" ? null : featured.scoreB,
-      winner:
-        featured.status === "finished"
-          ? featured.scoreA > featured.scoreB
-            ? featured.teamA
-            : featured.teamB
-          : null,
-      state: featured.status,
-      kind: "rounds",
-      bestOf: 1,
-      startsAt: featured.startsAt,
-      map: featured.map,
-      round: 0,
-      label: "featured",
-    };
-  }
-  const parsed = parseMatchId(id);
-  if (!parsed) return null;
-  const tournament = findShowcaseTournament(parsed.tournamentId);
-  if (!tournament) return null;
-  const maps = bestOf(tournament.format.en);
-  if (isRoundRobin(tournament.format.en)) {
-    const match = buildRoundRobin(tournament).matches.find(
-      (item) => item.id === id,
-    );
-    if (!match) return null;
-    return {
-      id,
+const schedules = new Map(
+  showcaseTournaments.map((tournament) => [
+    tournament.id,
+    { tournament, ...tournamentSchedule(tournament) },
+  ]),
+);
+
+export function findTournamentSchedule(id: string) {
+  return schedules.get(id);
+}
+
+const matchViews = new Map<string, MatchView>();
+export const showcaseMatches: ShowcaseMatch[] = [];
+
+for (const { tournament, bracket, matches } of schedules.values()) {
+  for (const match of matches) {
+    const view: MatchView = {
+      id: match.id,
       tournamentId: tournament.id,
       teamA: match.a.teamId,
       teamB: match.b.teamId,
@@ -92,49 +63,67 @@ export function resolveMatch(id: string): MatchView | null {
       scoreB: match.b.score,
       winner: match.winner,
       state: match.state,
-      kind: "maps",
-      bestOf: maps,
+      bestOf: tournament.bestOf,
       startsAt: matchStart(tournament.startsAt, match.round, match.index),
-      map: null,
       round: match.round,
-      label: "group",
+      label: bracket
+        ? roundLabelKey(match.round, bracket.rounds.length)
+        : "group",
     };
+    matchViews.set(view.id, view);
+    if (!match.bye && view.teamA && view.teamB && view.state !== "pending") {
+      showcaseMatches.push({
+        ...view,
+        teamA: view.teamA,
+        teamB: view.teamB,
+        status: view.state,
+      });
+    }
   }
-  const bracket = buildBracket(tournament);
-  const match = bracket.rounds[parsed.round]?.[parsed.index];
-  if (!match) return null;
-  return {
-    id,
-    tournamentId: tournament.id,
-    teamA: match.a.teamId,
-    teamB: match.b.teamId,
-    scoreA: match.a.score,
-    scoreB: match.b.score,
-    winner: match.winner,
-    state: match.state,
-    kind: "maps",
-    bestOf: maps,
-    startsAt: matchStart(tournament.startsAt, match.round, match.index),
-    map: null,
-    round: match.round,
-    label: roundLabelKey(match.round, bracket.rounds.length),
-  };
+}
+
+const legacyMatchIds = new Map([
+  ["m1", "winter-cup~r1~m1"],
+  ["m2", "winter-cup~r1~m2"],
+  ["m3", "sunday-micro~r3~m1"],
+  ["m4", "winter-cup~r1~m3"],
+  ["m5", "sunday-micro~r3~m2"],
+  ["m6", "winter-cup~r1~m4"],
+  ["m7", "winter-cup~r2~m1"],
+  ["sunday-micro~r2~m3", "sunday-micro~r1~m1"],
+  ["sunday-micro~r2~m4", "sunday-micro~r1~m2"],
+  ["sunday-micro~r3~m5", "sunday-micro~r2~m2"],
+  ["sunday-micro~r3~m6", "sunday-micro~r3~m2"],
+]);
+
+export function resolveMatch(id: string) {
+  return matchViews.get(legacyMatchIds.get(id) ?? id) ?? null;
 }
 
 export function mapResults(match: MatchView): MapResult[] {
-  if (match.kind !== "maps" || match.scoreA === null || match.scoreB === null)
-    return [];
+  if (match.scoreA === null || match.scoreB === null) return [];
   const tournament = findShowcaseTournament(match.tournamentId);
   const pool = mapPools[tournament?.game ?? "cs2"];
   const total = match.scoreA + match.scoreB;
   const remaining = { a: match.scoreA, b: match.scoreB };
+  const decidingSide = match.winner
+    ? match.winner === match.teamA
+      ? "a"
+      : "b"
+    : null;
+  if (decidingSide) remaining[decidingSide]--;
   const results: MapResult[] = [];
   const offset = hashString(match.id) % pool.length;
   for (let index = 0; index < total; index++) {
-    const roll =
-      hashString(`${match.id}:${index}`) % (remaining.a + remaining.b);
-    const winner = roll < remaining.a ? "a" : "b";
-    remaining[winner]--;
+    let winner: "a" | "b";
+    if (decidingSide && index === total - 1) {
+      winner = decidingSide;
+    } else {
+      const roll =
+        hashString(`${match.id}:${index}`) % (remaining.a + remaining.b);
+      winner = roll < remaining.a ? "a" : "b";
+      remaining[winner]--;
+    }
     const loserScore = 5 + (hashString(`${match.id}:${index}:s`) % 8);
     results.push({
       map: pool[(offset + index) % pool.length],

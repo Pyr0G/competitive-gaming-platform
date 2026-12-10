@@ -3,18 +3,18 @@ import type { Copy } from "./types";
 export const showcaseNewsBody: Record<string, Copy[]> = {
   "winter-cup-final-four": [
     {
-      en: "Nova Strike took the opening series 2-0 on Mirage and Inferno, then survived a decider against Crimson Wolves after trailing 6-11 on Nuke.",
-      pl: "Nova Strike wygrali serię otwarcia 2-0 na Mirage i Inferno, a potem obronili decydującą mapę z Crimson Wolves, przegrywając na Nuke 6-11.",
+      en: "Nova Strike and Crimson Wolves met in the quarterfinals. The match scoreboard shows the result of each map in their series.",
+      pl: "Nova Strike i Crimson Wolves spotkali się w ćwierćfinale. Na stronie meczu można sprawdzić wynik każdej mapy tej serii.",
     },
     {
-      en: "The lower bracket is just as tight: Iron Vanguard and Black Mamba play for the last spot in the grand final, with a one-map lead decided by round balance.",
-      pl: "Dolna drabinka jest równie wyrównana: Iron Vanguard i Black Mamba grają o ostatnie miejsce w wielkim finale, a o przewadze jednej mapy decyduje bilans rund.",
+      en: "The winner of each semifinal goes straight to the final. Two map wins decide each series, including the title match.",
+      pl: "Zwycięzcy półfinałów zmierzą się w finale. Do wygrania każdej serii, również finałowej, potrzebne są dwie wygrane mapy.",
     },
   ],
   "night-cup-registration": [
     {
-      en: "Nocny Cup is the weekly single-elimination event for teams that want a quick, serious bracket. Matches start at 21:00 and finish before midnight.",
-      pl: "Nocny Cup to cotygodniowy turniej z pojedynczą eliminacją dla drużyn, które chcą szybkiej, poważnej drabinki. Mecze startują o 21:00 i kończą się przed północą.",
+      en: "Nocny Cup is a weekly single-elimination event. Each match is played on one map, and the winner advances to the next round.",
+      pl: "Nocny Cup to cotygodniowy turniej z pojedynczą eliminacją. Każdy mecz rozgrywany jest na jednej mapie, a zwycięzca awansuje do następnej rundy.",
     },
     {
       en: "Captains need a full roster of five players and a confirmed contact in private chat. Late registrations are not accepted once the bracket is drawn.",
@@ -23,12 +23,12 @@ export const showcaseNewsBody: Record<string, Copy[]> = {
   ],
   "valorant-showdown-announced": [
     {
-      en: "Teams play five Swiss rounds. The top eight advance to a single-elimination playoff with best-of-three series from the quarter-finals.",
-      pl: "Drużyny rozegrają pięć rund szwajcarskich. Najlepsza ósemka awansuje do playoffów w pojedynczej eliminacji, od ćwierćfinałów grane w BO3.",
+      en: "Each winner advances to the next round. With an uneven draw, the top seeds can receive a first-round bye.",
+      pl: "Zwycięzca każdego meczu awansuje do następnej rundy. Przy niepełnej drabince najwyżej rozstawione drużyny mogą dostać wolny los w pierwszej rundzie.",
     },
     {
-      en: "Registration is open to rosters of five with up to two substitutes. The prize pool is split between the top four teams.",
-      pl: "Zapisy są otwarte dla składów pięcioosobowych z maksymalnie dwoma rezerwowymi. Pula nagród zostanie podzielona między cztery najlepsze drużyny.",
+      en: "First place earns half the prize pool. Second and third place share the remaining 1 500 PLN.",
+      pl: "Zwycięzca otrzyma połowę puli nagród. Pozostałe 1 500 PLN przypadnie drużynom z drugiego i trzeciego miejsca.",
     },
   ],
   "iron-vanguard-signing": [

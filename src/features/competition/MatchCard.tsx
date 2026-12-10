@@ -2,8 +2,8 @@ import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
-import { useShowcaseMatchVisibility } from "../preview/store";
-import { findShowcaseTeam } from "../showcase/teams";
+import { useShowcaseTeamLookup } from "../preview/store";
+import type { ShowcaseTeam } from "../showcase/types";
 import type { MatchState } from "./bracket";
 
 export interface MatchCardData {
@@ -18,14 +18,14 @@ export interface MatchCardData {
 }
 
 function TeamRow({
-  teamId,
+  team,
   score,
   won,
   lost,
   focus,
   follow,
 }: {
-  teamId: string | null;
+  team: ShowcaseTeam | undefined;
   score: number | null;
   won: boolean;
   lost: boolean;
@@ -33,19 +33,18 @@ function TeamRow({
   follow?: (teamId: string | null) => void;
 }) {
   const { t } = useLocale();
-  const team = teamId ? findShowcaseTeam(teamId) : undefined;
   const className = [
     "match-team",
     won ? "is-winner" : "",
     lost ? "is-loser" : "",
-    focus && focus === teamId ? "is-followed" : "",
+    focus && focus === team?.id ? "is-followed" : "",
   ]
     .filter(Boolean)
     .join(" ");
   return (
     <div
       className={className}
-      onMouseEnter={() => follow?.(teamId)}
+      onMouseEnter={() => follow?.(team?.id ?? null)}
       onMouseLeave={() => follow?.(null)}
     >
       {team ? (
@@ -71,9 +70,10 @@ export function MatchCard({
   follow?: (teamId: string | null) => void;
 }) {
   const { t } = useLocale();
-  const isVisible = useShowcaseMatchVisibility();
-  if (!isVisible(match.teamA, match.teamB)) return null;
-  const known = Boolean(match.teamA && match.teamB) && !match.bye;
+  const getTeam = useShowcaseTeamLookup();
+  const teamA = getTeam(match.teamA);
+  const teamB = getTeam(match.teamB);
+  if ((match.teamA && !teamA) || (match.teamB && !teamB)) return null;
   const dimmed =
     focus !== null && focus !== match.teamA && focus !== match.teamB;
   const className = `match-card state-${match.state}${dimmed ? " is-dim" : ""}`;
@@ -97,7 +97,7 @@ export function MatchCard({
         )}
       </header>
       <TeamRow
-        teamId={match.teamA}
+        team={teamA}
         score={match.scoreA}
         won={match.winner !== null && match.winner === match.teamA}
         lost={match.winner !== null && match.winner !== match.teamA}
@@ -105,7 +105,7 @@ export function MatchCard({
         follow={follow}
       />
       <TeamRow
-        teamId={match.teamB}
+        team={teamB}
         score={match.scoreB}
         won={match.winner !== null && match.winner === match.teamB}
         lost={match.winner !== null && match.winner !== match.teamB}
@@ -114,11 +114,11 @@ export function MatchCard({
       />
     </>
   );
-  return known ? (
+  return teamA && teamB && !match.bye ? (
     <Link
       to={`/matches/${match.id}`}
       className={className}
-      aria-label={t("cmp.openMatch")}
+      aria-label={t("cmp.openMatch", { home: teamA.name, away: teamB.name })}
     >
       {body}
     </Link>

@@ -35,10 +35,10 @@ export type ShowcaseMatch = {
   tournamentId: string;
   teamA: string;
   teamB: string;
-  scoreA: number;
-  scoreB: number;
+  scoreA: number | null;
+  scoreB: number | null;
   status: ShowcaseMatchStatus;
-  map: string;
+  bestOf: number;
   startsAt: string;
 };
 
@@ -48,10 +48,11 @@ export type ShowcaseTournament = {
   game: Game;
   status: "live" | "open" | "upcoming";
   slots: number;
-  filled: number;
   prizePool: number;
   startsAt: string;
-  format: Copy;
+  format: "singleElimination" | "roundRobin";
+  bestOf: 1 | 3;
+  openingDraw?: boolean;
   tone: "red" | "cyan" | "violet" | "gold" | "green";
   backdrop: "tactical" | "hex" | "arena" | "radar";
   participants: string[];
