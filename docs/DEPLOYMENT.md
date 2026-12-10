@@ -117,7 +117,11 @@ Apply `0016_team_status_revision.sql` before releasing the updated moderation co
 
 ## Releasing account privacy
 
-For an authorized release of account privacy, apply the account erasure, team handover, retention and export migrations before publishing the matching Worker and assets. Include the hourly cron expression `13 * * * *` in the private Worker configuration. Confirm that the operator monitors private requests and can replay erasures from a recovery record independent of the restored database. Verify scheduled cleanup with isolated data before a hosted release. See [backup restoration and retention](ACCOUNT_PRIVACY.md#backups-and-restoration).
+For an authorized release of account privacy, apply migrations 0023 through 0029 before publishing the matching Worker and assets. If an earlier privacy build already accepts captaincy offers, pause traffic and drain requests before migration 0027 imports outstanding moderator offers. Resume with the Worker that records handover reasons and outcomes. Include the hourly cron expression `13 * * * *` in the private Worker configuration. Confirm that the operator monitors private requests and can replay erasures from a recovery record independent of the restored database. Verify scheduled cleanup with isolated data before a hosted release. See [backup restoration and retention](ACCOUNT_PRIVACY.md#backups-and-restoration).
+
+Players with a tab open from an earlier release should reload it to refresh cached chat and notification previews after another player deletes their account.
+
+After the first erasure, use a rollback version that continues to hide deleted profiles, redact chat, protect FACEIT reservations, audit moderator-assisted handovers, keep teams with a vacant captain intact, and enforce report expiry in reads and scheduled cleanup. If a compatible version is unavailable, pause traffic and repair the release. Before reopening a restored database, replay subsequent erasures and privacy decisions as described in the restoration procedure above.
 
 ## Hosted administrator access
 

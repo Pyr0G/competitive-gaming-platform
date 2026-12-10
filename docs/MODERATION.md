@@ -6,10 +6,12 @@ This document describes the team moderation features of CGP. Everything here wor
 
 - Administrators open `/admin/moderation` from the administration page.
 - Teams can be searched and filtered by status: active, under review or suspended.
-- An administrator can edit a team name or tag, change its status, send an official alert to the captain and delete the team immediately.
+- An administrator can edit a team name or tag, change its status, send an official alert to the captain and delete the team immediately. Official alerts require a current captain.
 - Every action requires a reason and is written to the moderation log.
 - Captains see the alert and its response deadline in a banner. The name, crest and roster templates ask them to review their team profile and acknowledge the notice.
 - The ban overview lists banned accounts. Bans and unbans still happen in the users tab of `/admin`.
+
+When a team loses its captain through account deletion, an administrator can offer captaincy to a remaining member from the team profile. The moderation log records the administrator, nominee, reason and outcome, including withdrawn or replaced offers.
 
 The moderation center and API use the same team records as the signed-in team directory. The showcase and development preview switcher use demo data.
 
