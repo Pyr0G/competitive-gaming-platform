@@ -60,7 +60,7 @@ Team submissions can specify `game` as `cs2` or `valorant`. The Worker saves it 
 
 ## Chat and moderation
 
-Account lifecycle routes check the current password and session. The database applies erasures atomically across credentials, messages, team membership and FACEIT records. Private intake and case retention are described in [account privacy](ACCOUNT_PRIVACY.md).
+Account lifecycle routes check the current password and session. The deletion transaction revokes credentials, removes team membership and FACEIT links, and immediately hides affected chat content. The scheduled Worker scrubs message storage in batches and purges unreferenced account records after the recovery window. Private intake and case retention are described in [account privacy](ACCOUNT_PRIVACY.md).
 
 One conversation exists per unordered pair of different players. Every conversation read and write checks participation. Text messages have a 2,000-character limit and render as text. A client-generated identifier makes retries idempotent within a conversation and sender. Earlier history is paginated; read positions and unread counts persist.
 
