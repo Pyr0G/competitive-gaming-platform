@@ -15,7 +15,7 @@ import type {
 } from "../../shared/contracts";
 import { fetchApi, json, RequestError, type Request } from "../lib/api";
 import type { TeamAlertRecord } from "../../shared/moderation";
-import { changeDraftAccount, takeSignupDraft } from "../lib/drafts";
+import { changeDraftAccount, takeEmailDraft } from "../lib/drafts";
 import { useLocale } from "../i18n";
 import {
   SessionContext,
@@ -147,9 +147,7 @@ export function App() {
             changeDraftAccount(
               session.current.accountId,
               result.account?.id ?? null,
-              result.account?.emailVerified
-                ? takeSignupDraft(result.account.email)
-                : undefined,
+              result.account ? takeEmailDraft(result.account) : undefined,
             );
             session.current.accountId = result.account?.id || null;
             session.current.csrfToken = result.csrfToken;

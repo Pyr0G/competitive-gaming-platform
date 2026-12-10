@@ -15,8 +15,9 @@ import { useLocale, type MessageKey } from "../../i18n";
 import { json } from "../../lib/api";
 import {
   draftDestination,
-  rememberSignupDraft,
-  takeSignupDraft,
+  emailDraftRetry,
+  rememberEmailDraft,
+  takeEmailDraft,
 } from "../../lib/drafts";
 
 function AuthCard({
@@ -92,6 +93,8 @@ export function LoginPage() {
   const { t } = useLocale();
   const { account, authenticate } = useSession();
   const post = usePageRequest();
+  const navigate = useNavigate();
+  const location = useLocation();
   const [params] = useSearchParams();
   const destination = draftDestination(params.get("next"));
   const action = useAction();
@@ -105,7 +108,15 @@ export function LoginPage() {
         identifier: fields.get("identifier"),
         password: fields.get("password"),
       });
-      authenticate(result, destination);
+      const resume = result.account
+        ? takeEmailDraft(
+            result.account,
+            location.state?.afterRecovery ? "recovery" : "login",
+            destination,
+          )
+        : undefined;
+      authenticate(result, resume);
+      navigate(resume || "/account", { replace: true });
     });
   }
   return (
@@ -129,7 +140,14 @@ export function LoginPage() {
             required
           />
         </label>
-        <Link className="text-link" to="/forgot-password">
+        <Link
+          className="text-link"
+          to={
+            destination
+              ? "/forgot-password?next=" + destination
+              : "/forgot-password"
+          }
+        >
           {t("email.forgot")}
         </Link>
         <Alert code={action.error} />
@@ -159,7 +177,7 @@ export function EmailRequestPage({
   const destination = draftDestination(params.get("next"));
   const action = useAction();
   const post = usePageRequest();
-  if (registration && account)
+  if (account && (registration || destination))
     return <Navigate to={destination || "/account"} replace />;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -167,7 +185,11 @@ export function EmailRequestPage({
     const email = String(new FormData(event.currentTarget).get("email"));
     void action.run(
       async () => {
-        if (registration) rememberSignupDraft(email, destination);
+        rememberEmailDraft(
+          registration ? "activation" : "recovery",
+          email,
+          destination,
+        );
         await post(
           registration ? "/auth/register/request" : "/auth/recovery/request",
           { email, language },
@@ -256,18 +278,22 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
           code={kind === "recovery" ? "email.passwordReset" : "email.confirmed"}
         />
         <p className="auth-switch">
-          <Link to={account ? "/account" : "/login"}>
+          <Link
+            to={account ? "/account" : "/login"}
+            state={{ afterRecovery: kind === "recovery" }}
+          >
             {t(account ? "account.title" : "auth.login")}
           </Link>
         </p>
       </AuthCard>
     );
-  if (!/^[a-f0-9]{64}$/.test(token) || action.error === "INVALID_EMAIL_TOKEN")
+  if (!/^[a-f0-9]{64}$/.test(token) || action.error === "INVALID_EMAIL_TOKEN") {
+    const next = kind === "confirmation" ? undefined : emailDraftRetry(kind);
     return (
       <AuthCard title={page.title}>
         <Alert code="INVALID_EMAIL_TOKEN" />
         <p className="auth-switch">
-          <Link to={page.retry}>
+          <Link to={next ? page.retry + "?next=" + next : page.retry}>
             {t(
               kind === "confirmation" ? "account.title" : "email.requestAgain",
             )}
@@ -275,6 +301,7 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
         </p>
       </AuthCard>
     );
+  }
   if (kind === "activation" && account)
     return (
       <AuthCard title={page.title} description="email.alreadySignedIn">
@@ -308,7 +335,7 @@ export function EmailLinkPage({ kind }: { kind: LinkKind }) {
             Intl.DateTimeFormat().resolvedOptions().timeZone,
         });
         const destination = result.account
-          ? takeSignupDraft(result.account.email)
+          ? takeEmailDraft(result.account, "activation")
           : undefined;
         authenticate(result, destination);
         navigate(destination || "/account", { replace: true });

@@ -1,34 +1,68 @@
 import { validTeamIcon } from "../../shared/team-icon";
+import type { Account } from "../../shared/contracts";
 
 const teamKey = "cgp.draft.team";
 const recruitKey = "cgp.draft.recruit";
-const signupKey = "cgp.draft.signup";
+const emailDraftKey = "cgp.draft.email";
+type EmailFlow = "activation" | "recovery";
 
 export function draftDestination(value: unknown) {
   return value === "/teams" || value === "/recruitment" ? value : undefined;
 }
 
-export function rememberSignupDraft(email: string, destination?: string) {
+export function rememberEmailDraft(
+  flow: EmailFlow,
+  email: string,
+  destination?: string,
+) {
   try {
-    if (draftDestination(destination)) {
+    const path = draftDestination(destination);
+    if (
+      path &&
+      sessionStorage.getItem(path === "/teams" ? teamKey : recruitKey) !== null
+    ) {
       sessionStorage.setItem(
-        signupKey,
-        JSON.stringify({ email: email.trim().toLowerCase(), destination }),
+        emailDraftKey,
+        JSON.stringify({
+          flow,
+          email: email.trim().toLowerCase(),
+          destination: path,
+        }),
       );
     } else {
-      sessionStorage.removeItem(signupKey);
+      sessionStorage.removeItem(emailDraftKey);
     }
   } catch {
     return;
   }
 }
 
-export function takeSignupDraft(email: string) {
+export function takeEmailDraft(
+  account: Pick<Account, "email" | "emailVerified">,
+  flow?: EmailFlow | "login",
+  fallback?: string,
+) {
   try {
-    const saved = JSON.parse(sessionStorage.getItem(signupKey) || "null");
-    sessionStorage.removeItem(signupKey);
-    if (saved?.email === email.toLowerCase())
+    const stored = sessionStorage.getItem(emailDraftKey);
+    if (stored === null) return draftDestination(fallback);
+    sessionStorage.removeItem(emailDraftKey);
+    const saved = JSON.parse(stored);
+    if (
+      account.emailVerified &&
+      saved?.email === account.email.toLowerCase() &&
+      (flow === "login" ? Boolean(fallback) : !flow || saved.flow === flow) &&
+      (!fallback || saved.destination === fallback)
+    )
       return draftDestination(saved.destination);
+  } catch {
+    return draftDestination(fallback);
+  }
+}
+
+export function emailDraftRetry(flow: EmailFlow) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(emailDraftKey) || "null");
+    if (saved?.flow === flow) return draftDestination(saved.destination);
   } catch {
     return;
   }
@@ -79,6 +113,7 @@ export type RecruitDraft = {
 
 function saveDraft(key: string, draft: TeamDraft | RecruitDraft) {
   try {
+    sessionStorage.removeItem(emailDraftKey);
     sessionStorage.setItem(key, JSON.stringify(draft));
     return true;
   } catch {
