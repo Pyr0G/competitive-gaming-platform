@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ChevronDown, Search } from "lucide-react";
+import { AdminDisputesTab } from "../extensions/checkin";
+import { CommandCenter, type AdminTab } from "./CommandCenter";
+import { PostEditorFields, PostPreview } from "./PostEditor";
+import { postTagKeys } from "../news/slides";
 import type {
   AdminAction,
   AdminUser,
   Post,
+  PostCover,
+  PostTag,
   Report,
   TeamSummary,
   TeamsResponse,
@@ -52,9 +58,7 @@ const actionLabels = {
 export function AdminPage() {
   const { t, date } = useLocale();
   const { request, account, localDev } = useSession();
-  const [tab, setTab] = useState<
-    "users" | "reports" | "posts" | "teams" | "audit"
-  >("users");
+  const [tab, setTab] = useState<AdminTab>("users");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"open" | "resolved">("open");
   const [users, setUsers] = useState<AdminUser[]>([]);
@@ -76,6 +80,8 @@ export function AdminPage() {
     body: string;
     bannerUrl: string;
     originalBannerUrl?: string;
+    tag: PostTag;
+    cover: PostCover;
   } | null>(null);
   const [postDeleteId, setPostDeleteId] = useState<string | null>(null);
   const [reason, setReason] = useState("");
@@ -108,6 +114,11 @@ export function AdminPage() {
     setActions([]);
     setCursor(null);
   }
+  function openTab(value: AdminTab) {
+    if (tab === value) return;
+    resetPage();
+    setTab(value);
+  }
   function refreshPage() {
     resetPage();
     setRevision((value) => value + 1);
@@ -123,6 +134,7 @@ export function AdminPage() {
             ? "/admin/teams/pending"
             : "/admin/actions";
   useEffect(() => {
+    if (tab === "disputes") return;
     const controller = new AbortController();
     const timer = setTimeout(
       () => {
@@ -181,8 +193,16 @@ export function AdminPage() {
             body: post.body,
             bannerUrl: post.bannerUrl ?? "",
             originalBannerUrl: post.bannerUrl ?? "",
+            tag: post.tag,
+            cover: post.cover,
           }
-        : { title: "", body: "", bannerUrl: "" },
+        : {
+            title: "",
+            body: "",
+            bannerUrl: "",
+            tag: "update",
+            cover: "hex",
+          },
     );
   }
   function submitPost(event: FormEvent) {
@@ -192,6 +212,8 @@ export function AdminPage() {
       const payload = {
         title: postEditor.title,
         body: postEditor.body,
+        tag: postEditor.tag,
+        cover: postEditor.cover,
         bannerUrl:
           (bannerUrl ?? "") === postEditor.originalBannerUrl
             ? undefined
@@ -261,149 +283,373 @@ export function AdminPage() {
           </button>
         </div>
       )}
-      <Link to="/admin/moderation" className="button button-secondary">
-        {t("mod.open")}
-      </Link>
+      <CommandCenter revision={revision} open={openTab} />
       <div className="tabs admin-tabs">
         {(
-          ["users", "reports", "posts", "teams", "audit"] as const
+          ["users", "reports", "posts", "teams", "audit", "disputes"] as const
         ).map((value) => (
           <button
             className={tab === value ? "active" : ""}
-            onClick={() => {
-              if (tab === value) return;
-              resetPage();
-              setTab(value);
-            }}
+            onClick={() => openTab(value)}
             key={value}
           >
             {t(`admin.${value}`)}
           </button>
         ))}
       </div>
-      <section className="panel admin-panel">
-        <div className="admin-toolbar">
-          {tab === "users" ? (
-            <label className="input-with-icon">
-              <Search size={18} />
-              <input
-                placeholder={t("admin.search")}
-                aria-label={t("admin.search")}
-                maxLength={64}
-                value={query}
-                onChange={(event) => {
-                  resetPage();
-                  setQuery(event.target.value);
-                }}
-              />
-            </label>
-          ) : tab === "reports" ? (
-            <label className="inline-label">
-              {t("admin.status")}
-              <select
-                value={status}
-                onChange={(event) => {
-                  resetPage();
-                  setStatus(event.target.value as "open" | "resolved");
-                }}
+      {tab === "disputes" ? (
+        <section className="panel admin-disputes">
+          <AdminDisputesTab />
+        </section>
+      ) : (
+        <section className="panel admin-panel">
+          <div className="admin-toolbar">
+            {tab === "users" ? (
+              <label className="input-with-icon">
+                <Search size={18} />
+                <input
+                  placeholder={t("admin.search")}
+                  aria-label={t("admin.search")}
+                  maxLength={64}
+                  value={query}
+                  onChange={(event) => {
+                    resetPage();
+                    setQuery(event.target.value);
+                  }}
+                />
+              </label>
+            ) : tab === "reports" ? (
+              <label className="inline-label">
+                {t("admin.status")}
+                <select
+                  value={status}
+                  onChange={(event) => {
+                    resetPage();
+                    setStatus(event.target.value as "open" | "resolved");
+                  }}
+                >
+                  <option value="open">{t("admin.open")}</option>
+                  <option value="resolved">{t("admin.resolved")}</option>
+                </select>
+              </label>
+            ) : tab === "posts" ? (
+              <button
+                className="button button-small"
+                onClick={() => openPostEditor()}
+                disabled={action.busy}
               >
-                <option value="open">{t("admin.open")}</option>
-                <option value="resolved">{t("admin.resolved")}</option>
-              </select>
-            </label>
-          ) : tab === "posts" ? (
+                {t("admin.newPost")}
+              </button>
+            ) : tab === "teams" ? (
+              <h2>{t("admin.pendingTeams")}</h2>
+            ) : (
+              <h2>{t("admin.audit")}</h2>
+            )}
             <button
-              className="button button-small"
-              onClick={() => openPostEditor()}
+              className="button button-secondary button-small"
+              onClick={refreshPage}
               disabled={action.busy}
             >
-              {t("admin.newPost")}
+              {t("common.refresh")}
             </button>
+          </div>
+          {loading ? (
+            <Loading />
+          ) : error ? (
+            <Alert code={error} />
+          ) : tab === "users" ? (
+            users.length ? (
+              <div className="table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{t("admin.users")}</th>
+                      <th>{t("admin.status")}</th>
+                      <th>{t("admin.role")}</th>
+                      <th>{t("admin.joined")}</th>
+                      <th>{t("common.actions")}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((user) => (
+                      <tr key={user.id}>
+                        <td>
+                          <span className="table-user">
+                            <Avatar name={user.username} />
+                            <strong>
+                              {user.bannedAt ? (
+                                user.username
+                              ) : (
+                                <Link to={`/players/${user.id}`}>
+                                  {user.username}
+                                </Link>
+                              )}
+                            </strong>
+                          </span>
+                        </td>
+                        <td>
+                          <span
+                            className={`status-pill ${user.bannedAt ? "status-banned" : ""}`}
+                          >
+                            {t(user.bannedAt ? "admin.banned" : "admin.active")}
+                          </span>
+                        </td>
+                        <td>
+                          {t(user.isAdmin ? "admin.admin" : "admin.member")}
+                        </td>
+                        <td>{date(user.createdAt)}</td>
+                        <td>
+                          {!user.isAdmin && user.id !== account!.id && (
+                            <div className="button-row">
+                              <button
+                                className="button button-secondary button-small"
+                                onClick={() => {
+                                  setModeration({ user });
+                                  setReason("");
+                                }}
+                              >
+                                {t(user.bannedAt ? "admin.unban" : "admin.ban")}
+                              </button>
+                              {!user.bannedAt && (
+                                <button
+                                  className="button button-secondary button-small"
+                                  onClick={() => {
+                                    reviewAttempt.current = null;
+                                    setReviewUser(user);
+                                    setReviewMeeting("");
+                                    setReviewMessage("");
+                                  }}
+                                >
+                                  {t("admin.reviewPlayer")}
+                                </button>
+                              )}
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="empty-table">{t("admin.noUsers")}</p>
+            )
+          ) : tab === "posts" ? (
+            posts.length ? (
+              <div className="report-list">
+                {posts.map((post) => {
+                  const bannerSrc = postBannerUrl(post.bannerUrl);
+                  return (
+                    <article className="report-card" key={post.id}>
+                      <header>
+                        <div>
+                          <span className="post-tag-chip">
+                            {t(postTagKeys[post.tag])}
+                          </span>
+                          <strong>{post.title}</strong>
+                          <small>
+                            {retainedPlayerName(post.authorUsername, t)} ·{" "}
+                            {date(post.createdAt)}
+                            {post.updatedAt !== post.createdAt
+                              ? ` · ${t("admin.postEdited", { date: date(post.updatedAt) })}`
+                              : ""}
+                          </small>
+                        </div>
+                      </header>
+                      {bannerSrc && (
+                        <img className="post-banner" src={bannerSrc} alt="" />
+                      )}
+                      <p className="user-content">{post.body}</p>
+                      <div className="button-row">
+                        <button
+                          className="button button-secondary button-small"
+                          onClick={() => openPostEditor(post)}
+                          disabled={action.busy}
+                        >
+                          {t("admin.editPost")}
+                        </button>
+                        <button
+                          className="button button-secondary button-small"
+                          onClick={() => {
+                            setPostDeleteId(post.id);
+                            void action.run(async () => {
+                              await request(
+                                `/admin/posts/${post.id}`,
+                                json("DELETE"),
+                              );
+                              refreshPage();
+                            }, "admin.postDeleted");
+                          }}
+                          disabled={action.busy}
+                        >
+                          {t("admin.deletePost")}
+                        </button>
+                      </div>
+                      <Alert
+                        code={postDeleteId === post.id ? action.error : ""}
+                      />
+                    </article>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="empty-table">{t("admin.noPosts")}</p>
+            )
           ) : tab === "teams" ? (
-            <h2>{t("admin.pendingTeams")}</h2>
-          ) : (
-            <h2>{t("admin.audit")}</h2>
-          )}
-          <button
-            className="button button-secondary button-small"
-            onClick={refreshPage}
-            disabled={action.busy}
-          >
-            {t("common.refresh")}
-          </button>
-        </div>
-        {loading ? (
-          <Loading />
-        ) : error ? (
-          <Alert code={error} />
-        ) : tab === "users" ? (
-          users.length ? (
+            pendingTeams.length ? (
+              <div className="entity-list">
+                {pendingTeams.map((team) => (
+                  <article className="entity-card" key={team.id}>
+                    <TeamIcon pixels={team.iconPixels} tag={team.tag} />
+                    <div>
+                      <strong>{team.name}</strong>
+                      <small>
+                        {team.game && `${gameLabels[team.game]} · `}
+                        {team.captainUsername
+                          ? t("teams.captain", { name: team.captainUsername })
+                          : t("teams.captainUnavailable")}{" "}
+                        · {date(team.createdAt)}
+                      </small>
+                      <div className="button-row">
+                        <button
+                          className="button button-small"
+                          disabled={action.busy}
+                          onClick={() =>
+                            void action.run(
+                              () => decideTeam(team, "approve"),
+                              "admin.teamApproved",
+                            )
+                          }
+                        >
+                          {t("admin.approveTeam")}
+                        </button>
+                        <button
+                          className="button button-secondary button-small"
+                          disabled={action.busy}
+                          onClick={() =>
+                            void action.run(
+                              () => decideTeam(team, "reject"),
+                              "admin.teamRejected",
+                            )
+                          }
+                        >
+                          {t("admin.rejectTeam")}
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="empty-table">{t("admin.noPendingTeams")}</p>
+            )
+          ) : tab === "reports" ? (
+            reports.length ? (
+              <div className="report-list">
+                {reports.map((report) => (
+                  <article className="report-card" key={report.id}>
+                    <header>
+                      <div>
+                        <strong>
+                          {retainedPlayerName(report.reportedUsername, t)}
+                        </strong>
+                        <small>
+                          {t("admin.reportedBy", {
+                            name: retainedPlayerName(
+                              report.reporterUsername,
+                              t,
+                            ),
+                          })}
+                        </small>
+                      </div>
+                      <time dateTime={report.createdAt}>
+                        {date(report.createdAt, {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                        })}
+                      </time>
+                    </header>
+                    <p className="user-content">{report.reason}</p>
+                    <details className="report-evidence">
+                      <summary>
+                        {t("admin.evidence")}
+                        <ChevronDown size={16} />
+                      </summary>
+                      {report.evidence.map((message) => (
+                        <blockquote key={message.id}>
+                          <strong>{message.username}</strong>
+                          <p className="user-content">{message.body}</p>
+                          <time dateTime={message.createdAt}>
+                            {date(message.createdAt, {
+                              dateStyle: "short",
+                              timeStyle: "short",
+                            })}
+                          </time>
+                        </blockquote>
+                      ))}
+                    </details>
+                    {report.status === "open" ? (
+                      <button
+                        className="button button-secondary button-small"
+                        onClick={() => {
+                          setModeration({ report });
+                          setReason("");
+                        }}
+                      >
+                        {t("admin.resolve")}
+                      </button>
+                    ) : (
+                      <div className="report-resolution">
+                        <span className="status-pill">
+                          {t("admin.resolved")}
+                        </span>
+                        <p className="user-content">{report.resolution}</p>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="empty-table">{t("admin.noReports")}</p>
+            )
+          ) : actions.length ? (
             <div className="table-scroll">
               <table>
                 <thead>
                   <tr>
-                    <th>{t("admin.users")}</th>
-                    <th>{t("admin.status")}</th>
-                    <th>{t("admin.role")}</th>
-                    <th>{t("admin.joined")}</th>
-                    <th>{t("common.actions")}</th>
+                    <th>{t("admin.action")}</th>
+                    <th>{t("admin.actor")}</th>
+                    <th>{t("admin.target")}</th>
+                    <th>{t("admin.reason")}</th>
+                    <th>{t("admin.date")}</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((user) => (
-                    <tr key={user.id}>
+                  {actions.map((item) => (
+                    <tr key={item.id}>
+                      <td>{t(actionLabels[item.action])}</td>
+                      <td>{retainedPlayerName(item.actorUsername, t)}</td>
                       <td>
-                        <span className="table-user">
-                          <Avatar name={user.username} />
-                          <strong>
-                            {user.bannedAt ? (
-                              user.username
-                            ) : (
-                              <Link to={`/players/${user.id}`}>
-                                {user.username}
-                              </Link>
-                            )}
-                          </strong>
-                        </span>
-                      </td>
-                      <td>
-                        <span
-                          className={`status-pill ${user.bannedAt ? "status-banned" : ""}`}
-                        >
-                          {t(user.bannedAt ? "admin.banned" : "admin.active")}
-                        </span>
-                      </td>
-                      <td>
-                        {t(user.isAdmin ? "admin.admin" : "admin.member")}
-                      </td>
-                      <td>{date(user.createdAt)}</td>
-                      <td>
-                        {!user.isAdmin && user.id !== account!.id && (
-                          <div className="button-row">
-                            <button
-                              className="button button-secondary button-small"
-                              onClick={() => {
-                                setModeration({ user });
-                                setReason("");
-                              }}
-                            >
-                              {t(user.bannedAt ? "admin.unban" : "admin.ban")}
-                            </button>
-                            {!user.bannedAt && (
-                              <button
-                                className="button button-secondary button-small"
-                                onClick={() => {
-                                  reviewAttempt.current = null;
-                                  setReviewUser(user);
-                                  setReviewMeeting("");
-                                  setReviewMessage("");
-                                }}
-                              >
-                                {t("admin.reviewPlayer")}
-                              </button>
-                            )}
-                          </div>
+                        {item.team?.exists ? (
+                          <Link to={`/teams/${item.team.id}`}>
+                            {item.team.name} [{item.team.tag}]
+                          </Link>
+                        ) : item.team ? (
+                          `${item.team.name} [${item.team.tag}]`
+                        ) : item.targetUsername === null ? (
+                          t("common.none")
+                        ) : (
+                          retainedPlayerName(item.targetUsername, t)
                         )}
+                      </td>
+                      <td className="user-content">
+                        {item.reason ?? t("common.none")}
+                      </td>
+                      <td>
+                        {date(item.createdAt, {
+                          dateStyle: "short",
+                          timeStyle: "short",
+                        })}
                       </td>
                     </tr>
                   ))}
@@ -411,239 +657,29 @@ export function AdminPage() {
               </table>
             </div>
           ) : (
-            <p className="empty-table">{t("admin.noUsers")}</p>
-          )
-        ) : tab === "posts" ? (
-          posts.length ? (
-            <div className="report-list">
-              {posts.map((post) => {
-                const bannerSrc = postBannerUrl(post.bannerUrl);
-                return (
-                  <article className="report-card" key={post.id}>
-                    <header>
-                      <div>
-                        <strong>{post.title}</strong>
-                        <small>
-                          {retainedPlayerName(post.authorUsername, t)} · {date(post.createdAt)}
-                          {post.updatedAt !== post.createdAt
-                            ? ` · ${t("admin.postEdited", { date: date(post.updatedAt) })}`
-                            : ""}
-                        </small>
-                      </div>
-                    </header>
-                    {bannerSrc && (
-                      <img className="post-banner" src={bannerSrc} alt="" />
-                    )}
-                    <p className="user-content">{post.body}</p>
-                    <div className="button-row">
-                      <button
-                        className="button button-secondary button-small"
-                        onClick={() => openPostEditor(post)}
-                        disabled={action.busy}
-                      >
-                        {t("admin.editPost")}
-                      </button>
-                      <button
-                        className="button button-secondary button-small"
-                        onClick={() => {
-                          setPostDeleteId(post.id);
-                          void action.run(async () => {
-                            await request(
-                              `/admin/posts/${post.id}`,
-                              json("DELETE"),
-                            );
-                            refreshPage();
-                          }, "admin.postDeleted");
-                        }}
-                        disabled={action.busy}
-                      >
-                        {t("admin.deletePost")}
-                      </button>
-                    </div>
-                    <Alert
-                      code={postDeleteId === post.id ? action.error : ""}
-                    />
-                  </article>
-                );
-              })}
-            </div>
-          ) : (
-            <p className="empty-table">{t("admin.noPosts")}</p>
-          )
-        ) : tab === "teams" ? (
-          pendingTeams.length ? (
-            <div className="entity-list">
-              {pendingTeams.map((team) => (
-                <article className="entity-card" key={team.id}>
-                  <TeamIcon pixels={team.iconPixels} tag={team.tag} />
-                  <div>
-                    <strong>{team.name}</strong>
-                    <small>
-                      {team.game && `${gameLabels[team.game]} · `}
-                      {team.captainUsername
-                        ? t("teams.captain", { name: team.captainUsername })
-                        : t("teams.captainUnavailable")}{" "}
-                      · {date(team.createdAt)}
-                    </small>
-                    <div className="button-row">
-                      <button
-                        className="button button-small"
-                        disabled={action.busy}
-                        onClick={() =>
-                          void action.run(
-                            () => decideTeam(team, "approve"),
-                            "admin.teamApproved",
-                          )
-                        }
-                      >
-                        {t("admin.approveTeam")}
-                      </button>
-                      <button
-                        className="button button-secondary button-small"
-                        disabled={action.busy}
-                        onClick={() =>
-                          void action.run(
-                            () => decideTeam(team, "reject"),
-                            "admin.teamRejected",
-                          )
-                        }
-                      >
-                        {t("admin.rejectTeam")}
-                      </button>
-                    </div>
-                  </div>
-                </article>
-              ))}
-            </div>
-          ) : (
-            <p className="empty-table">{t("admin.noPendingTeams")}</p>
-          )
-        ) : tab === "reports" ? (
-          reports.length ? (
-            <div className="report-list">
-              {reports.map((report) => (
-                <article className="report-card" key={report.id}>
-                  <header>
-                    <div>
-                      <strong>{retainedPlayerName(report.reportedUsername, t)}</strong>
-                      <small>
-                        {t("admin.reportedBy", {
-                          name: retainedPlayerName(report.reporterUsername, t),
-                        })}
-                      </small>
-                    </div>
-                    <time dateTime={report.createdAt}>
-                      {date(report.createdAt, {
-                        dateStyle: "medium",
-                        timeStyle: "short",
-                      })}
-                    </time>
-                  </header>
-                  <p className="user-content">{report.reason}</p>
-                  <details className="report-evidence">
-                    <summary>
-                      {t("admin.evidence")}
-                      <ChevronDown size={16} />
-                    </summary>
-                    {report.evidence.map((message) => (
-                      <blockquote key={message.id}>
-                        <strong>{message.username}</strong>
-                        <p className="user-content">{message.body}</p>
-                        <time dateTime={message.createdAt}>
-                          {date(message.createdAt, {
-                            dateStyle: "short",
-                            timeStyle: "short",
-                          })}
-                        </time>
-                      </blockquote>
-                    ))}
-                  </details>
-                  {report.status === "open" ? (
-                    <button
-                      className="button button-secondary button-small"
-                      onClick={() => {
-                        setModeration({ report });
-                        setReason("");
-                      }}
-                    >
-                      {t("admin.resolve")}
-                    </button>
-                  ) : (
-                    <div className="report-resolution">
-                      <span className="status-pill">{t("admin.resolved")}</span>
-                      <p className="user-content">{report.resolution}</p>
-                    </div>
-                  )}
-                </article>
-              ))}
-            </div>
-          ) : (
-            <p className="empty-table">{t("admin.noReports")}</p>
-          )
-        ) : actions.length ? (
-          <div className="table-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>{t("admin.action")}</th>
-                  <th>{t("admin.actor")}</th>
-                  <th>{t("admin.target")}</th>
-                  <th>{t("admin.reason")}</th>
-                  <th>{t("admin.date")}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {actions.map((item) => (
-                  <tr key={item.id}>
-                    <td>{t(actionLabels[item.action])}</td>
-                    <td>{retainedPlayerName(item.actorUsername, t)}</td>
-                    <td>
-                      {item.team?.exists ? (
-                        <Link to={`/teams/${item.team.id}`}>
-                          {item.team.name} [{item.team.tag}]
-                        </Link>
-                      ) : item.team ? (
-                        `${item.team.name} [${item.team.tag}]`
-                      ) : (
-                        item.targetUsername === null ? t("common.none") : retainedPlayerName(item.targetUsername, t)
-                      )}
-                    </td>
-                    <td className="user-content">
-                      {item.reason ?? t("common.none")}
-                    </td>
-                    <td>
-                      {date(item.createdAt, {
-                        dateStyle: "short",
-                        timeStyle: "short",
-                      })}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        ) : (
-          <p className="empty-table">{t("admin.noAudit")}</p>
-        )}
-        {cursor && (
-          <button
-            className="button button-secondary load-more"
-            disabled={moreAction.busy}
-            onClick={() => void moreAction.run(more)}
-          >
-            {t("common.more")}
-          </button>
-        )}
-        <Alert code={moreAction.error} />
-        {tab === "teams" && <Alert code={action.error} />}
-        <Alert success code={action.success} />
-      </section>
+            <p className="empty-table">{t("admin.noAudit")}</p>
+          )}
+          {cursor && (
+            <button
+              className="button button-secondary load-more"
+              disabled={moreAction.busy}
+              onClick={() => void moreAction.run(more)}
+            >
+              {t("common.more")}
+            </button>
+          )}
+          <Alert code={moreAction.error} />
+          {tab === "teams" && <Alert code={action.error} />}
+          <Alert success code={action.success} />
+        </section>
+      )}
       {postEditor && (
         <Dialog
           title={t(postEditor.id ? "admin.editPost" : "admin.newPost")}
           close={() => {
             if (!action.busy) setPostEditor(null);
           }}
+          className="post-editor-dialog"
         >
           <form className="form-stack" onSubmit={submitPost}>
             <label>
@@ -669,6 +705,11 @@ export function AdminPage() {
                 }
               />
             </label>
+            <PostEditorFields
+              tag={postEditor.tag}
+              cover={postEditor.cover}
+              change={(next) => setPostEditor({ ...postEditor, ...next })}
+            />
             <label>
               {t("admin.postBanner")}
               <input
@@ -707,6 +748,13 @@ export function AdminPage() {
                 </button>
               </div>
             ) : null}
+            <PostPreview
+              title={postEditor.title}
+              body={postEditor.body}
+              tag={postEditor.tag}
+              cover={postEditor.cover}
+              bannerUrl={bannerUrl ?? null}
+            />
             <Alert code={action.error} />
             <div className="button-row">
               <button
