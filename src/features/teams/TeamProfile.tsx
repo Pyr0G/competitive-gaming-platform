@@ -51,6 +51,7 @@ type View = {
   recruiting?: boolean;
   subtitle: string;
   status?: TeamDetails["status"];
+  moderationStatus?: TeamDetails["moderationStatus"];
   iconPixels?: string | null;
 };
 
@@ -60,6 +61,7 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
   const role = useViewerRole();
   const preview = useModeration(view.id);
   const moderation = view.status ? undefined : preview;
+  const moderationStatus = view.moderationStatus ?? moderation?.status;
   const captain = useIsTeamCaptain(view.id, view.captainId);
   const name = moderation?.name ?? view.name;
   const tag = moderation?.tag ?? view.tag;
@@ -91,9 +93,11 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
         )}
         <div className="team-hero-copy">
           <div className="team-hero-badges">
-            {moderation?.status === "review" && <StatusBadge status="review" />}
-            {moderation?.status === "suspended" && (
-              <StatusBadge status="closed" />
+            {moderationStatus === "review" && <StatusBadge status="review" />}
+            {moderationStatus === "suspended" && (
+              <span className="mod-pill is-suspended">
+                {t("mod.status.suspended")}
+              </span>
             )}
             {view.status && view.status !== "approved" && (
               <span className="team-notice">
@@ -123,11 +127,15 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
             )}
             <span className="team-tag">{tag}</span> · {view.subtitle}
           </p>
-          {moderation?.status === "review" && (
+          {moderationStatus === "review" && (
             <p className="team-notice">{t("team.reviewNotice")}</p>
           )}
-          {moderation?.status === "suspended" && (
-            <p className="team-notice is-danger">{t("team.suspendedNotice")}</p>
+          {moderationStatus === "suspended" && (
+            <p className="team-notice is-danger">
+              {t(
+                view.status ? "team.suspendedVisibility" : "team.suspendedNotice",
+              )}
+            </p>
           )}
         </div>
         {edit && (
@@ -391,6 +399,7 @@ export function TeamPage() {
           game: team.game,
           captainId: team.captainId,
           status: team.status,
+          moderationStatus: team.moderationStatus,
           iconPixels: team.iconPixels,
           subtitle: `${
             team.captainUsername === null

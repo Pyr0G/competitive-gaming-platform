@@ -41,11 +41,11 @@ export const extModerationEn = {
   "mod.template.conduct": "Conduct warning",
   "mod.template.custom": "Custom message",
   "mod.preset.rename":
-    "Change the team name within 24 hours or the team may be banned.",
+    "Change the team name by the response deadline to avoid a team ban.",
   "mod.preset.logo":
-    "Change the team crest or logo within 24 hours or the team may be banned.",
+    "Change the team crest or logo by the response deadline to avoid a team ban.",
   "mod.preset.roster":
-    "Complete the roster to five players within 48 hours to stay eligible for events.",
+    "Complete the five-player roster by the response deadline to stay eligible for events.",
   "mod.preset.conduct":
     "Conduct warning. Another violation will result in a ban for the team.",
   "mod.preset.custom": "",
@@ -130,11 +130,11 @@ export const extModerationPl: Record<keyof typeof extModerationEn, string> = {
   "mod.template.conduct": "Ostrzeżenie za zachowanie",
   "mod.template.custom": "Własna wiadomość",
   "mod.preset.rename":
-    "Zmień nazwę drużyny w ciągu 24 godzin, w przeciwnym razie grozi ban.",
+    "Zmień nazwę drużyny we wskazanym terminie, aby uniknąć bana.",
   "mod.preset.logo":
-    "Zmień herb lub logo drużyny w ciągu 24 godzin, w przeciwnym razie grozi ban.",
+    "Zmień herb lub logo drużyny we wskazanym terminie, aby uniknąć bana.",
   "mod.preset.roster":
-    "Uzupełnij skład do pięciu graczy w ciągu 48 godzin, aby zachować prawo do udziału w wydarzeniach.",
+    "Uzupełnij skład do pięciu graczy we wskazanym terminie, aby zachować prawo do udziału w wydarzeniach.",
   "mod.preset.conduct":
     "Ostrzeżenie za zachowanie. Kolejne naruszenie skutkuje banem drużyny.",
   "mod.preset.custom": "",

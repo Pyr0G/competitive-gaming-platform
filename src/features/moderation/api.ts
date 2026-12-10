@@ -87,10 +87,6 @@ export function fetchBans(request: Request, cursor: string | null) {
   );
 }
 
-export function fetchMyAlerts(request: Request) {
-  return request<TeamAlertsResponse>("/me/team-alerts");
-}
-
 export function acknowledgeAlert(request: Request, alertId: string) {
   return request<unknown>(
     `/team-alerts/${alertId}/acknowledge`,
