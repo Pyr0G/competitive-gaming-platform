@@ -1,7 +1,12 @@
 import { env } from "cloudflare:workers";
+import {
+  createExecutionContext,
+  waitOnExecutionContext,
+} from "cloudflare:test";
 import { expect, it } from "vitest";
 import type { AuthResponse } from "../shared/contracts";
 import { sha256 } from "../worker/core";
+import app from "../worker/index";
 import {
   activationToken,
   emailToken,
@@ -48,6 +53,67 @@ function requestAddress(
 function confirmAddress(token: string) {
   return request("/account/email/confirm", "POST", { token });
 }
+
+it.each([
+  { RESEND_API_KEY: "", EMAIL_FROM: "accounts@example.com" },
+  { RESEND_API_KEY: "synthetic-key", EMAIL_FROM: "" },
+])(
+  "rejects mail requests before modifying challenges when delivery is unconfigured",
+  async (mailConfig) => {
+    const owner = await register("MailConfigPlayer");
+    const pending = "pending@example.com";
+    await requestAddress(owner, pending);
+    const token = await emailToken(pending, "confirm-email");
+    const origin = "https://cgp.example";
+    const context = createExecutionContext();
+    for (const [path, body] of [
+      ["/auth/register/request", { email: "new@example.com" }],
+      ["/auth/recovery/request", { email: owner.account.email }],
+      ["/auth/recovery/request", { email: "unknown@example.com" }],
+      [
+        "/account/email/request",
+        { email: "other@example.com", currentPassword: password },
+      ],
+    ] as const) {
+      const response = await app.request(
+        origin + "/api" + path,
+        {
+          method: "POST",
+          headers: {
+            Origin: origin,
+            "Content-Type": "application/json",
+            Cookie: owner.cookie.replace("cgp_session=", "__Host-cgp_session="),
+            "X-CSRF-Token": owner.csrf,
+          },
+          body: JSON.stringify(body),
+        },
+        { ...env, LOCAL_DEV: "false", APP_ORIGIN: origin, ...mailConfig },
+        context,
+      );
+      expect(response.status).toBe(503);
+      expect(await response.json()).toEqual({
+        error: { code: "CONFIGURATION_ERROR" },
+      });
+    }
+    await waitOnExecutionContext(context);
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) FROM account_email_challenges",
+      ).first("COUNT(*)"),
+    ).toBe(1);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) FROM activation_mail_budget").first(
+        "COUNT(*)",
+      ),
+    ).toBe(1);
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) FROM email_change_mail_budget",
+      ).first("COUNT(*)"),
+    ).toBe(1);
+    expect((await confirmAddress(token)).status).toBe(200);
+  },
+);
 
 async function mailCount(email: string, kind: string) {
   return env.DB.prepare(

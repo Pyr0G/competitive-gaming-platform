@@ -60,7 +60,7 @@ Migrations 0017 through 0020 must precede the matching Worker and client. Existi
 
 In a rolling 24-hour window CGP accepts 60 activation requests and 10 account email verification or change requests by default. An individual player can request up to three address confirmations or changes during that window. Each pool counts accepted requests regardless of address availability. A verified address change can also send a notice to the previous address. Adjust `EMAIL_ACTIVATION_DAILY_LIMIT` and `EMAIL_CHANGE_DAILY_LIMIT` together to leave room for recovery requests and security notices under the sender's allowance. Each limit applies only to its own flow. When it fills, CGP returns a temporary rate limit and a retry interval.
 
-The Worker retries a network or server error once using the same Resend idempotency key. A final failure logs the message kind. Public responses stay generic, and the player can request another link within the request limits. Notification delivery is best effort after a completed account change.
+If the sender or API key is missing, link requests return HTTP 503 before issuing a challenge or consuming a mail allowance. During delivery, the Worker retries a network or server error once using the same Resend idempotency key. It also retries a temporary Resend rate limit when the requested delay is at most five seconds, waiting one second if the provider omits the delay. Daily and monthly provider quotas end the delivery attempt. A final failure logs the message kind. Public responses stay generic, and the player can request another link within the request limits. Notification delivery is best effort after a completed account change.
 
 ## Releasing FACEIT account linking
 

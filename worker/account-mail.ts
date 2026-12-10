@@ -15,7 +15,23 @@ type AccountMail = { to: string; language: Language } & (
   | { kind: "email-changed" | "password-reset" }
 );
 
+async function rateLimitDelayMs(response: Response) {
+  const seconds = response.headers.get("Retry-After") ?? "1";
+  if (!/^\d+$/.test(seconds) || Number(seconds) > 5) return null;
+  const error = await response.json<{ name?: string }>().catch(() => null);
+  return error?.name === "rate_limit_exceeded" ? Number(seconds) * 1000 : null;
+}
+
+export function requireAccountMailConfiguration(c: Context<AppEnv>) {
+  if (
+    c.env.LOCAL_DEV !== "true" &&
+    (!c.env.RESEND_API_KEY || !c.env.EMAIL_FROM)
+  )
+    fail(503, "CONFIGURATION_ERROR");
+}
+
 export async function sendAccountMail(c: Context<AppEnv>, mail: AccountMail) {
+  requireAccountMailConfiguration(c);
   const { origin } = runtimeSettings(c);
   const copy = accountMailCopy[mail.language][mail.kind];
   let body: string = copy.body;
@@ -39,8 +55,6 @@ export async function sendAccountMail(c: Context<AppEnv>, mail: AccountMail) {
     return;
   }
 
-  if (!c.env.RESEND_API_KEY || !c.env.EMAIL_FROM)
-    fail(503, "CONFIGURATION_ERROR");
   const headers = {
     Authorization: `Bearer ${c.env.RESEND_API_KEY}`,
     "Content-Type": "application/json",
@@ -61,7 +75,11 @@ export async function sendAccountMail(c: Context<AppEnv>, mail: AccountMail) {
       body: payload,
     }).catch(() => null);
     if (response?.ok) return;
-    if (response && response.status < 500) break;
+    if (!response || response.status >= 500) continue;
+    if (response.status !== 429 || attempt === 1) break;
+    const delay = await rateLimitDelayMs(response);
+    if (delay === null) break;
+    await new Promise((resolve) => setTimeout(resolve, delay));
   }
   fail(503, "SERVICE_UNAVAILABLE");
 }

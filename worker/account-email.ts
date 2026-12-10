@@ -1,7 +1,10 @@
 import { randomBytes } from "node:crypto";
 import { Hono, type Context } from "hono";
 import { z } from "zod";
-import { sendAccountMail } from "./account-mail";
+import {
+  requireAccountMailConfiguration,
+  sendAccountMail,
+} from "./account-mail";
 import {
   activeSessionSql,
   csrfGuard,
@@ -175,6 +178,7 @@ async function issueRecovery(
 }
 
 async function requestPublicEmail(c: Context<AppEnv>, kind: MailKind) {
+  requireAccountMailConfiguration(c);
   await throttle(
     c,
     `email:${kind}:ip:${requestKey(c)}`,
@@ -237,6 +241,7 @@ accountEmailRouter.post(
   requireAuth,
   csrfGuard,
   async (c) => {
+    requireAccountMailConfiguration(c);
     const { id } = c.get("account");
     await throttle(c, `email:change:account:${id}`, 10, 3600);
     const { email, currentPassword } = await readJson(c, changeRequestSchema);

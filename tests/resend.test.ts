@@ -21,7 +21,20 @@ const fixture = new Hono<AppEnv>().post("/", async (c) => {
   return c.body(null, 204);
 });
 
-afterEach(() => vi.unstubAllGlobals());
+function sendWithResend() {
+  return fixture.request(bindings.APP_ORIGIN, { method: "POST" }, bindings);
+}
+
+function rateLimitResponse(name: string, retryAfter: string | null) {
+  const headers = new Headers();
+  if (retryAfter !== null) headers.set("Retry-After", retryAfter);
+  return Response.json({ name }, { status: 429, headers });
+}
+
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 
 it("sends a localized Resend message using the configured public origin", async () => {
   const outbound = vi
@@ -58,26 +71,24 @@ it("sends a localized Resend message using the configured public origin", async 
   ).toBe(0);
 });
 
-it("returns a generic failure on provider rejection without falling back to local capture", async () => {
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(
-      async () => new Response("private provider details", { status: 429 }),
-    ),
-  );
-  const response = await fixture.request(
-    bindings.APP_ORIGIN,
-    { method: "POST" },
-    bindings,
-  );
-  expect(response.status).toBe(503);
-  expect(await response.text()).toBe("SERVICE_UNAVAILABLE");
-  expect(
-    await env.DB.prepare("SELECT COUNT(*) FROM local_email_outbox").first(
-      "COUNT(*)",
-    ),
-  ).toBe(0);
-});
+it.each([400, 429])(
+  "returns a generic failure on provider rejection %i without falling back to local capture",
+  async (status) => {
+    const outbound = vi.fn(
+      async () => new Response("private provider details", { status }),
+    );
+    vi.stubGlobal("fetch", outbound);
+    const response = await sendWithResend();
+    expect(response.status).toBe(503);
+    expect(await response.text()).toBe("SERVICE_UNAVAILABLE");
+    expect(outbound).toHaveBeenCalledTimes(1);
+    expect(
+      await env.DB.prepare("SELECT COUNT(*) FROM local_email_outbox").first(
+        "COUNT(*)",
+      ),
+    ).toBe(0);
+  },
+);
 
 it("reuses the same Resend idempotency key after an uncertain delivery", async () => {
   const outbound = vi
@@ -85,11 +96,7 @@ it("reuses the same Resend idempotency key after an uncertain delivery", async (
     .mockRejectedValueOnce(new Error("connection interrupted"))
     .mockResolvedValueOnce(Response.json({ id: "synthetic-message" }));
   vi.stubGlobal("fetch", outbound);
-  const response = await fixture.request(
-    bindings.APP_ORIGIN,
-    { method: "POST" },
-    bindings,
-  );
+  const response = await sendWithResend();
   expect(response.status).toBe(204);
   expect(outbound).toHaveBeenCalledTimes(2);
   const [first, retry] = outbound.mock.calls.map(([, init]) =>
@@ -97,6 +104,57 @@ it("reuses the same Resend idempotency key after an uncertain delivery", async (
   );
   expect(first).toBeTruthy();
   expect(retry).toBe(first);
+});
+
+it.each([
+  ["5", 5000],
+  [null, 1000],
+] as const)(
+  "waits before retrying a Resend rate limit with Retry-After %s",
+  async (retryAfter, delay) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const outbound = vi
+      .fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        rateLimitResponse("rate_limit_exceeded", retryAfter),
+      )
+      .mockResolvedValueOnce(Response.json({ id: "synthetic-message" }));
+    vi.stubGlobal("fetch", outbound);
+    const pending = sendWithResend();
+    await vi.advanceTimersByTimeAsync(delay - 1);
+    expect(outbound).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect((await pending).status).toBe(204);
+    expect(outbound).toHaveBeenCalledTimes(2);
+    const [[, first], [, retry]] = outbound.mock.calls;
+    expect(new Headers(first.headers).get("Idempotency-Key")).toBeTruthy();
+    expect(retry.headers).toEqual(first.headers);
+    expect(retry.body).toBe(first.body);
+  },
+);
+
+it.each([
+  ["daily_quota_exceeded", "0"],
+  ["monthly_quota_exceeded", "0"],
+  ["rate_limit_exceeded", "6"],
+  ["rate_limit_exceeded", "-1"],
+])("ends delivery on %s with Retry-After %s", async (name, retryAfter) => {
+  const outbound = vi.fn(async () => rateLimitResponse(name, retryAfter));
+  vi.stubGlobal("fetch", outbound);
+  const response = await sendWithResend();
+  expect(response.status).toBe(503);
+  expect(await response.text()).toBe("SERVICE_UNAVAILABLE");
+  expect(outbound).toHaveBeenCalledTimes(1);
+});
+
+it("stops after the second transient rate limit", async () => {
+  const outbound = vi.fn(async () =>
+    rateLimitResponse("rate_limit_exceeded", "0"),
+  );
+  vi.stubGlobal("fetch", outbound);
+  const response = await sendWithResend();
+  expect(response.status).toBe(503);
+  expect(outbound).toHaveBeenCalledTimes(2);
 });
 
 it("captures mail on loopback even when a Resend key exists", async () => {
