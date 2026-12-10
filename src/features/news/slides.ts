@@ -1,6 +1,7 @@
-import type { Post, PostsResponse } from "../../../shared/contracts";
+import type { Post, PostTag, PostsResponse } from "../../../shared/contracts";
 import { retainedPlayerName, useLocale, type MessageKey } from "../../i18n";
-import { showcaseNews, useCopy, useFormat } from "../showcase";
+import { useShowcaseNews } from "../preview/store";
+import { useCopy, useFormat } from "../showcase";
 import type { NewsTheme, ShowcaseNews } from "../showcase/types";
 import type { Slide } from "./NewsSlider";
 import { useNewsRequest } from "./useNewsRequest";
@@ -12,6 +13,20 @@ const newsThemeKeys: Record<NewsTheme, MessageKey> = {
   community: "news.tag.community",
   interview: "news.tag.interview",
   guide: "news.tag.guide",
+};
+
+export const postThemes: Record<PostTag, NewsTheme> = {
+  update: "community",
+  tournament: "tournament",
+  patch: "patch",
+  announcement: "interview",
+};
+
+export const postTagKeys: Record<PostTag, MessageKey> = {
+  update: "news.postTag.update",
+  tournament: "news.postTag.tournament",
+  patch: "news.postTag.patch",
+  announcement: "news.postTag.announcement",
 };
 
 export function useStorySlides() {
@@ -27,10 +42,11 @@ export function useStorySlides() {
       meta.push(t("home.newsEdited", { date: date(post.updatedAt) }));
     return {
       id: `post-${post.id}`,
-      theme: "community",
-      tag: t("news.adminUpdate"),
+      theme: postThemes[post.tag],
+      tag: t(postTagKeys[post.tag]),
       title: post.title,
       bannerUrl: post.bannerUrl,
+      cover: post.cover,
       excerpt:
         post.body.length > 190 ? `${post.body.slice(0, 187)}…` : post.body,
       meta: meta.join(" · "),
@@ -61,6 +77,7 @@ export function useStorySlides() {
 export function useNewsSlides() {
   const { state, retry } = useNewsRequest<PostsResponse>("/posts");
   const { fromPost, fromSample } = useStorySlides();
+  const showcaseNews = useShowcaseNews();
   const posts = state.status === "ready" ? state.data.posts : [];
   const slides = [
     ...posts.map(fromPost),
