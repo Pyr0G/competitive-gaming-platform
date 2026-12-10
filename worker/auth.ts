@@ -32,7 +32,17 @@ import {
 } from "./core";
 import type { AppEnv, GamingRow, SessionAccount, UserRow } from "./core";
 import { faceitConfigured, readFaceit, readOwnFaceit } from "./faceit";
-import { dummyPasswordHash, verifyPassword } from "./passwords";
+import {
+  dummyPasswordHash,
+  passwordHash,
+  passwordSchema,
+  verifyPassword,
+} from "./passwords";
+import {
+  activationChallengeSql,
+  emailSchema,
+  emailTokenSchema,
+} from "./account-email";
 
 const usernameSchema = z
   .string()
@@ -43,14 +53,6 @@ const usernameSchema = z
       [...value].length >= 3 &&
       [...value].length <= 24 &&
       /^[\p{L}\p{N}][\p{L}\p{M}\p{N}_.-]*$/u.test(value),
-  );
-const passwordSchema = z
-  .string()
-  .refine(
-    (value) =>
-      [...value].length >= 8 &&
-      [...value].length <= 128 &&
-      new TextEncoder().encode(value).byteLength <= 1024,
   );
 const localeSchema = z
   .string()
@@ -87,7 +89,8 @@ const preferences = {
 const registrationSchema = z
   .object({
     username: usernameSchema,
-    email: z.string().trim().max(254).pipe(z.email()),
+    email: emailSchema,
+    token: emailTokenSchema,
     password: passwordSchema,
     passwordConfirmation: z.string(),
     ...preferences,
@@ -159,17 +162,6 @@ async function authResponse(
   };
 }
 
-async function passwordHash(
-  c: Context<AppEnv>,
-  password: string,
-): Promise<string> {
-  try {
-    return await c.env.PASSWORD_HASHER.getByName("passwords").hash(password);
-  } catch {
-    return fail(503, "SERVICE_UNAVAILABLE");
-  }
-}
-
 async function issueSession(
   c: Context<AppEnv>,
   userId: string,
@@ -183,19 +175,19 @@ async function issueSession(
     Date.now() + 7 * 24 * 60 * 60 * 1000,
   ).toISOString();
   const statements = [...initialStatements];
-  const previousSession = c.get("session");
-  if (previousSession)
-    statements.push(
-      c.env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(
-        previousSession.token_hash,
-      ),
-    );
   const insertIndex = statements.length;
   statements.push(
     c.env.DB.prepare(
       "INSERT INTO sessions (token_hash, csrf_token, user_id, expires_at) SELECT ?, ?, id, ? FROM users WHERE id = ? AND password_hash = ? AND banned_at IS NULL",
     ).bind(tokenHash, csrfToken, expiresAt, userId, expectedPasswordHash),
   );
+  const previousSession = c.get("session");
+  if (previousSession)
+    statements.push(
+      c.env.DB.prepare(
+        "DELETE FROM sessions WHERE token_hash = ? AND changes() = 1",
+      ).bind(previousSession.token_hash),
+    );
   statements.push(
     c.env.DB.prepare(
       "DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions WHERE expires_at <= ? LIMIT 100)",
@@ -207,6 +199,8 @@ async function issueSession(
     ).bind(userId, tokenHash, userId, tokenHash),
   );
   const results = await c.env.DB.batch(statements);
+  if (initialStatements.length && results[0].meta.changes < 1)
+    fail(400, "INVALID_EMAIL_TOKEN");
   if (results[insertIndex].meta.changes !== 1) fail(401, "INVALID_CREDENTIALS");
   const user = await c.env.DB.prepare(
     "SELECT * FROM users WHERE id = ? AND banned_at IS NULL",
@@ -234,25 +228,34 @@ function uniqueConflict(error: unknown): boolean {
 authRouter.get("/auth/me", async (c) => c.json(await authResponse(c)));
 
 authRouter.post("/auth/register", async (c) => {
-  await throttle(c, `register:ip:${requestKey(c)}`, 10, 3600);
+  await throttle(c, `register:ip:${requestKey(c)}`, 30, 3600);
   const body = await readJson(c, registrationSchema);
-  await throttle(c, `register:email:${body.email.toLowerCase()}`, 5, 3600);
+  const tokenHash = await sha256(body.token);
+  const emailKey = body.email.toLowerCase();
+  const challenge = await c.env.DB.prepare(
+    `SELECT email_key ${activationChallengeSql}`,
+  )
+    .bind(tokenHash)
+    .first<{ email_key: string }>();
+  if (!challenge) fail(400, "INVALID_EMAIL_TOKEN");
+  if (challenge.email_key !== emailKey) fail(400, "ACTIVATION_EMAIL_MISMATCH");
   const id = newId();
   const hash = await passwordHash(c, body.password);
   try {
     const response = await issueSession(c, id, hash, [
       c.env.DB.prepare(
-        "INSERT INTO users (id, username, username_key, email, email_key, password_hash, language, locale, time_zone) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        `INSERT INTO users (id, username, username_key, email, email_key, password_hash, language, locale, time_zone, email_verified_at)
+         SELECT ?, ?, ?, email, email_key, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now') ${activationChallengeSql} AND email_key = ?`,
       ).bind(
         id,
         body.username,
         body.username.toLowerCase(),
-        body.email,
-        body.email.toLowerCase(),
         hash,
         body.language,
         body.locale,
         body.timeZone,
+        tokenHash,
+        emailKey,
       ),
     ]);
     return c.json(response, 201);
@@ -402,7 +405,7 @@ authRouter.post("/account/password", requireAuth, csrfGuard, async (c) => {
       "DELETE FROM sessions WHERE user_id = ? AND changes() > 0",
     ).bind(account.id),
   ]);
-  if (results[0].meta.changes !== 1) {
+  if (!results[0].meta.changes) {
     const active = await c.env.DB.prepare(`SELECT 1 ${activeSessionSql}`)
       .bind(account.id, c.get("session").token_hash)
       .first();

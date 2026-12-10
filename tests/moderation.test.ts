@@ -14,7 +14,14 @@ import type {
 } from "../shared/moderation";
 import { sessionMiddleware, type AppEnv } from "../worker/core";
 import { moderationRouter } from "../worker/moderation";
-import { origin, register, request, type Client } from "./client";
+import {
+  legacyPlayer,
+  login,
+  origin,
+  register,
+  request,
+  type Client,
+} from "./client";
 
 async function admin(username: string) {
   const client = await register(username);
@@ -378,30 +385,28 @@ describe("team editing and deletion", () => {
       env.DB,
       env.TEST_MIGRATIONS.slice(0, migrationIndex),
     );
-    const staff = await admin("StaffFive");
-    const captain = await register("CaptainEight");
+    const staffId = await legacyPlayer("StaffFive");
+    const captainId = await legacyPlayer("CaptainEight");
     const team = { id: crypto.randomUUID(), name: "Doomed Squad", tag: "DMD" };
     await env.DB.batch([
+      env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?").bind(
+        staffId,
+      ),
       env.DB.prepare(
         `INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status)
          VALUES (?, ?, lower(?), ?, lower(?), ?, 'approved')`,
-      ).bind(
-        team.id,
-        team.name,
-        team.name,
-        team.tag,
-        team.tag,
-        captain.account.id,
-      ),
+      ).bind(team.id, team.name, team.name, team.tag, team.tag, captainId),
       env.DB.prepare(
         "INSERT INTO team_members (team_id, user_id, role) VALUES (?, ?, 'captain')",
-      ).bind(team.id, captain.account.id),
+      ).bind(team.id, captainId),
       env.DB.prepare(
         `INSERT INTO admin_actions (actor_id, team_id, team_name, team_tag, action)
          VALUES (?, ?, ?, ?, 'approve_team')`,
-      ).bind(staff.account.id, team.id, team.name, team.tag),
+      ).bind(staffId, team.id, team.name, team.tag),
     ]);
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(migrationIndex));
+    const staff = await login("StaffFive");
+    const captain = await login("CaptainEight");
     const alert = await request(
       `/admin/teams/${team.id}/alerts`,
       "POST",

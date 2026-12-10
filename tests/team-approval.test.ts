@@ -9,7 +9,7 @@ import type {
 } from "../shared/contracts";
 import { teamIconSize } from "../shared/team-icon";
 import type { ModeratedTeamsResponse } from "../shared/moderation";
-import { register, request, type Client } from "./client";
+import { legacyPlayer, login, register, request, type Client } from "./client";
 
 it("lets only the captain correct a rejected team and preserves its roster and identifiers", async () => {
   const captain = await register("CaptainReview");
@@ -268,14 +268,15 @@ it("accepts an omitted icon and rejects malformed snapshots and external URLs", 
 it("keeps historical team games unknown and preserves a recorded game on legacy resubmission", async () => {
   await reset();
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 11));
-  const captain = await register("LegacyCaptain");
+  const captainId = await legacyPlayer("LegacyCaptain");
   const id = crypto.randomUUID();
   await env.DB.prepare(
     "INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status) VALUES (?, 'Legacy Team', 'legacy team', 'LEG', 'leg', ?, 'approved')",
   )
-    .bind(id, captain.account.id)
+    .bind(id, captainId)
     .run();
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(11));
+  const captain = await login("LegacyCaptain");
   const response = await request(`/teams/${id}`, "GET", undefined, captain);
   expect(response.status).toBe(200);
   expect(
