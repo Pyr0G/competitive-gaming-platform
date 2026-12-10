@@ -85,6 +85,18 @@ export interface PlayerResponse {
   relationship: { blockedByMe: boolean; blockedByOther: boolean } | null;
 }
 
+export interface PlayerTeamsResponse {
+  teams: {
+    id: string;
+    name: string;
+    tag: string;
+    game: Game | null;
+    iconPixels: string | null;
+    role: "captain" | "member";
+    joinedAt: string;
+  }[];
+}
+
 export interface AuthResponse {
   account: Account | null;
   csrfToken: string | null;
