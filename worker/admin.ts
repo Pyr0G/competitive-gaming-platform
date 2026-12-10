@@ -6,6 +6,7 @@ import type {
   Report,
   ReportEvidence,
 } from "../shared/contracts";
+import { validReviewMessage } from "../shared/review-message";
 import { reviewNotice } from "../shared/review-notice";
 import {
   ADMIN_PAGE_SIZE,
@@ -159,10 +160,7 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
         meetingAt: z
           .union([z.iso.datetime(), z.iso.datetime({ precision: -1 })])
           .transform((value) => new Date(value).toISOString()),
-        message: z
-          .string()
-          .max(800)
-          .refine((value) => value.trim().length >= 3),
+        message: z.string().refine(validReviewMessage),
       })
       .strict(),
   );
@@ -237,7 +235,7 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
        SELECT actor_id, target_user_id, 'review_notice', ?, created_at
        FROM player_reviews WHERE id = ?`,
       )
-      .bind(notice.slice(0, 1000), reviewId),
+      .bind([...notice].slice(0, 1000).join(""), reviewId),
     db
       .prepare(
         `SELECT id, target_user_id, meeting_at, message FROM player_reviews

@@ -113,6 +113,57 @@ describe("administrator review notices", () => {
     });
   });
 
+  it("rejects messages outside the Unicode bounds or with malformed text before writing", async () => {
+    const { admin, player } = await reviewParticipants();
+    for (const raw of [
+      "ab",
+      "  😀😀  ",
+      "ok\0 then hidden",
+      "valid prefix\0",
+      "example\uD800",
+      "a".repeat(801),
+      "😀".repeat(801),
+      ` ${"a".repeat(800)}`,
+    ]) {
+      const response = await sendReview(admin, player, { message: raw });
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: { code: "INVALID_INPUT" },
+      });
+    }
+    expect(await reviewCounts()).toEqual({
+      reviews: 0,
+      audit: 0,
+      conversations: 0,
+      messages: 0,
+    });
+  });
+
+  it("preserves valid messages at both Unicode length boundaries", async () => {
+    const { admin, player } = await reviewParticipants();
+    for (const raw of ["  😀é🎮\n", "😀".repeat(800)]) {
+      const response = await sendReview(admin, player, { message: raw });
+      expect(response.status).toBe(200);
+      const { reviewId } = (await response.json()) as { reviewId: string };
+      const stored = await env.DB.prepare(
+        "SELECT message FROM player_reviews WHERE id = ?",
+      )
+        .bind(reviewId)
+        .first();
+      expect(stored).toEqual({ message: raw });
+      const delivered = await env.DB.prepare(
+        "SELECT body FROM messages WHERE client_id = ?",
+      )
+        .bind(`review:${reviewId}`)
+        .first<{ body: string }>();
+      expect(delivered?.body.endsWith(` ${raw}`)).toBe(true);
+      const audit = await env.DB.prepare(
+        "SELECT reason FROM admin_actions ORDER BY id DESC LIMIT 1",
+      ).first();
+      expect(audit).toEqual({ reason: delivered?.body });
+    }
+  });
+
   it("returns the original result for concurrent and later matching requests", async () => {
     const { admin, player } = await reviewParticipants();
     const requestId = crypto.randomUUID();
@@ -217,7 +268,9 @@ describe("administrator review notices", () => {
         "INSERT INTO admin_actions (actor_id, target_user_id, action, reason) VALUES (?, ?, 'review_notice', ?)",
       ).bind(admin.account.id, player.account.id, message),
     ]);
-    await applyD1Migrations(env.DB, [env.TEST_MIGRATIONS[requestMigrationIndex]]);
+    await applyD1Migrations(env.DB, [
+      env.TEST_MIGRATIONS[requestMigrationIndex],
+    ]);
 
     const legacy = await env.DB.prepare(
       "SELECT id, request_id, meeting_at, message FROM player_reviews WHERE id = ?",

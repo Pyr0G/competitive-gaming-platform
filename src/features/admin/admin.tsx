@@ -9,6 +9,11 @@ import type {
   TeamSummary,
   TeamsResponse,
 } from "../../../shared/contracts";
+import {
+  reviewMessageMaxLength,
+  reviewMessageMinLength,
+  validReviewMessage,
+} from "../../../shared/review-message";
 import { TeamIcon } from "../teams/team-icon";
 import { json, RequestError } from "../../lib/api";
 import {
@@ -67,6 +72,7 @@ export function AdminPage() {
   const [reviewUser, setReviewUser] = useState<AdminUser | null>(null);
   const [reviewMeeting, setReviewMeeting] = useState("");
   const [reviewMessage, setReviewMessage] = useState("");
+  const reviewMessageValid = validReviewMessage(reviewMessage);
   const reviewAttempt = useRef<{
     requestId: string;
     meetingAt: string;
@@ -763,6 +769,7 @@ export function AdminPage() {
             className="form-stack"
             onSubmit={(event) => {
               event.preventDefault();
+              if (!reviewMessageValid) return;
               void action.run(async () => {
                 const meetingAt = new Date(`${reviewMeeting}Z`).toISOString();
                 let attempt = reviewAttempt.current;
@@ -802,12 +809,18 @@ export function AdminPage() {
               <textarea
                 rows={4}
                 required
-                minLength={3}
-                maxLength={800}
+                aria-describedby="review-message-help"
+                aria-invalid={Boolean(reviewMessage) && !reviewMessageValid}
                 value={reviewMessage}
                 onChange={(event) => setReviewMessage(event.target.value)}
               />
             </label>
+            <small id="review-message-help">
+              {t("admin.reviewMessageHelp", {
+                min: reviewMessageMinLength,
+                max: reviewMessageMaxLength,
+              })}
+            </small>
             <Alert code={action.error} />
             <div className="button-row">
               <button
@@ -818,7 +831,10 @@ export function AdminPage() {
               >
                 {t("common.cancel")}
               </button>
-              <button className="button" disabled={action.busy}>
+              <button
+                className="button"
+                disabled={action.busy || !reviewMessageValid}
+              >
                 {t(action.busy ? "common.saving" : "admin.reviewPlayer")}
               </button>
             </div>

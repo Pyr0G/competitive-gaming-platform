@@ -1259,10 +1259,17 @@ test("retries a committed UTC review and delivers one localized notice to the pl
     const form = moderator.page.getByRole("dialog", {
       name: "Schedule review",
     });
-    const message = "Please join the scheduled review.";
+    const message = "Please join the scheduled review. 🎮";
     const meetingAt = "2030-07-12T09:30:00.000Z";
     await form.getByLabel("Meeting time (UTC)").fill("2030-07-12T09:30");
-    await form.getByLabel("Message to player").fill(message);
+    const messageField = form.getByLabel("Message to player");
+    const schedule = form.getByRole("button", { name: "Schedule review" });
+    await messageField.fill("🎮a");
+    await expect(schedule).toBeDisabled();
+    await messageField.fill("🎮".repeat(800));
+    await expect(messageField).toHaveValue("🎮".repeat(800));
+    await expect(schedule).toBeEnabled();
+    await messageField.fill(message);
     const reviewUrl = `${origin}/api/admin/users/${player.account.id}/review`;
     await moderator.page.route(
       reviewUrl,
@@ -1273,11 +1280,11 @@ test("retries a committed UTC review and delivers one localized notice to the pl
       },
       { times: 1 },
     );
-    await form.getByRole("button", { name: "Schedule review" }).click();
+    await schedule.click();
     await expect(form.getByRole("alert")).toHaveText(
       "Could not connect to CGP. Check your connection and try again.",
     );
-    await form.getByRole("button", { name: "Schedule review" }).click();
+    await schedule.click();
     await expect(
       moderator.page.getByText("Review notice sent.", { exact: true }),
     ).toBeVisible();

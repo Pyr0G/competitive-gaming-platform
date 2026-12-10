@@ -222,6 +222,8 @@ const en = {
   "admin.reviewPlayer": "Schedule review",
   "admin.reviewMeeting": "Meeting time (UTC)",
   "admin.reviewMessage": "Message to player",
+  "admin.reviewMessageHelp":
+    "Enter {min}–{max} characters. Surrounding whitespace does not count toward the minimum.",
   "admin.reviewSent": "Review notice sent.",
   "admin.manageUpdates": "Manage updates",
   "admin.openPanel": "Open admin panel",
@@ -820,6 +822,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.reviewPlayer": "Zaplanuj review",
   "admin.reviewMeeting": "Termin spotkania (UTC)",
   "admin.reviewMessage": "Wiadomość do gracza",
+  "admin.reviewMessageHelp":
+    "Wpisz {min}–{max} znaków. Białe znaki na początku i końcu nie liczą się do minimum.",
   "admin.reviewSent": "Powiadomienie o review wysłane.",
   "admin.manageUpdates": "Zarządzaj aktualnościami",
   "admin.openPanel": "Otwórz panel admina",
