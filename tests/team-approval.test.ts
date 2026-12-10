@@ -37,8 +37,9 @@ it("lets only the captain correct a rejected team and preserves its roster and i
     return ((await response.json()) as TeamsResponse).teams;
   };
   expect(await teams("/admin/teams/pending", admin)).toEqual([team]);
+  const reviewed = { ...submission, captainId: team.captainId };
   expect(
-    (await request(`/admin/teams/${team.id}/reject`, "POST", submission, admin))
+    (await request(`/admin/teams/${team.id}/reject`, "POST", reviewed, admin))
       .status,
   ).toBe(200);
   expect(await teams("/admin/teams/pending", admin)).toEqual([]);
@@ -48,6 +49,7 @@ it("lets only the captain correct a rejected team and preserves its roster and i
   ]);
   const iconPixels = btoa("x".repeat(teamIconSize * teamIconSize * 4));
   const edited = { ...submission, game: "valorant", iconPixels };
+  const revisedReview = { ...edited, captainId: team.captainId };
   const resubmit = (actor: Client) =>
     request(`/teams/${team.id}/resubmit`, "POST", edited, actor);
   expect((await resubmit(admin)).status).toBe(409);
@@ -61,7 +63,7 @@ it("lets only the captain correct a rejected team and preserves its roster and i
       await request(
         `/admin/teams/${team.id}/approve`,
         "POST",
-        { ...submission, iconPixels },
+        { ...reviewed, iconPixels },
         admin,
       )
     ).status,
@@ -71,14 +73,20 @@ it("lets only the captain correct a rejected team and preserves its roster and i
       await request(
         `/admin/teams/${team.id}/approve`,
         "POST",
-        { ...edited, iconPixels: null },
+        { ...revisedReview, iconPixels: null },
         admin,
       )
     ).status,
   ).toBe(409);
   expect(
-    (await request(`/admin/teams/${team.id}/approve`, "POST", edited, admin))
-      .status,
+    (
+      await request(
+        `/admin/teams/${team.id}/approve`,
+        "POST",
+        revisedReview,
+        admin,
+      )
+    ).status,
   ).toBe(200);
   expect((await resubmit(captain)).status).toBe(409);
   expect(await teams("/teams?q=review&game=cs2", admin)).toEqual([]);
@@ -103,6 +111,87 @@ it("lets only the captain correct a rejected team and preserves its roster and i
   });
 });
 
+it("requires the captain reviewed by the moderator to still own the pending team", async () => {
+  const captain = await register("ReviewedCaptain");
+  const member = await register("ReviewedSuccessor");
+  const admin = await register("CaptainReviewer");
+  await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
+    .bind(admin.account.id)
+    .run();
+  const submission = { name: "Handover Review", tag: "HREV" };
+  const created = await request("/teams", "POST", submission, captain);
+  const { team } = await created.json<{ team: TeamSummary }>();
+  const pending = async () => {
+    const response = await request(
+      "/admin/teams/pending",
+      "GET",
+      undefined,
+      admin,
+    );
+    expect(response.status).toBe(200);
+    return (await response.json<TeamsResponse>()).teams[0];
+  };
+  const decision = (action: string, snapshot: object) =>
+    request(`/admin/teams/${team.id}/${action}`, "POST", snapshot, admin);
+  const previous = await pending();
+  expect(previous.captainId).toBe(captain.account.id);
+  await env.DB.prepare(
+    "INSERT INTO team_members(team_id, user_id, role) VALUES (?, ?, 'member')",
+  )
+    .bind(team.id, member.account.id)
+    .run();
+  const offered = await request(
+    `/teams/${team.id}/handover`,
+    "POST",
+    { nomineeId: member.account.id },
+    captain,
+  );
+  const { offer } = await offered.json<{ offer: { id: string } }>();
+  expect(
+    (
+      await request(
+        `/me/team-handovers/${offer.id}/accept`,
+        "POST",
+        undefined,
+        member,
+      )
+    ).status,
+  ).toBe(200);
+
+  expect((await decision("approve", submission)).status).toBe(400);
+  for (const action of ["approve", "reject"]) {
+    expect(
+      (await decision(action, { ...submission, captainId: previous.captainId }))
+        .status,
+    ).toBe(409);
+  }
+  expect(
+    await env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM admin_actions WHERE team_id = ?",
+    )
+      .bind(team.id)
+      .first("n"),
+  ).toBe(0);
+
+  await env.DB.prepare("UPDATE users SET banned_at = ? WHERE id = ?")
+    .bind(new Date().toISOString(), member.account.id)
+    .run();
+  const current = await pending();
+  expect(current).toMatchObject({
+    status: "pending",
+    captainId: member.account.id,
+    captainUsername: member.account.username,
+  });
+  expect(
+    (await decision("approve", { ...submission, captainId: current.captainId }))
+      .status,
+  ).toBe(200);
+  const visible = await request(`/teams/${team.id}`, "GET", undefined, captain);
+  expect(await visible.json()).toMatchObject({
+    team: { captainId: null, captainUsername: null },
+  });
+});
+
 it("hides suspended teams from ordinary viewers and restores approved teams when suspension ends", async () => {
   const captain = await register("StatusCaptain");
   const admin = await register("StatusAdmin");
@@ -117,7 +206,7 @@ it("hides suspended teams from ordinary viewers and restores approved teams when
   const approve = await request(
     `/admin/teams/${team.id}/approve`,
     "POST",
-    submission,
+    { ...submission, captainId: team.captainId },
     admin,
   );
   expect(approve.status).toBe(200);
@@ -187,7 +276,12 @@ it("records only committed decisions and pages through names and tags as reviewe
   expect(created.status).toBe(201);
   const { team } = (await created.json()) as { team: TeamSummary };
   const moderate = (decision: string, snapshot: typeof first) =>
-    request(`/admin/teams/${team.id}/${decision}`, "POST", snapshot, admin);
+    request(
+      `/admin/teams/${team.id}/${decision}`,
+      "POST",
+      { ...snapshot, captainId: team.captainId },
+      admin,
+    );
   const history = async (cursor = "") => {
     const response = await request(
       `/admin/actions${cursor}`,

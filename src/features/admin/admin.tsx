@@ -223,11 +223,11 @@ export function AdminPage() {
     });
   }
   async function decideTeam(team: TeamSummary, decision: "approve" | "reject") {
-    const { name, tag, game, iconPixels } = team;
+    const { name, tag, game, iconPixels, captainId } = team;
     try {
       await request(
         `/admin/teams/${team.id}/${decision}`,
-        json("POST", { name, tag, game, iconPixels }),
+        json("POST", { name, tag, game, iconPixels, captainId }),
       );
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 409) {

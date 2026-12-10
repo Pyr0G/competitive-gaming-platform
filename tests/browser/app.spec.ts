@@ -1422,7 +1422,7 @@ test("shows team decision failures and refreshes the queue after a stale decisio
       `${endpoint}/approve`,
       {
         headers: { Origin: origin, "X-CSRF-Token": moderator.csrf },
-        data: submission,
+        data: { ...submission, captainId: team.captainId },
       },
     );
     expect(decision.status()).toBe(200);
