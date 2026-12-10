@@ -31,6 +31,7 @@ import type {
 
 import {
   activationToken,
+  emailToken,
   legacyPlayer,
   login,
   origin,
@@ -121,6 +122,56 @@ describe("accounts and public boundaries", () => {
     expect((await signedIn.json<AuthResponse>()).localDev).toBe(true);
     expect(signedIn.headers.get("set-cookie")).toMatch(/HttpOnly/i);
     expect(signedIn.headers.get("set-cookie")).toMatch(/SameSite=Lax/i);
+  });
+
+  it("rejects a login by an old email when an address change completes during password verification", async () => {
+    const user = await register("EmailPlayer");
+    const email = "updated@example.com";
+    const change = await request(
+      "/account/email/request",
+      "POST",
+      { email, currentPassword: password },
+      user,
+    );
+    expect(change.status).toBe(202);
+    const token = await emailToken(email, "confirm-email");
+    const hasher = env.PASSWORD_HASHER.getByName("passwords");
+    const verifyingHasher = {
+      getByName: () => ({
+        async verify(candidate: string, hash: string) {
+          const valid = await hasher.verify(candidate, hash);
+          const confirmed = await request("/account/email/confirm", "POST", {
+            token,
+          });
+          expect(confirmed.status).toBe(200);
+          return valid;
+        },
+      }),
+    } as unknown as typeof env.PASSWORD_HASHER;
+    const ctx = createExecutionContext();
+    const response = await app.fetch(
+      new Request(`${origin}/api/auth/login`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: user.account.email, password }),
+      }),
+      { ...env, PASSWORD_HASHER: verifyingHasher },
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({
+      error: { code: "INVALID_CREDENTIALS" },
+    });
+    expect(response.headers.has("set-cookie")).toBe(false);
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM sessions WHERE user_id = ?",
+      )
+        .bind(user.account.id)
+        .first<number>("count"),
+    ).toBe(1);
+    expect((await login(email)).account.id).toBe(user.account.id);
   });
 
   it("accepts Unicode usernames, preserves Unicode passwords and normalizes identifier uniqueness", async () => {

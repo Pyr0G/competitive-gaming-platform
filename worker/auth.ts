@@ -166,6 +166,7 @@ async function issueSession(
   c: Context<AppEnv>,
   userId: string,
   expectedPasswordHash: string,
+  identifierKey: string,
   initialStatements: D1PreparedStatement[] = [],
 ): Promise<AuthResponse> {
   const token = randomBytes(32).toString("hex");
@@ -178,8 +179,15 @@ async function issueSession(
   const insertIndex = statements.length;
   statements.push(
     c.env.DB.prepare(
-      "INSERT INTO sessions (token_hash, csrf_token, user_id, expires_at) SELECT ?, ?, id, ? FROM users WHERE id = ? AND password_hash = ? AND banned_at IS NULL",
-    ).bind(tokenHash, csrfToken, expiresAt, userId, expectedPasswordHash),
+      "INSERT INTO sessions (token_hash, csrf_token, user_id, expires_at) SELECT ?, ?, id, ? FROM users WHERE id = ? AND password_hash = ? AND banned_at IS NULL AND ? IN (username_key, email_key)",
+    ).bind(
+      tokenHash,
+      csrfToken,
+      expiresAt,
+      userId,
+      expectedPasswordHash,
+      identifierKey,
+    ),
   );
   const previousSession = c.get("session");
   if (previousSession)
@@ -195,8 +203,8 @@ async function issueSession(
   );
   statements.push(
     c.env.DB.prepare(
-      "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ? AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id = ? AND token_hash <> ? ORDER BY created_at DESC, token_hash DESC LIMIT 19)",
-    ).bind(userId, tokenHash, userId, tokenHash),
+      "DELETE FROM sessions WHERE user_id = ? AND token_hash <> ? AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?) AND token_hash NOT IN (SELECT token_hash FROM sessions WHERE user_id = ? AND token_hash <> ? ORDER BY created_at DESC, token_hash DESC LIMIT 19)",
+    ).bind(userId, tokenHash, tokenHash, userId, tokenHash),
   );
   const results = await c.env.DB.batch(statements);
   if (initialStatements.length && results[0].meta.changes < 1)
@@ -242,7 +250,7 @@ authRouter.post("/auth/register", async (c) => {
   const id = newId();
   const hash = await passwordHash(c, body.password);
   try {
-    const response = await issueSession(c, id, hash, [
+    const response = await issueSession(c, id, hash, emailKey, [
       c.env.DB.prepare(
         `INSERT INTO users (id, username, username_key, email, email_key, password_hash, language, locale, time_zone, email_verified_at)
          SELECT ?, ?, ?, email, email_key, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ','now') ${activationChallengeSql} AND email_key = ?`,
@@ -282,7 +290,7 @@ authRouter.post("/auth/login", async (c) => {
   );
   if (!user || !valid) fail(401, "INVALID_CREDENTIALS");
   if (user.banned_at) fail(403, "ACCOUNT_BANNED");
-  return c.json(await issueSession(c, user.id, user.password_hash));
+  return c.json(await issueSession(c, user.id, user.password_hash, key));
 });
 
 authRouter.post("/auth/logout", requireAuth, csrfGuard, async (c) => {
