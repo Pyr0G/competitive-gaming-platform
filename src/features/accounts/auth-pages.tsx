@@ -91,14 +91,16 @@ function usePageRequest() {
 
 export function LoginPage() {
   const { t } = useLocale();
-  const { account, authenticate } = useSession();
+  const { account, authenticate, loginDestination } = useSession();
   const post = usePageRequest();
-  const navigate = useNavigate();
   const location = useLocation();
   const [params] = useSearchParams();
   const destination = draftDestination(params.get("next"));
   const action = useAction();
-  if (account) return <Navigate to={destination || "/account"} replace />;
+  if (account)
+    return (
+      <Navigate to={loginDestination || destination || "/account"} replace />
+    );
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -116,7 +118,6 @@ export function LoginPage() {
           )
         : undefined;
       authenticate(result, resume);
-      navigate(resume || "/account", { replace: true });
     });
   }
   return (

@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import type {
   Account,
   AuthResponse,
@@ -40,6 +40,11 @@ export function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
   const [localDev, setLocalDev] = useState(false);
+  const [loginRedirect, setLoginRedirect] = useState<{
+    entry: string;
+    accountId: string;
+    path: string;
+  } | null>(null);
   const session = useRef({
     generation: 0,
     accountId: null as string | null,
@@ -52,6 +57,7 @@ export function App() {
   const lastRevision = useRef("");
   const loggingOut = useRef(false);
   const navigate = useNavigate();
+  const { key: entry, pathname } = useLocation();
   const { setPreferences } = useLocale();
   const abortPending = useCallback(() => {
     session.current.generation++;
@@ -82,6 +88,7 @@ export function App() {
       session.current.accountId = null;
       session.current.csrfToken = null;
       setAccount(null);
+      setLoginRedirect(null);
       if (announce) announceSession();
     },
     [abortPending, cancelValidation, announceSession],
@@ -114,12 +121,28 @@ export function App() {
       );
       session.current.accountId = result.account?.id || null;
       session.current.csrfToken = result.csrfToken;
+      setLoginRedirect(
+        result.account && pathname === "/login"
+          ? {
+              entry,
+              accountId: result.account.id,
+              path: resumePath || "/account",
+            }
+          : null,
+      );
       setAccount(result.account);
       setLocalDev(Boolean(result.localDev));
       if (result.account) loadAccountPreferences(result.account);
       announceSession();
     },
-    [abortPending, cancelValidation, loadAccountPreferences, announceSession],
+    [
+      abortPending,
+      cancelValidation,
+      loadAccountPreferences,
+      announceSession,
+      entry,
+      pathname,
+    ],
   );
   const revalidate = useCallback(
     (loadPreferences = false): Promise<boolean> => {
@@ -333,6 +356,11 @@ export function App() {
         account,
         loading,
         localDev,
+        loginDestination:
+          loginRedirect?.entry === entry &&
+          loginRedirect.accountId === account?.id
+            ? loginRedirect.path
+            : null,
         request,
         authenticate,
         updateAccount,
