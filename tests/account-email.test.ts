@@ -315,10 +315,10 @@ it.each([
     )
       .bind(limit - 1)
       .run();
-    await expectRecoveryAccepted("unknown@example.com", setting);
     await Promise.all(
       addresses.map((email) => expectRecoveryAccepted(email, setting)),
     );
+    await expectRecoveryAccepted("unknown@example.com", setting);
     const counts = await Promise.all(
       addresses.map((email) => mailCount(email, "recovery")),
     );
@@ -338,23 +338,49 @@ it.each([
     await expectRecoveryAccepted(waiting, setting);
     expect(await mailCount(waiting, "recovery")).toBe(0);
     await env.DB.prepare(
-      "UPDATE recovery_mail_budget SET sent_at = unixepoch() - 86401 WHERE user_id = 'previous-player-1'",
+      "UPDATE recovery_mail_budget SET sent_at = unixepoch() - 86401 WHERE source_key IS NOT NULL",
     ).run();
     await expectRecoveryAccepted(waiting, setting);
     expect(await mailCount(waiting, "recovery")).toBe(1);
   },
 );
 
+it("reserves recovery capacity for other sources regardless of which requests produce mail", async () => {
+  const owner = await register("RecoverySharedSource");
+  await expectRecoveryAccepted("unregistered@example.com");
+  await expectRecoveryAccepted(owner.account.email);
+  await expectRecoveryAccepted("another@example.com");
+  await expectRecoveryAccepted(owner.account.email);
+  expect(await mailCount(owner.account.email, "recovery")).toBe(1);
+  expect(
+    await env.DB.prepare(
+      "SELECT COUNT(*) FROM recovery_mail_budget WHERE source_key = ?",
+    )
+      .bind(await sha256("email:recovery:ip:local"))
+      .first("COUNT(*)"),
+  ).toBe(3);
+});
+
 it("preserves a recovery link when the daily account allowance fills and keeps the allowance spent after reset", async () => {
   const owner = await register("RecoveryAllowance");
   const email = owner.account.email;
   for (let count = 0; count < 3; count++) await expectRecoveryAccepted(email);
   const token = await emailToken(email, "recovery");
+  await env.DB.prepare(
+    "UPDATE recovery_mail_budget SET source_key = ? WHERE user_id = ?",
+  )
+    .bind(await sha256("previous synthetic source"), owner.account.id)
+    .run();
   await env.DB.prepare("UPDATE rate_limits SET reset_at = 0 WHERE key = ?")
     .bind(await sha256(`email:recovery:target:${email}`))
     .run();
   await expectRecoveryAccepted(email);
   expect(await mailCount(email, "recovery")).toBe(3);
+  expect(
+    await env.DB.prepare(
+      "SELECT COUNT(*) FROM recovery_mail_budget WHERE user_id IS NULL",
+    ).first("COUNT(*)"),
+  ).toBe(1);
   expect((await resetPassword(token)).status).toBe(200);
   await expectRecoveryAccepted(email);
   expect(await mailCount(email, "recovery")).toBe(3);
@@ -377,10 +403,10 @@ it("preserves legacy sign-in and enables recovery only after the player verifies
     expect(await mailCount(address, "recovery")).toBe(0);
   }
   expect(
-    await env.DB.prepare("SELECT COUNT(*) FROM recovery_mail_budget").first(
-      "COUNT(*)",
-    ),
-  ).toBe(0);
+    await env.DB.prepare(
+      "SELECT COUNT(*) FROM recovery_mail_budget WHERE user_id IS NULL",
+    ).first("COUNT(*)"),
+  ).toBe(2);
   expect((await requestAddress(user, email, "wrong passphrase")).status).toBe(
     401,
   );

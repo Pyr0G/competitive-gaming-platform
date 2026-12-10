@@ -198,7 +198,9 @@ test("keeps failed guest drafts editable and completes signed-in team creation w
 
 test.describe("drafts after password recovery", () => {
   test.beforeEach(() => {
-    sql("DELETE FROM rate_limits; DELETE FROM activation_mail_budget;");
+    sql(
+      "DELETE FROM rate_limits; DELETE FROM activation_mail_budget; DELETE FROM recovery_mail_budget;",
+    );
   });
 
   for (const flow of [

@@ -166,22 +166,32 @@ async function issueRecovery(
 ) {
   const db = c.env.DB;
   const limit = dailyLimit(c.env.EMAIL_RECOVERY_DAILY_LIMIT, 10);
-  const [, , issued] = await db.batch<{ email: string }>([
+  const sourceLimit = Math.max(1, Math.min(3, Math.floor(limit / 2)));
+  const sourceKey = await sha256(`email:recovery:ip:${requestKey(c)}`);
+  const [, , , issued] = await db.batch<{ email: string }>([
     cleanup(db),
     db.prepare(`DELETE FROM recovery_mail_budget WHERE id IN (
       SELECT id FROM recovery_mail_budget WHERE sent_at <= unixepoch() - 86400 LIMIT 100)`),
     db
       .prepare(
+        `INSERT INTO recovery_mail_budget(id, source_key, sent_at)
+         SELECT ?1, ?2, unixepoch()
+         WHERE NOT EXISTS (SELECT 1 FROM recovery_mail_budget
+                           WHERE sent_at > unixepoch() - 86400 LIMIT 1 OFFSET ?3)
+         AND NOT EXISTS (SELECT 1 FROM recovery_mail_budget
+                         WHERE source_key = ?2 AND sent_at > unixepoch() - 86400 LIMIT 1 OFFSET ?4)`,
+      )
+      .bind(tokenHash, sourceKey, limit - 1, sourceLimit - 1),
+    db
+      .prepare(
         `INSERT INTO account_email_challenges(token_hash, kind, email, email_key, user_id, expires_at)
       SELECT ?, 'recovery', email, email_key, id, unixepoch() + 900 FROM users
-      WHERE email_key = ? AND banned_at IS NULL AND email_verified_at IS NOT NULL
-      AND NOT EXISTS (SELECT 1 FROM recovery_mail_budget
-                      WHERE sent_at > unixepoch() - 86400 LIMIT 1 OFFSET ?)
+      WHERE changes() > 0 AND email_key = ? AND banned_at IS NULL AND email_verified_at IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM recovery_mail_budget
                       WHERE user_id = users.id AND sent_at > unixepoch() - 86400 LIMIT 1 OFFSET 2)
       RETURNING email`,
       )
-      .bind(tokenHash, emailKey, limit - 1),
+      .bind(tokenHash, emailKey),
   ]);
   return issued.results[0]?.email;
 }
