@@ -1,17 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
+  BadgeCheck,
   MessageCircle,
   Settings,
   ShieldBan,
-  Swords,
   UserRound,
+  Users,
 } from "lucide-react";
 import type {
   FaceitProfile,
   GamingProfile,
   Player,
   PlayerResponse,
+  PlayerTeamsResponse,
 } from "../../../shared/contracts";
 import { json, RequestError } from "../../lib/api";
 import { useLocale } from "../../i18n";
@@ -19,11 +21,19 @@ import { useSession, useChat } from "../../app/contexts";
 import { Avatar, Alert, useAction, Loading } from "../../components/ui";
 import { GamingProfileDetails } from "./gaming";
 import { FaceitDetails } from "./faceit";
+import { samplePlayerStats, winRatio } from "./player-stats";
+import { ArtBackdrop } from "../../components/art/ArtBackdrop";
+import { TeamCrest } from "../../components/art/TeamCrest";
+import { EmptyState } from "../../components/EmptyState";
+import { useDemoMode } from "../../lib/demo-mode";
+import { TeamIcon } from "../teams/team-icon";
+import { gameLabels } from "../showcase/format";
+import { VerifiedAccountBadges } from "../extensions/game-accounts";
 
 export function ProfilePage() {
   const { id } = useParams();
   const { account, request } = useSession();
-  const { t, date } = useLocale();
+  const { t, date, number } = useLocale();
   const chat = useChat();
   const [player, setPlayer] = useState<Player | null>(null);
   const [gaming, setGaming] = useState<GamingProfile | null>(null);
@@ -34,6 +44,8 @@ export function ProfilePage() {
   } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [teams, setTeams] = useState<PlayerTeamsResponse["teams"]>([]);
+  const demo = useDemoMode();
   const action = useAction();
   useEffect(() => {
     const controller = new AbortController();
@@ -57,6 +69,20 @@ export function ProfilePage() {
       });
     return () => controller.abort();
   }, [id, request]);
+  useEffect(() => {
+    if (!account || !id) return;
+    const controller = new AbortController();
+    request<PlayerTeamsResponse>(`/players/${encodeURIComponent(id)}/teams`, {
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) setTeams(result.teams);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setTeams([]);
+      });
+    return () => controller.abort();
+  }, [id, request, account]);
   if (loading) return <Loading />;
   if (!player)
     return (
@@ -74,26 +100,57 @@ export function ProfilePage() {
   const blockedByOther =
     conversation?.blockedByOther ?? relationship?.blockedByOther ?? false;
   const isSelf = account?.id === player.id;
+  const team = teams[0];
+  const stats = demo ? samplePlayerStats(player.id) : null;
+  const rate = stats ? winRatio(stats.wins, stats.losses) : null;
   return (
-    <div className="page-container profile-page">
-      <section className="panel public-profile">
-        <div className="profile-cover">
-          <span className="cover-line" />
-          <span className="cover-symbol">
-            <Swords size={120} strokeWidth={0.6} />
-          </span>
-        </div>
-        <div className="public-profile-content">
-          <div className="public-profile-header">
+    <div className="page-container profile-page player-card-page">
+      <section className="player-card">
+        <ArtBackdrop variant="tactical" tone="red" />
+        <div className="player-card-shade" />
+        <div className="player-card-main">
+          <div className="player-card-avatar">
             <Avatar name={player.username} large />
-            <div className="public-profile-name">
-              <h1>{player.username}</h1>
-              <p className="muted">
-                {t("profile.joined", { date: date(player.createdAt) })}
-              </p>
+          </div>
+          <div className="player-card-identity">
+            <div className="player-card-chips">
+              <span className="game-chip">
+                {team?.game ? gameLabels[team.game] : t("playerCard.noGame")}
+              </span>
+              {faceit?.level ? (
+                <span className="player-card-chip">
+                  {t("playerCard.faceitLevel", { level: faceit.level })}
+                </span>
+              ) : null}
             </div>
+            <h1>{player.username}</h1>
+            <p className="muted">
+              {t("profile.joined", { date: date(player.createdAt) })}
+            </p>
+            {team ? (
+              <Link to={`/teams/${team.id}`} className="player-card-team">
+                <TeamIcon pixels={team.iconPixels} tag={team.tag} />
+                <span>
+                  <strong>{team.name}</strong>
+                  <small>
+                    {t(
+                      team.role === "captain"
+                        ? "playerCard.captain"
+                        : "playerCard.member",
+                    )}
+                  </small>
+                </span>
+              </Link>
+            ) : (
+              <span className="player-card-team is-empty">
+                <Users size={18} aria-hidden="true" />
+                {t("playerCard.noTeam")}
+              </span>
+            )}
+          </div>
+          <div className="player-card-actions">
             {isSelf ? (
-              <Link to="/account" className="button button-secondary">
+              <Link to="/settings" className="button button-secondary">
                 <Settings size={17} />
                 {t("profile.self")}
               </Link>
@@ -113,46 +170,137 @@ export function ProfilePage() {
               </button>
             )}
           </div>
-          <Alert code={action.error} />
-          <div className="profile-about">
-            <h2>{t("profile.about")}</h2>
-            <p className={player.bio ? "user-content" : "muted"}>
-              {player.bio || t("profile.noBio")}
-            </p>
-          </div>
-          {gaming && <GamingProfileDetails gaming={gaming} />}
-          <FaceitDetails faceit={faceit} />
-          {!isSelf && account && (
-            <div className="profile-controls">
-              <button
-                className="text-button"
-                onClick={() =>
-                  void action.run(
-                    async () => {
-                      await request(
-                        `/blocks/${player.id}`,
-                        json(blockedByMe ? "DELETE" : "PUT"),
-                      );
-                      setRelationship({
-                        blockedByMe: !blockedByMe,
-                        blockedByOther,
-                      });
-                      chat.refresh();
-                    },
-                    blockedByMe ? "profile.unblocked" : "profile.blocked",
-                  )
-                }
-                disabled={action.busy}
-              >
-                <ShieldBan size={16} />
-                {t(blockedByMe ? "profile.unblock" : "profile.block")}
-              </button>
-              <small>{t("profile.blockHelp")}</small>
-            </div>
-          )}
-          <Alert success code={action.success} />
         </div>
+        <div className="player-card-verified">
+          <span className="player-card-label">{t("playerCard.verified")}</span>
+          <VerifiedAccountBadges playerId={player.id} />
+          {faceit?.nickname && faceit.status !== "unavailable" ? (
+            <span className="verified-chip">
+              <BadgeCheck size={15} aria-hidden="true" />
+              FACEIT · {faceit.nickname}
+            </span>
+          ) : (
+            <small className="muted">{t("playerCard.noVerified")}</small>
+          )}
+        </div>
+        <dl className="player-card-stats">
+          <div>
+            <dt>{t("playerCard.wins")}</dt>
+            <dd className="is-win">{stats ? number(stats.wins) : "–"}</dd>
+          </div>
+          <div>
+            <dt>{t("playerCard.losses")}</dt>
+            <dd className="is-loss">{stats ? number(stats.losses) : "–"}</dd>
+          </div>
+          <div>
+            <dt>{t("playerCard.matches")}</dt>
+            <dd>{stats ? number(stats.wins + stats.losses) : "–"}</dd>
+          </div>
+          <div className="player-card-rate">
+            <dt>{t("playerCard.winRate")}</dt>
+            <dd>
+              <span
+                className="rate-ring"
+                style={{ "--rate": `${rate ?? 0}%` } as CSSProperties}
+              >
+                {rate === null ? "–" : `${rate}%`}
+              </span>
+            </dd>
+          </div>
+        </dl>
       </section>
+      <Alert code={action.error} />
+      <div className="player-card-grid">
+        <section className="panel public-profile">
+          <div className="public-profile-content">
+            <div className="profile-about">
+              <h2>{t("profile.about")}</h2>
+              <p className={player.bio ? "user-content" : "muted"}>
+                {player.bio || t("profile.noBio")}
+              </p>
+            </div>
+            {gaming && <GamingProfileDetails gaming={gaming} />}
+            <FaceitDetails faceit={faceit} />
+            {!isSelf && account && (
+              <div className="profile-controls">
+                <button
+                  className="text-button"
+                  onClick={() =>
+                    void action.run(
+                      async () => {
+                        await request(
+                          `/blocks/${player.id}`,
+                          json(blockedByMe ? "DELETE" : "PUT"),
+                        );
+                        setRelationship({
+                          blockedByMe: !blockedByMe,
+                          blockedByOther,
+                        });
+                        chat.refresh();
+                      },
+                      blockedByMe ? "profile.unblocked" : "profile.blocked",
+                    )
+                  }
+                  disabled={action.busy}
+                >
+                  <ShieldBan size={16} />
+                  {t(blockedByMe ? "profile.unblock" : "profile.block")}
+                </button>
+                <small>{t("profile.blockHelp")}</small>
+              </div>
+            )}
+            <Alert success code={action.success} />
+          </div>
+        </section>
+        <section className="panel player-history">
+          <header className="player-history-head">
+            <h2>{t("playerCard.history")}</h2>
+            {stats && <span className="demo-chip">{t("demo.badge")}</span>}
+          </header>
+          {stats ? (
+            <ol className="player-history-list">
+              {stats.history.map((match) => (
+                <li key={match.id} className={match.won ? "is-win" : "is-loss"}>
+                  <b className="player-history-result">
+                    {t(
+                      match.won
+                        ? "playerCard.resultWin"
+                        : "playerCard.resultLoss",
+                    )}
+                  </b>
+                  <TeamCrest
+                    name={match.opponent}
+                    tag={match.opponentTag}
+                    size={30}
+                  />
+                  <span>
+                    <strong>
+                      {t("playerCard.versus", { team: match.opponent })}
+                    </strong>
+                    <small>
+                      {match.map} · {date(match.playedAt)}
+                    </small>
+                  </span>
+                  <b className="player-history-score">
+                    {match.scoreFor} : {match.scoreAgainst}
+                  </b>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <EmptyState
+              compact
+              icon="trophy"
+              tone="red"
+              title={t("playerCard.noMatches")}
+              help={t("playerCard.noMatchesHelp")}
+              actions={[
+                { to: "/tournaments", label: t("empty.ctaTournaments") },
+              ]}
+            />
+          )}
+        </section>
+      </div>
     </div>
   );
 }
