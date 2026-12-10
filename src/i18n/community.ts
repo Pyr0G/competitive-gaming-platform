@@ -1,4 +1,15 @@
 export const communityEn = {
+  "error.handover_changed":
+    "The handover changed. Review the current team details.",
+  "error.team_without_captain": "An official alert requires a team captain.",
+  "mod.logAction.handover": "Offered captaincy",
+  "handover.outcome.pending": "Awaiting response",
+  "handover.outcome.declined": "Declined",
+  "handover.outcome.accepted": "Accepted",
+  "handover.outcome.cancelled": "Cancelled",
+  "handover.current": "Captaincy offered to {name}.",
+  "handover.withdraw": "Withdraw offer",
+  "handover.withdrawn": "Offer withdrawn.",
   "handover.title": "Transfer captaincy",
   "handover.frozen":
     "Team management is paused until a roster member accepts captaincy.",
@@ -44,6 +55,18 @@ export const communityEn = {
 };
 
 export const communityPl: Record<keyof typeof communityEn, string> = {
+  "error.handover_changed":
+    "Stan propozycji uległ zmianie. Sprawdź aktualne dane drużyny.",
+  "error.team_without_captain":
+    "Wysłanie oficjalnego alertu wymaga kapitana drużyny.",
+  "mod.logAction.handover": "Zaproponowano funkcję kapitana",
+  "handover.outcome.pending": "Oczekuje na odpowiedź",
+  "handover.outcome.declined": "Odrzucono",
+  "handover.outcome.accepted": "Przyjęto",
+  "handover.outcome.cancelled": "Anulowano",
+  "handover.current": "Propozycję objęcia funkcji kapitana otrzymuje {name}.",
+  "handover.withdraw": "Wycofaj propozycję",
+  "handover.withdrawn": "Wycofano propozycję.",
   "handover.title": "Przekazanie funkcji kapitana",
   "handover.frozen":
     "Zarządzanie drużyną jest wstrzymane do czasu przyjęcia funkcji kapitana przez członka składu.",

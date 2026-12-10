@@ -239,7 +239,18 @@ export interface TeamHandoverOffer {
   teamName: string;
 }
 
+export interface TeamHandoverPage {
+  offers: TeamHandoverOffer[];
+  nextCursor: string | null;
+}
+
+export interface PendingTeamHandover {
+  id: string;
+  nomineeId: string;
+}
+
 export interface TeamDetails extends TeamSummary {
+  handoverOffer?: PendingTeamHandover;
   frozen: boolean;
   members: TeamMember[];
 }

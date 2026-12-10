@@ -3,6 +3,7 @@ import { z } from "zod";
 import type {
   BannedUsersResponse,
   ModerationActionName,
+  ModerationLogEntry,
   ModerationLogResponse,
 } from "../shared/moderation";
 import {
@@ -19,6 +20,10 @@ import { parse } from "./moderation-shared";
 interface LogRow {
   id: number;
   actor_username: string;
+  nominee_username: string | null;
+  decided_by_username: string | null;
+  decided_at: string | null;
+  outcome: NonNullable<ModerationLogEntry["handover"]>["outcome"];
   team_id: string | null;
   team_exists: number;
   team_name: string;
@@ -50,8 +55,12 @@ auditRouter.get(
     await throttle(c, `admin-read:${c.get("account").id}`, 120, 60);
     const { results } = await c.env.DB.prepare(
       `SELECT moderation_log.id, actor.username AS actor_username, moderation_log.team_id,
+         nominee.username AS nominee_username, decider.username AS decided_by_username, terminal.decided_at, COALESCE(terminal.outcome, 'pending') AS outcome,
          teams.id IS NOT NULL AS team_exists, moderation_log.team_name, moderation_log.action, moderation_log.reason, moderation_log.created_at
-       FROM moderation_log JOIN users AS actor ON actor.id = moderation_log.actor_id
+       FROM moderation_log JOIN retained_player_names AS actor ON actor.id = moderation_log.actor_id
+       LEFT JOIN retained_player_names nominee ON nominee.id = moderation_log.nominee_id
+       LEFT JOIN team_handover_outcomes terminal ON terminal.offer_id = moderation_log.handover_offer_id
+       LEFT JOIN retained_player_names decider ON decider.id = terminal.decided_by
        LEFT JOIN teams ON teams.id = moderation_log.team_id
        WHERE (?1 = 0 OR moderation_log.id < ?1)
        ORDER BY moderation_log.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}`,
@@ -67,6 +76,16 @@ auditRouter.get(
         teamExists: Boolean(row.team_exists),
         teamName: row.team_name,
         action: row.action,
+        ...(row.nominee_username !== null
+          ? {
+              handover: {
+                nomineeUsername: row.nominee_username,
+                decidedByUsername: row.decided_by_username,
+                decidedAt: row.decided_at,
+                outcome: row.outcome,
+              },
+            }
+          : {}),
         reason: row.reason,
         createdAt: row.created_at,
       })),

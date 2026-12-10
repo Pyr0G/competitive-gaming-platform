@@ -43,6 +43,34 @@ test("offers captaincy from the team profile and lets the nominee accept in Team
     await page.getByRole("button", { name: "Offer captaincy" }).click();
     await expect(page.getByText(/^Offer sent\./)).toBeVisible();
 
+    await page.reload();
+    const withdraw = page.getByRole("button", { name: "Withdraw offer" });
+    await expect(withdraw).toBeVisible();
+    const replacement = await page.request.post(
+      `${origin}/api/teams/${team.id}/handover`,
+      {
+        headers: { Origin: origin, "X-CSRF-Token": csrfToken },
+        data: { nomineeId: (await member.json()).account.id },
+      },
+    );
+    expect(replacement.ok()).toBe(true);
+    await withdraw.click();
+    await expect(
+      page.getByText("The handover changed. Review the current team details."),
+    ).toBeVisible();
+    await withdraw.click();
+    await expect(page.getByText("Offer withdrawn.")).toBeVisible();
+    await expect(
+      page.getByRole("button", { name: "Withdraw offer" }),
+    ).toHaveCount(0);
+    await page
+      .getByLabel("New captain")
+      .selectOption({ label: "HandoverMember" });
+    await page.getByRole("button", { name: "Offer captaincy" }).click();
+    await expect(
+      page.getByRole("button", { name: "Withdraw offer" }),
+    ).toBeVisible();
+
     const teammate = await context.newPage();
     await teammate.goto("/teams");
     await expect(

@@ -67,7 +67,7 @@ alertsRouter.post(
       c.env.DB.prepare(
         `INSERT INTO team_alerts (id, team_id, sender_id, template, message, deadline_at, created_at)
          SELECT ?1, teams.id, ?2, ?3, ?4, ?5, ?6 FROM teams
-         WHERE teams.id = ?7 AND EXISTS (${adminActorSql})`,
+         WHERE teams.id = ?7 AND teams.captain_id IS NOT NULL AND EXISTS (${adminActorSql})`,
       ).bind(
         newId(),
         actorId,
@@ -83,6 +83,10 @@ alertsRouter.post(
     ]);
     if (!result.meta.changes) {
       await assertCurrentAdmin(c);
+      const team = await c.env.DB.prepare("SELECT 1 FROM teams WHERE id = ?")
+        .bind(teamId)
+        .first();
+      if (team) fail(409, "TEAM_WITHOUT_CAPTAIN");
       fail(404, "NOT_FOUND");
     }
     return c.json({}, 201);

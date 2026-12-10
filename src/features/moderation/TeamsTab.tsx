@@ -182,13 +182,15 @@ export function TeamsTab({
                           <Ban size={16} />
                         )}
                       </button>
-                      <button
-                        title={t("mod.action.alert")}
-                        aria-label={t("mod.action.alert")}
-                        onClick={() => open("alert", team)}
-                      >
-                        <Send size={16} />
-                      </button>
+                      {team.captainId && (
+                        <button
+                          title={t("mod.action.alert")}
+                          aria-label={t("mod.action.alert")}
+                          onClick={() => open("alert", team)}
+                        >
+                          <Send size={16} />
+                        </button>
+                      )}
                       <button
                         title={t("mod.action.history")}
                         aria-label={t("mod.action.history")}

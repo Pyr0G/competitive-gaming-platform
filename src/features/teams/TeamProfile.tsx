@@ -61,10 +61,12 @@ function Profile({
   view,
   edit,
   team,
+  updateTeam,
 }: {
   view: View;
   edit?: () => void;
   team?: TeamDetails;
+  updateTeam?: (team: TeamDetails | null) => void;
 }) {
   const { t } = useLocale();
   const format = useFormat();
@@ -249,7 +251,9 @@ function Profile({
           <p className="muted">{t("teams.rosterEmpty")}</p>
         )}
       </section>
-      {team && <TeamHandover key={team.id} team={team} />}
+      {team && updateTeam && (
+        <TeamHandover key={team.id} team={team} updateTeam={updateTeam} />
+      )}
       {matches.length > 0 && (
         <section className="home-block">
           <h2 className="section-title">{t("team.matches")}</h2>
@@ -405,6 +409,7 @@ export function TeamPage() {
     <>
       <Profile
         team={team}
+        updateTeam={setTeam}
         edit={
           team.status === "rejected" && account.id === team.captainId
             ? () => setEditing(true)

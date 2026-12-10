@@ -19,6 +19,7 @@ export const moderationActions = [
   "restore",
   "alert",
   "delete",
+  "handover",
 ] as const;
 export type ModerationActionName = (typeof moderationActions)[number];
 
@@ -55,6 +56,12 @@ export interface ModerationLogEntry {
   teamExists: boolean;
   teamName: string;
   action: ModerationActionName;
+  handover?: {
+    nomineeUsername: string;
+    decidedByUsername: string | null;
+    decidedAt: string | null;
+    outcome: "pending" | "accepted" | "declined" | "cancelled";
+  };
   reason: string;
   createdAt: string;
 }
