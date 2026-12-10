@@ -169,7 +169,7 @@ export interface AdminAction {
   id: number;
   actorUsername: string;
   targetUsername: string | null;
-  team: { id: string; name: string; tag: string } | null;
+  team: { id: string; name: string; tag: string; exists: boolean } | null;
   action:
     | "ban"
     | "unban"

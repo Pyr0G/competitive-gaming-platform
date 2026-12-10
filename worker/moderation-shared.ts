@@ -18,6 +18,7 @@ export interface ModeratedTeamRow {
   member_count: number;
   created_at: string;
   status: TeamStatus;
+  status_revision: number;
   status_reason: string | null;
   open_alerts: number;
 }
@@ -69,11 +70,17 @@ export function uniqueConflict(error: unknown): boolean {
   );
 }
 
+export const statusRevisionSql = `COALESCE((
+  SELECT id FROM moderation_log WHERE team_id = teams.id AND action IN ('review', 'suspend', 'restore')
+  ORDER BY id DESC LIMIT 1
+), 0)`;
+
 export const moderatedTeamSql = `SELECT teams.id, teams.name, teams.tag,
   captain.id AS captain_id, captain.username AS captain_username,
   (SELECT COUNT(*) FROM team_members WHERE team_members.team_id = teams.id) AS member_count,
   teams.created_at,
   COALESCE(team_moderation.status, 'active') AS status,
+  ${statusRevisionSql} AS status_revision,
   team_moderation.reason AS status_reason,
   (SELECT COUNT(*) FROM team_alerts
     WHERE team_alerts.team_id = teams.id AND team_alerts.acknowledged_at IS NULL) AS open_alerts
@@ -109,6 +116,7 @@ export function toModeratedTeam(row: ModeratedTeamRow): ModeratedTeam {
     memberCount: row.member_count,
     createdAt: row.created_at,
     status: row.status,
+    statusRevision: row.status_revision,
     statusReason: row.status_reason,
     openAlerts: row.open_alerts,
   };

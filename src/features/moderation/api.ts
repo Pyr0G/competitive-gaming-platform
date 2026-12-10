@@ -1,46 +1,31 @@
 import { json, type Request } from "../../lib/api";
 import type {
   AlertTemplate,
-  BannedUsersResponse,
-  ModeratedTeamsResponse,
-  ModerationLogResponse,
-  TeamAlertsResponse,
+  ModeratedTeam,
   TeamStatus,
 } from "../../../shared/moderation";
 
-function withCursor(
-  path: string,
-  params: URLSearchParams,
-  cursor: string | null,
-) {
-  if (cursor) params.set("cursor", cursor);
-  const query = params.toString();
-  return query ? `${path}?${query}` : path;
-}
-
-export function fetchTeams(
-  request: Request,
-  query: string,
-  status: TeamStatus | "all",
-  cursor: string | null,
-) {
+export function teamListPath(query: string, status: TeamStatus | "all") {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
   if (status !== "all") params.set("status", status);
-  return request<ModeratedTeamsResponse>(
-    withCursor("/admin/teams", params, cursor),
-  );
+  return params.size ? `/admin/teams?${params}` : "/admin/teams";
 }
 
 export function changeTeamStatus(
   request: Request,
-  teamId: string,
+  team: ModeratedTeam,
   status: TeamStatus,
   reason: string,
 ) {
   return request<unknown>(
-    `/admin/teams/${teamId}/status`,
-    json("POST", { status, reason }),
+    `/admin/teams/${team.id}/status`,
+    json("POST", {
+      status,
+      expectedStatus: team.status,
+      expectedRevision: team.statusRevision,
+      reason,
+    }),
   );
 }
 
@@ -69,22 +54,6 @@ export function sendTeamAlert(
   alert: { template: AlertTemplate; message: string; deadlineHours: number },
 ) {
   return request<unknown>(`/admin/teams/${teamId}/alerts`, json("POST", alert));
-}
-
-export function fetchTeamAlerts(request: Request, teamId: string) {
-  return request<TeamAlertsResponse>(`/admin/teams/${teamId}/alerts`);
-}
-
-export function fetchLog(request: Request, cursor: string | null) {
-  return request<ModerationLogResponse>(
-    withCursor("/admin/moderation/log", new URLSearchParams(), cursor),
-  );
-}
-
-export function fetchBans(request: Request, cursor: string | null) {
-  return request<BannedUsersResponse>(
-    withCursor("/admin/bans", new URLSearchParams(), cursor),
-  );
 }
 
 export function acknowledgeAlert(request: Request, alertId: string) {

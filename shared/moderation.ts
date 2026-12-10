@@ -31,6 +31,7 @@ export interface ModeratedTeam {
   memberCount: number;
   createdAt: string;
   status: TeamStatus;
+  statusRevision: number;
   statusReason: string | null;
   openAlerts: number;
 }
@@ -51,6 +52,7 @@ export interface ModerationLogEntry {
   id: number;
   actorUsername: string;
   teamId: string | null;
+  teamExists: boolean;
   teamName: string;
   action: ModerationActionName;
   reason: string;
@@ -71,6 +73,10 @@ export interface ModeratedTeamsResponse {
 
 export interface TeamAlertsResponse {
   alerts: TeamAlertRecord[];
+}
+
+export interface TeamAlertHistoryResponse extends TeamAlertsResponse {
+  nextCursor: string | null;
 }
 
 export interface ModerationLogResponse {

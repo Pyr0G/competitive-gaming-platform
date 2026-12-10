@@ -20,6 +20,7 @@ interface LogRow {
   id: number;
   actor_username: string;
   team_id: string | null;
+  team_exists: number;
   team_name: string;
   action: ModerationActionName;
   reason: string;
@@ -49,8 +50,9 @@ auditRouter.get(
     await throttle(c, `admin-read:${c.get("account").id}`, 120, 60);
     const { results } = await c.env.DB.prepare(
       `SELECT moderation_log.id, actor.username AS actor_username, moderation_log.team_id,
-         moderation_log.team_name, moderation_log.action, moderation_log.reason, moderation_log.created_at
+         teams.id IS NOT NULL AS team_exists, moderation_log.team_name, moderation_log.action, moderation_log.reason, moderation_log.created_at
        FROM moderation_log JOIN users AS actor ON actor.id = moderation_log.actor_id
+       LEFT JOIN teams ON teams.id = moderation_log.team_id
        WHERE (?1 = 0 OR moderation_log.id < ?1)
        ORDER BY moderation_log.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}`,
     )
@@ -62,6 +64,7 @@ auditRouter.get(
         id: row.id,
         actorUsername: row.actor_username,
         teamId: row.team_id,
+        teamExists: Boolean(row.team_exists),
         teamName: row.team_name,
         action: row.action,
         reason: row.reason,

@@ -3,11 +3,15 @@ import { z } from "zod";
 import {
   alertDeadlineHours,
   alertTemplates,
+  type TeamAlertHistoryResponse,
   type TeamAlertsResponse,
   type TeamStatusResponse,
 } from "../shared/moderation";
 import {
   activeSessionSql,
+  ADMIN_PAGE_SIZE,
+  adminCursor,
+  adminPage,
   adminActorSql,
   assertCurrentAdmin,
   csrfGuard,
@@ -92,13 +96,20 @@ alertsRouter.get(
   async (c) => {
     const teamId = parse(idSchema, c.req.param("id"));
     await throttle(c, `admin-read:${c.get("account").id}`, 120, 60);
-    const { results } = await c.env.DB.prepare(
+    const after = adminCursor(c.req.query("cursor"));
+    const query = c.env.DB.prepare(
       `${alertSql} WHERE team_alerts.team_id = ?1
-       ORDER BY team_alerts.created_at DESC, team_alerts.id DESC LIMIT 50`,
-    )
-      .bind(teamId)
-      .all<AlertRow>();
-    const response: TeamAlertsResponse = { alerts: results.map(toAlert) };
+       ${after ? "AND (team_alerts.created_at, team_alerts.id) < (?2, ?3)" : ""}
+       ORDER BY team_alerts.created_at DESC, team_alerts.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}`,
+    );
+    const { results } = await (
+      after ? query.bind(teamId, after.createdAt, after.id) : query.bind(teamId)
+    ).all<AlertRow>();
+    const page = adminPage(results);
+    const response: TeamAlertHistoryResponse = {
+      alerts: page.rows.map(toAlert),
+      nextCursor: page.nextCursor,
+    };
     return c.json(response);
   },
 );

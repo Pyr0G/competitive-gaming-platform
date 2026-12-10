@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { useSession } from "../../app/contexts";
 import { Alert, Dialog, Loading, useAction } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
@@ -7,16 +7,12 @@ import {
   alertTemplates,
   type AlertTemplate,
   type ModeratedTeam,
-  type TeamAlertRecord,
   type TeamStatus,
 } from "../../../shared/moderation";
-import {
-  changeTeamStatus,
-  deleteTeam,
-  editTeam,
-  fetchTeamAlerts,
-  sendTeamAlert,
-} from "./api";
+import { changeTeamStatus, deleteTeam, editTeam, sendTeamAlert } from "./api";
+import { RequestError } from "../../lib/api";
+import { PageControls } from "./PageControls";
+import { useModerationList } from "./useModerationList";
 
 export type DialogKind =
   | "edit"
@@ -130,7 +126,8 @@ export function StatusDialog({
   team,
   close,
   done,
-}: DialogProps & { kind: keyof typeof statusTargets }) {
+  refresh,
+}: DialogProps & { kind: keyof typeof statusTargets; refresh: () => void }) {
   const { t } = useLocale();
   const { request } = useSession();
   const action = useAction();
@@ -138,7 +135,13 @@ export function StatusDialog({
   function submit(event: FormEvent) {
     event.preventDefault();
     void action.run(async () => {
-      await changeTeamStatus(request, team.id, statusTargets[kind], reason);
+      try {
+        await changeTeamStatus(request, team, statusTargets[kind], reason);
+      } catch (failure) {
+        if (failure instanceof RequestError && failure.status === 409)
+          refresh();
+        throw failure;
+      }
       done("mod.saved");
     });
   }
@@ -150,7 +153,10 @@ export function StatusDialog({
           {team.name} [{team.tag}]
         </p>
         <ReasonField value={reason} change={setReason} />
-        <button className="button" disabled={action.busy}>
+        <button
+          className="button"
+          disabled={action.busy || action.error === "CONFLICT"}
+        >
           {t(action.busy ? "common.saving" : "mod.confirm")}
         </button>
       </form>
@@ -263,34 +269,20 @@ export function HistoryDialog({
   close,
 }: Pick<DialogProps, "team" | "close">) {
   const { t, date } = useLocale();
-  const { request } = useSession();
-  const [alerts, setAlerts] = useState<TeamAlertRecord[] | null>(null);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    let active = true;
-    fetchTeamAlerts(request, team.id)
-      .then((result) => {
-        if (active) setAlerts(result.alerts);
-      })
-      .catch(() => {
-        if (active) setError("generic");
-      });
-    return () => {
-      active = false;
-    };
-  }, [request, team.id]);
+  const page = useModerationList(`/admin/teams/${team.id}/alerts`, "alerts");
+  const { rows: alerts, loading, error } = page;
   const stamp = (value: string) =>
     date(value, { dateStyle: "medium", timeStyle: "short" });
   return (
     <Dialog title={t("mod.dialog.history")} close={close}>
       <div className="form-stack">
         <Alert code={error} />
-        {!alerts && !error && <Loading />}
-        {alerts?.length === 0 && (
+        {loading && !alerts.length && <Loading />}
+        {!loading && !error && !alerts.length && (
           <p className="muted">{t("mod.history.empty")}</p>
         )}
         <ul className="mod-history">
-          {alerts?.map((alert) => (
+          {alerts.map((alert) => (
             <li key={alert.id}>
               <strong>{t(`mod.template.${alert.template}`)}</strong>
               <p>{alert.message}</p>
@@ -313,6 +305,7 @@ export function HistoryDialog({
             </li>
           ))}
         </ul>
+        <PageControls {...page} />
       </div>
     </Dialog>
   );

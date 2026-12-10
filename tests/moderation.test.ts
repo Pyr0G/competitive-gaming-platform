@@ -6,8 +6,10 @@ import type { AdminAction, TeamSummary } from "../shared/contracts";
 import type {
   BannedUsersResponse,
   ModeratedTeamsResponse,
+  ModeratedTeam,
   ModerationLogResponse,
   TeamAlertsResponse,
+  TeamAlertHistoryResponse,
   TeamStatusResponse,
 } from "../shared/moderation";
 import { sessionMiddleware, type AppEnv } from "../worker/core";
@@ -107,7 +109,12 @@ describe("team moderation access", () => {
     const response = await request(
       `/admin/teams/${team.id}/status`,
       "POST",
-      { status: "review", reason: "Checking the roster" },
+      {
+        status: "review",
+        expectedStatus: "active",
+        expectedRevision: 0,
+        reason: "Checking the roster",
+      },
       withoutCsrf,
     );
     expect(response.status).toBe(403);
@@ -164,20 +171,27 @@ describe("team status", () => {
     const staff = await admin("StaffTwo");
     const captain = await register("CaptainThree");
     const team = await createTeam(captain, "Status Squad", "STA");
-    for (const [status, action] of [
-      ["review", "review"],
-      ["suspended", "suspend"],
-      ["active", "restore"],
+    let expectedRevision = 0;
+    for (const [expectedStatus, status, action] of [
+      ["active", "review", "review"],
+      ["review", "suspended", "suspend"],
+      ["suspended", "active", "restore"],
     ] as const) {
       const response = await request(
         `/admin/teams/${team.id}/status`,
         "POST",
-        { status, reason: `Moving the team to ${status}` },
+        {
+          expectedStatus,
+          expectedRevision,
+          status,
+          reason: `Moving the team to ${status}`,
+        },
         staff,
       );
       expect(response.status).toBe(200);
       const [listed] = await listTeams(staff);
       expect(listed.status).toBe(status);
+      expect(listed.statusRevision).toBeGreaterThan(expectedRevision);
       const captainStatus = await request(
         `/teams/${team.id}/moderation`,
         "GET",
@@ -194,8 +208,79 @@ describe("team status", () => {
         action,
         teamName: "Status Squad",
         actorUsername: "StaffTwo",
+        teamExists: true,
       });
+      if (status === "suspended") {
+        const staleDecision = await request(
+          `/admin/teams/${team.id}/status`,
+          "POST",
+          {
+            expectedStatus: "review",
+            expectedRevision,
+            status: "active",
+            reason: "Clearing the completed review",
+          },
+          staff,
+        );
+        expect(staleDecision.status).toBe(409);
+        expect((await listTeams(staff))[0].status).toBe("suspended");
+      }
+      expectedRevision = listed.statusRevision;
     }
+  });
+
+  it("keeps earlier decisions stale when a team returns to the same status", async () => {
+    const staff = await admin("RevisionModerator");
+    const captain = await register("RevisionCaptain");
+    const team = await createTeam(captain, "Revision Team", "RVN");
+    const read = async () => (await listTeams(staff))[0];
+    const decide = (
+      reviewed: ModeratedTeam,
+      status: ModeratedTeam["status"],
+      reason: string,
+    ) =>
+      request(
+        `/admin/teams/${team.id}/status`,
+        "POST",
+        {
+          expectedStatus: reviewed.status,
+          expectedRevision: reviewed.statusRevision,
+          status,
+          reason,
+        },
+        staff,
+      );
+    const original = await read();
+    expect(original.statusRevision).toBe(0);
+    expect((await decide(original, "review", "Review team name")).status).toBe(
+      200,
+    );
+    const firstReview = await read();
+    expect(
+      (await decide(firstReview, "active", "Name review complete")).status,
+    ).toBe(200);
+    const restored = await read();
+    expect(restored.status).toBe(original.status);
+    expect(
+      (await decide(original, "suspended", "Previous name decision")).status,
+    ).toBe(409);
+    expect((await decide(restored, "review", "Review the roster")).status).toBe(
+      200,
+    );
+    const secondReview = await read();
+    expect(secondReview.status).toBe(firstReview.status);
+    expect(
+      (await decide(firstReview, "active", "Clear original review")).status,
+    ).toBe(409);
+    expect(await read()).toMatchObject({
+      status: "review",
+      statusRevision: secondReview.statusRevision,
+      statusReason: "Review the roster",
+    });
+    const log = await (
+      await request("/admin/moderation/log", "GET", undefined, staff)
+    ).json<ModerationLogResponse>();
+    expect(log.entries).toHaveLength(3);
   });
 
   it("filters by status and search text and rejects invalid input", async () => {
@@ -207,7 +292,12 @@ describe("team status", () => {
     await request(
       `/admin/teams/${flagged.id}/status`,
       "POST",
-      { status: "review", reason: "Needs a closer look" },
+      {
+        status: "review",
+        expectedStatus: "active",
+        expectedRevision: 0,
+        reason: "Needs a closer look",
+      },
       staff,
     );
     const review = await listTeams(staff, "?status=review");
@@ -222,14 +312,24 @@ describe("team status", () => {
     const missing = await request(
       `/admin/teams/${crypto.randomUUID()}/status`,
       "POST",
-      { status: "review", reason: "Does not exist" },
+      {
+        status: "review",
+        expectedStatus: "active",
+        expectedRevision: 0,
+        reason: "Does not exist",
+      },
       staff,
     );
     expect(missing.status).toBe(404);
     const short = await request(
       `/admin/teams/${flagged.id}/status`,
       "POST",
-      { status: "review", reason: "x" },
+      {
+        status: "review",
+        expectedStatus: "active",
+        expectedRevision: 0,
+        reason: "x",
+      },
       staff,
     );
     expect(short.status).toBe(400);
@@ -334,7 +434,7 @@ describe("team editing and deletion", () => {
       {
         actorUsername: staff.account.username,
         action: "approve_team",
-        team: { id: team.id, name: team.name, tag: team.tag },
+        team: { id: team.id, name: team.name, tag: team.tag, exists: false },
       },
     ]);
     const log = (await (
@@ -342,6 +442,8 @@ describe("team editing and deletion", () => {
     ).json()) as ModerationLogResponse;
     expect(log.entries[0]).toMatchObject({
       action: "delete",
+      teamId: team.id,
+      teamExists: false,
       teamName: "Doomed Squad",
     });
     const again = await request(
@@ -355,6 +457,38 @@ describe("team editing and deletion", () => {
 });
 
 describe("captain alerts", () => {
+  it("pages through team alert history without skipping alerts that share a timestamp", async () => {
+    const captain = await register("HistoryCaptain");
+    const staff = await admin("HistoryStaff");
+    const team = await createTeam(captain, "Alert History", "HST");
+    await env.DB.prepare(
+      `WITH RECURSIVE seq(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM seq WHERE n < 51)
+       INSERT INTO team_alerts(id, team_id, sender_id, template, message, deadline_at, created_at)
+       SELECT printf('00000000-0000-4000-8000-%012d', n), ?1, ?2, 'custom', 'Synthetic alert',
+         '2026-02-02T00:00:00.000Z', '2026-02-01T00:00:00.000Z' FROM seq`,
+    )
+      .bind(team.id, staff.account.id)
+      .run();
+    const ids: string[] = [];
+    let cursor: string | null = null;
+    do {
+      const path = `/admin/teams/${team.id}/alerts`;
+      const response = await request(
+        cursor ? `${path}?cursor=${encodeURIComponent(cursor)}` : path,
+        "GET",
+        undefined,
+        staff,
+      );
+      expect(response.status).toBe(200);
+      const page = (await response.json()) as TeamAlertHistoryResponse;
+      ids.push(...page.alerts.map((alert) => alert.id));
+      expect(ids.length).toBeLessThanOrEqual(51);
+      cursor = page.nextCursor;
+    } while (cursor);
+    expect(ids).toHaveLength(51);
+    expect(new Set(ids).size).toBe(51);
+  });
+
   it("syncs only changed pending alerts for the captain and skips acknowledged history", async () => {
     const captain = await register("QueueCaptain");
     const stranger = await register("QueueViewer");

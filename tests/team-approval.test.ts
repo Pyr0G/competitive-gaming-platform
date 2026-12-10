@@ -8,6 +8,7 @@ import type {
   TeamsResponse,
 } from "../shared/contracts";
 import { teamIconSize } from "../shared/team-icon";
+import type { ModeratedTeamsResponse } from "../shared/moderation";
 import { register, request, type Client } from "./client";
 
 it("lets only the captain correct a rejected team and preserves its roster and identifiers", async () => {
@@ -122,10 +123,17 @@ it("hides suspended teams from ordinary viewers and restores approved teams when
   expect(approve.status).toBe(200);
   const profile = `/teams/${team.id}`;
   const setStatus = async (status: TeamSummary["moderationStatus"]) => {
+    const listing = await request("/admin/teams", "GET", undefined, admin);
+    const [reviewed] = (await listing.json<ModeratedTeamsResponse>()).teams;
     const response = await request(
       `/admin${profile}/status`,
       "POST",
-      { status, reason: "Synthetic moderation decision" },
+      {
+        status,
+        expectedStatus: reviewed.status,
+        expectedRevision: reviewed.statusRevision,
+        reason: "Synthetic moderation decision",
+      },
       admin,
     );
     expect(response.status).toBe(200);

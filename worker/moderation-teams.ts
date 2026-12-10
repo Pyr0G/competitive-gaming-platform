@@ -23,12 +23,18 @@ import {
   moderatedTeamSql,
   parse,
   reasonSchema,
+  statusRevisionSql,
   toModeratedTeam,
   type ModeratedTeamRow,
 } from "./moderation-shared";
 
 const statusSchema = z
-  .object({ status: z.enum(teamStatuses), reason: reasonSchema })
+  .object({
+    status: z.enum(teamStatuses),
+    expectedStatus: z.enum(teamStatuses),
+    expectedRevision: z.int().nonnegative(),
+    reason: reasonSchema,
+  })
   .strict();
 
 const statusActions = {
@@ -81,12 +87,23 @@ teamListRouter.post(
     const change =
       body.status === "active"
         ? c.env.DB.prepare(
-            `DELETE FROM team_moderation WHERE team_id = ? AND EXISTS (${adminActorSql})`,
-          ).bind(teamId, actorId, tokenHash)
+            `DELETE FROM team_moderation
+             WHERE team_id = (SELECT teams.id FROM teams WHERE teams.id = ? AND ${statusRevisionSql} = ?)
+               AND status = ? AND EXISTS (${adminActorSql})`,
+          ).bind(
+            teamId,
+            body.expectedRevision,
+            body.expectedStatus,
+            actorId,
+            tokenHash,
+          )
         : c.env.DB.prepare(
             `INSERT INTO team_moderation (team_id, status, reason, updated_by, updated_at)
              SELECT teams.id, ?, ?, ?, ? FROM teams
-             WHERE teams.id = ? AND EXISTS (${adminActorSql})
+             LEFT JOIN team_moderation ON team_moderation.team_id = teams.id
+             WHERE teams.id = ? AND COALESCE(team_moderation.status, 'active') = ?
+               AND ${statusRevisionSql} = ?
+               AND EXISTS (${adminActorSql})
              ON CONFLICT(team_id) DO UPDATE SET status = excluded.status, reason = excluded.reason,
                updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
           ).bind(
@@ -95,6 +112,8 @@ teamListRouter.post(
             actorId,
             timestamp,
             teamId,
+            body.expectedStatus,
+            body.expectedRevision,
             actorId,
             tokenHash,
           );

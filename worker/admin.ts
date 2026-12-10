@@ -11,8 +11,10 @@ import { reviewNotice } from "../shared/review-notice";
 import {
   ADMIN_PAGE_SIZE,
   activeSessionSql,
+  adminActorSql,
   adminCursor,
   adminPage,
+  assertCurrentAdmin,
   csrfGuard,
   fail,
   newId,
@@ -55,6 +57,7 @@ interface ActionRow {
   team_id: string | null;
   team_name: string | null;
   team_tag: string | null;
+  team_exists: number;
   action: AdminAction["action"];
   reason: string | null;
   created_at: string;
@@ -126,13 +129,15 @@ async function moderate(c: Context<AppEnv>, action: "ban" | "unban") {
       `
       UPDATE users SET banned_at = ?1, ban_reason = ?2
       WHERE id = ?3 AND id <> ?4 AND is_admin = 0 AND banned_at IS ${action === "ban" ? "NULL" : "NOT NULL"}
-        AND EXISTS(SELECT 1 FROM users actor WHERE actor.id = ?4 AND actor.is_admin = 1 AND actor.banned_at IS NULL)
+        AND EXISTS (${adminActorSql})
     `,
     ).bind(
       action === "ban" ? timestamp : null,
       action === "ban" ? reason : null,
       targetId,
       actorId,
+      actorId,
+      c.get("session").token_hash,
     ),
     c.env.DB.prepare(
       `
@@ -144,7 +149,10 @@ async function moderate(c: Context<AppEnv>, action: "ban" | "unban") {
       "DELETE FROM sessions WHERE user_id = ?1 AND changes() > 0",
     ).bind(targetId),
   ]);
-  if (!result.meta.changes) fail(409, "CONFLICT");
+  if (!result.meta.changes) {
+    await assertCurrentAdmin(c);
+    fail(409, "CONFLICT");
+  }
   return c.json({});
 }
 
@@ -310,9 +318,16 @@ adminRouter.post("/admin/reports/:id/resolve", csrfGuard, async (c) => {
       `
       UPDATE reports SET status = 'resolved', resolution = ?1, resolved_by = ?2, resolved_at = ?3
       WHERE id = ?4 AND status = 'open'
-        AND EXISTS(SELECT 1 FROM users WHERE id = ?2 AND is_admin = 1 AND banned_at IS NULL)
+        AND EXISTS (${adminActorSql})
     `,
-    ).bind(reason, actorId, timestamp, reportId),
+    ).bind(
+      reason,
+      actorId,
+      timestamp,
+      reportId,
+      actorId,
+      c.get("session").token_hash,
+    ),
     c.env.DB.prepare(
       `
       INSERT INTO admin_actions(actor_id, target_user_id, report_id, action, reason, created_at)
@@ -321,7 +336,10 @@ adminRouter.post("/admin/reports/:id/resolve", csrfGuard, async (c) => {
     `,
     ).bind(actorId, reason, timestamp, reportId),
   ]);
-  if (!result.meta.changes) fail(409, "CONFLICT");
+  if (!result.meta.changes) {
+    await assertCurrentAdmin(c);
+    fail(409, "CONFLICT");
+  }
   return c.json({});
 });
 
@@ -336,10 +354,11 @@ adminRouter.get("/admin/actions", async (c) => {
   const { results } = await c.env.DB.prepare(
     `
     SELECT a.id, actor.username AS actor_username, target.username AS target_username,
-      a.team_id, a.team_name, a.team_tag, a.action, a.reason, a.created_at
+      a.team_id, a.team_name, a.team_tag, teams.id IS NOT NULL AS team_exists, a.action, a.reason, a.created_at
     FROM admin_actions a
     JOIN users actor ON actor.id = a.actor_id
     LEFT JOIN users target ON target.id = a.target_user_id
+    LEFT JOIN teams ON teams.id = a.team_id
     WHERE (?1 = 0 OR a.id < ?1) ORDER BY a.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
   `,
   )
@@ -352,7 +371,12 @@ adminRouter.get("/admin/actions", async (c) => {
     targetUsername: row.target_username,
     team:
       row.team_id && row.team_name && row.team_tag
-        ? { id: row.team_id, name: row.team_name, tag: row.team_tag }
+        ? {
+            id: row.team_id,
+            name: row.team_name,
+            tag: row.team_tag,
+            exists: Boolean(row.team_exists),
+          }
         : null,
     action: row.action,
     reason: row.reason,
