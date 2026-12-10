@@ -1,5 +1,12 @@
 import { useEffect, useRef, useState } from "react";
-import { Link, NavLink, Route, Routes, useLocation } from "react-router-dom";
+import {
+  Link,
+  Navigate,
+  NavLink,
+  Route,
+  Routes,
+  useLocation,
+} from "react-router-dom";
 import {
   Bell,
   BookOpen,
@@ -53,6 +60,7 @@ import {
   moderationRoutes,
 } from "../features/extensions/moderation";
 import { FlashHost } from "../components/Flash";
+import { useUnreadBadge } from "../features/accounts/notification-settings";
 import {
   CaptainAlertStrip,
   PreviewSwitcher,
@@ -129,6 +137,7 @@ export function Shell() {
   const { t } = useLocale();
   const { account, logout, loading } = useSession();
   const chat = useChat();
+  const unreadBadge = useUnreadBadge();
   const [search, setSearch] = useState(false);
   const [locale, setLocale] = useState(false);
   const [notifications, setNotifications] = useState(false);
@@ -261,7 +270,7 @@ export function Shell() {
                 }
               >
                 <MessageCircle size={20} />
-                {chat.unread > 0 && (
+                {chat.unread > 0 && unreadBadge && (
                   <span className="badge">
                     {chat.unread > 99 ? "99+" : chat.unread}
                   </span>
@@ -289,7 +298,7 @@ export function Shell() {
                       </small>
                     </div>
                     <Link
-                      to="/account"
+                      to="/settings"
                       onClick={(event) =>
                         event.currentTarget
                           .closest("details")
@@ -407,11 +416,22 @@ export function Shell() {
                   />
                 }
               />
+              {["/settings", "/account"].map((path) => (
+                <Route
+                  key={path}
+                  path={path}
+                  element={
+                    <RequireAccount>
+                      <AccountPage />
+                    </RequireAccount>
+                  }
+                />
+              ))}
               <Route
-                path="/account"
+                path="/profile"
                 element={
                   <RequireAccount>
-                    <AccountPage />
+                    <Navigate to={`/players/${account?.id ?? ""}`} replace />
                   </RequireAccount>
                 }
               />
