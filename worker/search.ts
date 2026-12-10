@@ -28,13 +28,13 @@ async function searchPlayers(
   const result = cursor
     ? await db
         .prepare(
-          "SELECT id, username, username_key, bio, created_at FROM users WHERE banned_at IS NULL AND instr(username_key, ?) > 0 AND (username_key > ? OR (username_key = ? AND id > ?)) ORDER BY username_key, id LIMIT 21",
+          "SELECT id, username, username_key, bio, created_at FROM users WHERE banned_at IS NULL AND deleted_at IS NULL AND instr(username_key, ?) > 0 AND (username_key > ? OR (username_key = ? AND id > ?)) ORDER BY username_key, id LIMIT 21",
         )
         .bind(query, cursor.key, cursor.key, cursor.id)
         .all<UserRow>()
     : await db
         .prepare(
-          "SELECT id, username, username_key, bio, created_at FROM users WHERE banned_at IS NULL AND instr(username_key, ?) > 0 ORDER BY username_key, id LIMIT 21",
+          "SELECT id, username, username_key, bio, created_at FROM users WHERE banned_at IS NULL AND deleted_at IS NULL AND instr(username_key, ?) > 0 ORDER BY username_key, id LIMIT 21",
         )
         .bind(query)
         .all<UserRow>();

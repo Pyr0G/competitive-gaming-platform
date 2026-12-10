@@ -189,6 +189,57 @@ async function currentLinkId(client: Client) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("FACEIT account linking", () => {
+  it.each([false, true])(
+    "retains only the transfer or sanction reservation after account erasure (banned: %s)",
+    async (banned) => {
+      const mock = provider();
+      const owner = await register("DepartingOwner");
+      const replacement = await register("NewOwner");
+      expect(await mock.link(owner)).toBe("linked");
+      if (banned) {
+        await env.DB.prepare(
+          "UPDATE users SET banned_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+        )
+          .bind(owner.account.id)
+          .run();
+      }
+      await env.DB.prepare(
+        "UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+      )
+        .bind(owner.account.id)
+        .run();
+      expect(
+        await env.DB.prepare(
+          "SELECT COUNT(*) AS n FROM faceit_links WHERE user_id = ?",
+        )
+          .bind(owner.account.id)
+          .first("n"),
+      ).toBe(0);
+      expect(
+        await env.DB.prepare(
+          "SELECT sanction_user_id FROM faceit_privacy_reservations WHERE player_id = ?",
+        )
+          .bind(playerId)
+          .first("sanction_user_id"),
+      ).toBe(banned ? owner.account.id : null);
+      expect(await mock.link(replacement)).toBe("conflict");
+      await env.DB.prepare(
+        "UPDATE faceit_privacy_reservations SET expires_at = ? WHERE player_id = ?",
+      )
+        .bind(yesterday(), playerId)
+        .run();
+      if (banned) {
+        expect(await mock.link(replacement)).toBe("conflict");
+        await env.DB.prepare(
+          "UPDATE faceit_privacy_reservations SET sanction_user_id = NULL WHERE player_id = ?",
+        )
+          .bind(playerId)
+          .run();
+      }
+      expect(await mock.link(replacement)).toBe("linked");
+    },
+  );
+
   it("binds OAuth consent to the initiating CGP session, consumes it once, and displays only public data", async () => {
     const mock = provider();
     const owner = await register("FaceitOwner");

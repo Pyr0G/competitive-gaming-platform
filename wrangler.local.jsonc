@@ -14,6 +14,7 @@
   },
   "dev": { "ip": "127.0.0.1", "port": 5173 },
   "vars": { "LOCAL_DEV": "true" },
+  "triggers": { "crons": ["13 * * * *"] },
   "d1_databases": [
     {
       "binding": "DB",

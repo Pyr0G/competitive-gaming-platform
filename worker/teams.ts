@@ -7,6 +7,7 @@ import type {
   TeamSummary,
   TeamsResponse,
 } from "../shared/contracts";
+import { teamHandoverRouter } from "./team-handover";
 import { validTeamIcon } from "../shared/team-icon";
 import {
   activeSessionSql,
@@ -32,6 +33,7 @@ interface TeamRow {
   moderation_status: TeamSummary["moderationStatus"];
   icon_pixels: string | null;
   captain_id: string | null;
+  frozen: number;
   captain_username: string | null;
   member_count: number;
   created_at: string;
@@ -75,7 +77,7 @@ const cursorSchema = z
 
 const teamSql = `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels,
   COALESCE(team_moderation.status, 'active') AS moderation_status,
-  captain.id AS captain_id, captain.username AS captain_username,
+  teams.captain_id IS NULL AS frozen, captain.id AS captain_id, captain.username AS captain_username,
   (SELECT COUNT(*) FROM team_members JOIN users AS roster_user ON roster_user.id = team_members.user_id
    WHERE team_members.team_id = teams.id AND roster_user.banned_at IS NULL) AS member_count, teams.created_at
   FROM teams LEFT JOIN users AS captain ON captain.id = teams.captain_id AND captain.banned_at IS NULL
@@ -86,6 +88,7 @@ const publishedTeamSql =
 export const canViewTeamSql = `(${publishedTeamSql} OR teams.captain_id = ? OR ? = 1)`;
 
 export const teamsRouter = new Hono<AppEnv>();
+teamsRouter.route("/", teamHandoverRouter);
 
 function toTeam(row: TeamRow): TeamSummary {
   return {
@@ -119,7 +122,9 @@ export async function listTeams(
   const conditions: string[] = [];
   const bindings: string[] = [];
   if (options?.pendingOnly) {
-    conditions.push("teams.status = 'pending'");
+    conditions.push(
+      "teams.status = 'pending' AND teams.captain_id IS NOT NULL",
+    );
   } else if (options?.captainId) {
     conditions.push(`(${publishedTeamSql} OR teams.captain_id = ?)`);
     bindings.push(options.captainId);
@@ -180,11 +185,9 @@ teamsRouter.get("/teams/:id", async (c) => {
   const parsed = z.uuid().safeParse(c.req.param("id"));
   if (!parsed.success) fail(404, "NOT_FOUND");
   const [teamResult, memberResult] = await c.env.DB.batch<TeamRow | MemberRow>([
-    c.env.DB.prepare(`${teamSql} WHERE teams.id = ? AND ${canViewTeamSql}`).bind(
-      parsed.data,
-      account.id,
-      Number(account.isAdmin),
-    ),
+    c.env.DB.prepare(
+      `${teamSql} WHERE teams.id = ? AND ${canViewTeamSql}`,
+    ).bind(parsed.data, account.id, Number(account.isAdmin)),
     c.env.DB.prepare(
       `SELECT users.id, users.username, team_members.role, team_members.joined_at
        FROM team_members INNER JOIN users ON users.id = team_members.user_id
@@ -197,6 +200,7 @@ teamsRouter.get("/teams/:id", async (c) => {
   const response: { team: TeamDetails } = {
     team: {
       ...toTeam(team),
+      frozen: Boolean(team.frozen),
       members: (memberResult.results as MemberRow[]).map(
         (member): TeamMember => ({
           id: member.id,
@@ -318,7 +322,7 @@ teamsRouter.post(
     const [result] = await db.batch([
       db
         .prepare(
-          `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending'
+          `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending' AND captain_id IS NOT NULL
            AND name = ? AND tag = ? AND game IS ? AND icon_pixels IS ?
            AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
         )

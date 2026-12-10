@@ -92,6 +92,7 @@ export interface AuthResponse {
 }
 
 export interface Message {
+  deleted?: boolean;
   id: number;
   conversationId: string;
   senderId: string;
@@ -101,6 +102,7 @@ export interface Message {
 }
 
 export interface ConversationSummary {
+  playerDeleted?: boolean;
   id: string;
   player: Player;
   unreadCount: number;
@@ -120,6 +122,7 @@ export interface SyncResponse {
 
 export interface UnreadConversationsResponse {
   conversations: {
+    playerDeleted?: boolean;
     id: string;
     username: string;
     preview: string | null;
@@ -229,7 +232,14 @@ export interface TeamMember {
   joinedAt: string;
 }
 
+export interface TeamHandoverOffer {
+  id: string;
+  teamId: string;
+  teamName: string;
+}
+
 export interface TeamDetails extends TeamSummary {
+  frozen: boolean;
   members: TeamMember[];
 }
 

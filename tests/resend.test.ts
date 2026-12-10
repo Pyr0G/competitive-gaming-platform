@@ -2,7 +2,7 @@ import { env } from "cloudflare:workers";
 import { Hono } from "hono";
 import { afterEach, expect, it, vi } from "vitest";
 import { sendAccountMail } from "../worker/account-mail";
-import type { AppEnv } from "../worker/core";
+import { sha256, type AppEnv } from "../worker/core";
 
 const bindings = {
   ...env,
@@ -158,6 +158,11 @@ it("stops after the second transient rate limit", async () => {
 });
 
 it("captures mail on loopback even when a Resend key exists", async () => {
+  await env.DB.prepare(
+    "INSERT INTO account_email_challenges(token_hash, kind, email, email_key, expires_at) VALUES (?, 'activation', 'player@example.com', 'player@example.com', unixepoch() + 86400)",
+  )
+    .bind(await sha256("a".repeat(64)))
+    .run();
   const outbound = vi.fn();
   vi.stubGlobal("fetch", outbound);
   const response = await fixture.request(
@@ -173,4 +178,21 @@ it("captures mail on loopback even when a Resend key exists", async () => {
   expect(
     await env.DB.prepare("SELECT body FROM local_email_outbox").first("body"),
   ).toContain("http://127.0.0.1:5173/activate#token=");
+  await env.DB.batch([
+    env.DB.prepare("DELETE FROM account_email_challenges"),
+    env.DB.prepare("DELETE FROM local_email_outbox"),
+    env.DB.prepare(
+      "INSERT INTO account_email_challenges(token_hash, kind, email, email_key, expires_at) VALUES (?, 'activation', 'player@example.com', 'player@example.com', unixepoch() + 86400)",
+    ).bind(await sha256("b".repeat(64))),
+  ]);
+  await fixture.request(
+    "http://127.0.0.1:5173/",
+    { method: "POST" },
+    { ...bindings, LOCAL_DEV: "true" },
+  );
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) AS n FROM local_email_outbox").first(
+      "n",
+    ),
+  ).toBe(0);
 });
