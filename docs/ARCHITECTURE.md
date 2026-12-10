@@ -60,6 +60,8 @@ Team submissions can specify `game` as `cs2` or `valorant`. The Worker saves it 
 
 ## Chat and moderation
 
+Account lifecycle routes check the current password and session. The database applies erasures atomically across credentials, messages, team membership and FACEIT records. Private intake and case retention are described in [account privacy](ACCOUNT_PRIVACY.md).
+
 One conversation exists per unordered pair of different players. Every conversation read and write checks participation. Text messages have a 2,000-character limit and render as text. A client-generated identifier makes retries idempotent within a conversation and sender. Earlier history is paginated; read positions and unread counts persist.
 
 Blocking prevents sending in both directions. A player may report a received message from their own conversation. A report captures that message and up to five preceding messages. Authorized administrators can review this bounded evidence; no administrator endpoint browses arbitrary chat history. Messages are stored as server-readable text; chat is not end-to-end encrypted.

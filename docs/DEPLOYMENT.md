@@ -115,6 +115,10 @@ Apply `0015_unread_conversation_pages.sql` before releasing the paginated notifi
 
 Apply `0016_team_status_revision.sql` before releasing the updated moderation controls. The index lets the Worker look up the latest status decision for each team, including past restorations. Release the Worker and its matching assets together. A moderator with an older client must reload before submitting a team status change.
 
+## Releasing account privacy
+
+For an authorized release of account privacy, apply the account erasure, team handover, retention and export migrations before publishing the matching Worker and assets. Include the hourly cron expression `13 * * * *` in the private Worker configuration. Confirm that the operator monitors private requests and can replay erasures from a recovery record independent of the restored database. Verify scheduled cleanup with isolated data before a hosted release. See [backup restoration and retention](ACCOUNT_PRIVACY.md#backups-and-restoration).
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

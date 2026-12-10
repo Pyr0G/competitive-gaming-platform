@@ -166,8 +166,8 @@ CGP/
     |       |-- [x] ACCOUNT-03 Add email verification with expiring, single-use challenges and bounded resend attempts.
     |       |-- [x] ACCOUNT-04 Add password recovery with expiring, single-use challenges, enumeration-resistant responses, and session revocation.
     |       `-- [x] ACCOUNT-05 Add reauthenticated email changes with verification of the new address and appropriate account notices.
-    |-- [ ] PRIVACY-01 Decide account deletion/export, content retention, and treatment of tournament history and moderation evidence. [Proposal]
-    |   `-- [ ] PRIVACY-02 Implement approved lifecycle requests without exposing other participants' messages or private reports.
+    |-- [x] PRIVACY-01 Decide account deletion/export, content retention, and treatment of tournament history and moderation evidence. See ACCOUNT_PRIVACY.md.
+    |   `-- [x] PRIVACY-02 Implement approved lifecycle requests without exposing other participants' messages or private reports.
     `-- [ ] HOME-01 Decide whether and when home should show real events, recruitment, or activity instead of remaining empty. [Proposal]
         `-- [ ] HOME-02 Add only the approved real-data sections, with useful empty states and no demonstration records.
 ```
