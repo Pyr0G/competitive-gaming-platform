@@ -193,7 +193,14 @@ export function Shell() {
   }, [navigation]);
   return (
     <div className="app-shell">
-      <a href="#main-content" className="skip-link">
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}
+      >
         {t("nav.skip")}
       </a>
       <div className="workspace">

@@ -1,5 +1,14 @@
-import { expect, test } from "@playwright/test";
-import { inboxLink, register } from "./account-mail";
+import { expect, test, type Page } from "@playwright/test";
+import { beginSignup, inboxLink } from "./account-mail";
+
+async function skipToEmailForm(page: Page) {
+  const main = page.getByRole("main");
+  await expect(main.locator("form")).toBeVisible();
+  const skipLink = page.getByRole("link", { name: "Skip to content" });
+  await skipLink.press("Enter");
+  await expect(main).toBeFocused();
+  await expect(page).toHaveURL(/#token=[a-f0-9]{64}$/);
+}
 
 test("changes a verified email and recovers the account using the new address", async ({
   page,
@@ -12,7 +21,15 @@ test("changes a verified email and recovers the account using the new address", 
   const password = "Synthetic registration passphrase 42!";
   const replacement = "Synthetic replacement passphrase 42!";
   await page.goto("/register");
-  await register(page, "MailFlowPlayer", password, oldEmail);
+  await beginSignup(page, oldEmail);
+  await skipToEmailForm(page);
+  await page.getByLabel(/^Email address/).fill(oldEmail);
+  await page.getByLabel(/^Username/).fill("MailFlowPlayer");
+  await page.getByLabel(/^Password/).fill(password);
+  await page.getByLabel("Confirm password", { exact: true }).fill(password);
+  await page
+    .getByRole("button", { name: "Create account", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/account$/);
   const section = page.getByRole("region", { name: "Account email" });
   await section.getByRole("button", { name: "Change email address" }).click();
@@ -24,6 +41,7 @@ test("changes a verified email and recovers the account using the new address", 
 
   const mailTab = await context.newPage();
   await mailTab.goto(inboxLink(newEmail, "confirm-email", origin));
+  await skipToEmailForm(mailTab);
   const confirmed = mailTab.waitForResponse("**/api/account/email/confirm");
   await mailTab.getByRole("button", { name: "Confirm email address" }).click();
   expect((await confirmed).status()).toBe(200);
@@ -41,6 +59,7 @@ test("changes a verified email and recovers the account using the new address", 
   expect((await recover).status()).toBe(202);
   const reset = inboxLink(newEmail, "recovery", origin);
   await page.goto(reset);
+  await skipToEmailForm(page);
   await page.getByLabel(/^New password/).fill(replacement);
   await page.getByLabel("Confirm password", { exact: true }).fill(replacement);
   await page.getByRole("button", { name: "Reset password" }).click();
