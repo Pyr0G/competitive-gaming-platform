@@ -2,6 +2,7 @@ import { env } from "cloudflare:workers";
 import { applyD1Migrations, reset } from "cloudflare:test";
 import { expect, it } from "vitest";
 import { sha256 } from "../worker/core";
+import { scrubErasedChatBatch } from "../worker/privacy-erasure";
 import type { Message, SyncResponse } from "../shared/contracts";
 import {
   emailToken,
@@ -283,6 +284,136 @@ it("redacts chat history and notifications, keeps peer-authored messages and the
       await request("/search?q=deleted", "GET", undefined, outsider)
     ).json(),
   ).toMatchObject({ players: [] });
+});
+
+it("hides a large chat immediately and resumes physical erasure across scheduled calls", async () => {
+  const author = await legacyPlayer("ErasedAuthor");
+  const peer = await legacyPlayer("RemainingPeer");
+  const db = env.DB;
+  const erase = db.prepare(
+    "UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+  );
+  await db.batch([
+    db
+      .prepare(
+        "INSERT INTO conversations(id,user_low,user_high) VALUES ('large',?,?)",
+      )
+      .bind(...[author, peer].sort()),
+    db
+      .prepare(
+        `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 2003)
+      INSERT INTO messages(conversation_id,sender_id,body,client_id)
+      SELECT 'large',?,'Private body',CAST(i AS TEXT) FROM n`,
+      )
+      .bind(author),
+    db
+      .prepare(
+        `INSERT INTO messages(conversation_id,sender_id,body,client_id) VALUES
+      ('large',?1,'Private notice','review:notice'), ('large',?1,'Keep this reply','reply')`,
+      )
+      .bind(peer),
+    erase.bind(author),
+  ]);
+  const remaining = () =>
+    db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM messages WHERE sender_id = ? AND redacted = 0",
+      )
+      .bind(author)
+      .first<number>("n");
+  expect(await remaining()).toBe(2003);
+  expect(
+    await db
+      .prepare(
+        "SELECT COUNT(*) AS n FROM privacy_export_messages WHERE owner_id = ?",
+      )
+      .bind(author)
+      .first("n"),
+  ).toBe(0);
+  expect(
+    await db
+      .prepare(
+        "SELECT body,client_id FROM privacy_chat_messages WHERE conversation_id = 'large' AND redacted = 0",
+      )
+      .raw(),
+  ).toEqual([["Keep this reply", "reply"]]);
+  await scrubErasedChatBatch(db);
+  const backlog = await remaining();
+  expect(backlog).toBeGreaterThan(0);
+  expect(backlog).toBeLessThan(2003);
+  await scrubErasedChatBatch(db);
+  expect(await remaining()).toBe(0);
+  expect(
+    await db
+      .prepare("SELECT body,client_id FROM messages WHERE redacted = 0")
+      .raw(),
+  ).toEqual([["Keep this reply", "reply"]]);
+  expect(
+    await db
+      .prepare(
+        "SELECT id FROM messages WHERE redacted = 1 AND (body <> ' ' OR client_id <> 'deleted:' || id)",
+      )
+      .raw(),
+  ).toEqual([]);
+  await erase.bind(peer).run();
+  const physicalCount = () =>
+    db.prepare("SELECT COUNT(*) AS n FROM messages").first<number>("n");
+  expect(await physicalCount()).toBe(2005);
+  await scrubErasedChatBatch(db);
+  expect(await physicalCount()).toBeGreaterThan(0);
+  await scrubErasedChatBatch(db);
+  expect(await physicalCount()).toBe(0);
+  expect(await db.prepare("SELECT id FROM conversations").raw()).toEqual([]);
+  expect(
+    await db.prepare("SELECT user_id FROM chat_erasure_accounts").raw(),
+  ).toEqual([]);
+});
+
+it("invalidates only affected inboxes while a high-fanout deletion advances in batches", async () => {
+  const author = await legacyPlayer("ManyChatAuthor");
+  const viewer = await register("InterestedReader");
+  const unrelated = await register("OtherReader");
+  const db = env.DB;
+  await db.batch([
+    db.prepare(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 34)
+      INSERT INTO users(id,username,username_key,email,email_key,password_hash)
+      SELECT 'peer-'||i,'Member'||i,'member'||i,'peer'||i||'@example.com',
+             'peer'||i||'@example.com','disabled' FROM n`),
+    db
+      .prepare(
+        `INSERT INTO conversations(id,user_low,user_high)
+      SELECT 'thread-'||id,min(?1,id),max(?1,id) FROM users WHERE id GLOB 'peer-*' OR id = ?2`,
+      )
+      .bind(author, viewer.account.id),
+    db
+      .prepare(
+        "UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+      )
+      .bind(author),
+  ]);
+  const revision = async (client: Client) =>
+    (
+      (await (
+        await request("/sync", "GET", undefined, client)
+      ).json()) as SyncResponse
+    ).privacyRevision;
+  const stored = () =>
+    db
+      .prepare("SELECT sum(chat_privacy_revision) AS n FROM users")
+      .first<number>("n");
+  expect(await stored()).toBe(0);
+  expect(await revision(viewer)).toBe(1);
+  expect(await revision(unrelated)).toBe(0);
+  await scrubErasedChatBatch(db);
+  expect(await stored()).toBe(4);
+  expect(await revision(viewer)).toBe(1);
+  for (let i = 0; i < 8; i++) await scrubErasedChatBatch(db);
+  expect(await stored()).toBe(35);
+  expect(await revision(viewer)).toBe(1);
+  expect(await revision(unrelated)).toBe(0);
+  expect(
+    await db.prepare("SELECT user_id FROM chat_erasure_accounts").raw(),
+  ).toEqual([]);
 });
 
 it("upgrades retained bylines from an existing database without rewriting live or erased users", async () => {

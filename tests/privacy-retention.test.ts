@@ -69,6 +69,7 @@ describe("moderation evidence retention", () => {
       await db.prepare("SELECT count(*) FROM conversations").first("count(*)"),
     ).toBe(2);
     await db.batch([erase.bind(second), erase.bind(third)]);
+    await purgeExpiredPrivacyData(db);
     expect(await db.prepare("SELECT id FROM conversations").raw()).toEqual([
       ["with-case"],
     ]);

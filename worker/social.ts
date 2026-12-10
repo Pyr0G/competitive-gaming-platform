@@ -129,7 +129,7 @@ async function messagePage(
         : "AND m.id > ?";
   const statement = db.prepare(`
     SELECT m.id, conversation_id, CASE WHEN sender.deleted_at IS NULL THEN sender_id ELSE conversation_id END AS sender_id,
-      body, client_id, redacted, m.created_at FROM messages m JOIN users sender ON sender.id = m.sender_id
+      body, client_id, redacted, m.created_at FROM privacy_chat_messages m JOIN users sender ON sender.id = m.sender_id
     WHERE conversation_id = ? AND EXISTS (SELECT 1 ${activeSessionSql}) ${condition}
     ORDER BY m.id ${descending ? "DESC" : "ASC"} LIMIT ${PAGE_SIZE + 1}
   `);
@@ -158,7 +158,7 @@ socialRouter.get("/conversations/unread", requireAuth, async (c) => {
      FROM conversation_reads r
      CROSS JOIN conversations c ON c.id = r.conversation_id
      JOIN users u ON u.id = CASE WHEN c.user_low = r.user_id THEN c.user_high ELSE c.user_low END
-     JOIN messages m ON m.id = r.latest_message_id
+     JOIN privacy_chat_messages m ON m.id = r.latest_message_id
      WHERE r.user_id = (SELECT users.id ${activeSessionSql}) AND r.unread_count > 0
        AND (c.user_low = r.user_id OR c.user_high = r.user_id)
        ${before === undefined ? "" : "AND r.latest_message_id < ?"}
@@ -258,7 +258,7 @@ socialRouter.get("/sync", requireAuth, async (c) => {
     CROSS JOIN conversation_reads r
     JOIN conversations c ON c.id = r.conversation_id
     JOIN users u ON u.id = CASE WHEN c.user_low = ?1 THEN c.user_high ELSE c.user_low END
-    LEFT JOIN messages m ON m.id = r.latest_message_id
+    LEFT JOIN privacy_chat_messages m ON m.id = r.latest_message_id
     WHERE r.user_id = ?1 AND r.conversation_id = i.conversation_id
       AND (c.user_low = ?1 OR c.user_high = ?1)
       AND EXISTS(SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
@@ -275,7 +275,12 @@ socialRouter.get("/sync", requireAuth, async (c) => {
     WHERE teams.captain_id = users.id
     ORDER BY newest.created_at DESC, newest.id DESC LIMIT 1`;
   const count = c.env.DB.prepare(
-    `SELECT unread_count AS count, chat_privacy_revision, ${knownAlert === undefined ? "NULL" : `(${newestPending})`} AS team_alert_id
+    `SELECT unread_count AS count, chat_privacy_revision + (
+       SELECT COUNT(*) FROM chat_erasure_accounts a
+       CROSS JOIN conversations c ON c.user_low = min(a.user_id, users.id) AND c.user_high = max(a.user_id, users.id)
+       CROSS JOIN conversation_reads r ON r.user_id = a.user_id AND r.conversation_id = c.id
+       WHERE a.pending_revisions = 1
+     ) AS chat_privacy_revision, ${knownAlert === undefined ? "NULL" : `(${newestPending})`} AS team_alert_id
      FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL`,
   ).bind(userId);
   type InboxState = {
@@ -489,7 +494,7 @@ socialRouter.post("/reports", requireAuth, csrfGuard, async (c) => {
   await throttle(c, `report:${userId}`, 5, 900);
   const message = await c.env.DB.prepare(
     `
-    SELECT m.id, m.conversation_id, m.sender_id FROM messages m
+    SELECT m.id, m.conversation_id, m.sender_id FROM privacy_chat_messages m
     JOIN conversations c ON c.id = m.conversation_id
     WHERE m.id = ?1 AND (c.user_low = ?2 OR c.user_high = ?2) AND m.sender_id <> ?2 AND m.redacted = 0
   `,
@@ -499,7 +504,7 @@ socialRouter.post("/reports", requireAuth, csrfGuard, async (c) => {
   if (!message) fail(404, "NOT_FOUND");
   const evidenceRows = await c.env.DB.prepare(
     `
-    SELECT m.id, m.sender_id, u.username, m.body, m.created_at FROM messages m
+    SELECT m.id, m.sender_id, u.username, m.body, m.created_at FROM privacy_chat_messages m
     JOIN users u ON u.id = m.sender_id
     WHERE m.conversation_id = ?1 AND m.redacted = 0 AND m.id <= ?2 ORDER BY m.id DESC LIMIT 6
   `,
@@ -524,7 +529,7 @@ socialRouter.post("/reports", requireAuth, csrfGuard, async (c) => {
   const result = await c.env.DB.prepare(
     `
     INSERT INTO reports(id, reporter_id, reported_user_id, conversation_id, message_id, reason, evidence_json)
-    SELECT ?1, ?2, m.sender_id, m.conversation_id, m.id, ?3, ?4 FROM messages m
+    SELECT ?1, ?2, m.sender_id, m.conversation_id, m.id, ?3, ?4 FROM privacy_chat_messages m
     JOIN conversations c ON c.id = m.conversation_id
     WHERE m.id = ?5 AND (c.user_low = ?2 OR c.user_high = ?2) AND m.sender_id <> ?2 AND m.redacted = 0
       AND EXISTS(SELECT 1 FROM users WHERE id = ?2 AND banned_at IS NULL AND deleted_at IS NULL)

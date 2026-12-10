@@ -1,6 +1,8 @@
 import { Hono } from "hono";
 import { z } from "zod";
 import { newId, readJson, requestKey, throttle, type AppEnv } from "./core";
+import { scrubErasedChatBatch } from "./privacy-erasure";
+import { purgeExpiredAccountTombstones } from "./privacy-tombstones";
 
 export const privacyContactRouter = new Hono<AppEnv>();
 
@@ -49,10 +51,12 @@ export async function purgeExpiredPrivacyData(db: D1Database) {
       )
       .bind(batchSize),
   ];
-  while (pending.length) {
+  for (let pass = 0; pending.length && pass < 4; pass++) {
     const results = await db.batch(pending);
     pending = pending.filter(
       (_, index) => results[index].meta.changes >= batchSize,
     );
   }
+  await scrubErasedChatBatch(db);
+  await purgeExpiredAccountTombstones(db);
 }
