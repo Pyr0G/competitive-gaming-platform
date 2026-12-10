@@ -95,6 +95,14 @@ Apply migration `0012_team_game.sql` before publishing a Worker that reads team 
 
 Apply `0013_team_moderation.sql` and `0014_pending_team_alert_order.sql` before publishing the Worker and assets that use team suspension and captain alerts. Migration 0013 copies existing action records so approvals and rejections retain their team ID, name and tag after deletion. Migration 0014 updates the pending-alert index. Verify the upgrade on a disposable copy with approval history before rollout. Once teams have been suspended, any rollback Worker must enforce suspension on search, directory, profile and moderation status reads.
 
+### Unread conversations
+
+Apply `0015_unread_conversation_pages.sql` before releasing the paginated notifications menu. It indexes unread conversations by account and most recent message. Existing messages and read positions are preserved.
+
+### Team status confirmations
+
+Apply `0016_team_status_revision.sql` before releasing the updated moderation controls. The index lets the Worker look up the latest status decision for each team, including past restorations. Release the Worker and its matching assets together. A moderator with an older client must reload before submitting a team status change.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

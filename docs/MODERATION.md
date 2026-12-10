@@ -8,7 +8,7 @@ This document describes the team moderation features of CGP. Everything here wor
 - Teams can be searched and filtered by status: active, under review or suspended.
 - An administrator can edit a team name or tag, change its status, send an official alert to the captain and delete the team immediately.
 - Every action requires a reason and is written to the moderation log.
-- Captains see a red strip with the alert text and the response deadline. They confirm with a single button.
+- Captains see the alert and its response deadline in a banner. The name, crest and roster templates ask them to review their team profile and acknowledge the notice.
 - The ban overview lists banned accounts. Bans and unbans still happen in the users tab of `/admin`.
 
 The moderation center and API use the same team records as the signed-in team directory. The showcase and development preview switcher use demo data.
@@ -23,7 +23,7 @@ Migration `0013_team_moderation.sql` adds three tables:
 | `team_alerts`     | Official alerts with a deadline and the captain's acknowledgement.       |
 | `moderation_log`  | Append-only history. It keeps the team name after the team is deleted.   |
 
-The migration also preserves existing approval and rejection history when a team is deleted. Migration `0014_pending_team_alert_order.sql` indexes pending alerts in delivery order for existing and new databases. Apply the migrations locally with `pnpm db:migrate`.
+The migration also preserves existing approval and rejection history when a team is deleted. Migration `0014_pending_team_alert_order.sql` indexes pending alerts in delivery order. Migration `0016_team_status_revision.sql` indexes status changes in the existing moderation log. Apply the migrations locally with `pnpm db:migrate`.
 
 ## API
 
@@ -36,7 +36,7 @@ All administrator routes require a session of an administrator. Write routes als
 | `PATCH /api/admin/teams/:id`            | administrator | Change name or tag                     |
 | `POST /api/admin/teams/:id/delete`      | administrator | Delete the team immediately            |
 | `POST /api/admin/teams/:id/alerts`      | administrator | Send an official alert                 |
-| `GET /api/admin/teams/:id/alerts`       | administrator | Alert history of one team              |
+| `GET /api/admin/teams/:id/alerts`       | administrator | Page through a team's alert history    |
 | `GET /api/admin/moderation/log`         | administrator | Moderation log                         |
 | `GET /api/admin/bans`                   | administrator | Banned accounts                        |
 | `GET /api/me/team-alerts`               | signed in     | Pending alerts for the caller's teams  |
@@ -44,6 +44,10 @@ All administrator routes require a session of an administrator. Write routes als
 | `GET /api/teams/:id/moderation`         | signed in     | Status of a team the caller can view   |
 
 Signed-in players can find and open approved teams that are active or under review. Suspension hides a team from general search and from other players' directory and profile views. Captains retain access to their own teams, and administrators can open any team from the moderation center. Restoring a team keeps its original approval status.
+
+Each team in `GET /api/admin/teams` includes its `status` and `statusRevision`. To change a status, send the values reviewed as `expectedStatus` and `expectedRevision`, along with the requested `status` and a `reason`. The revision starts at zero and advances with every recorded status decision, including restoration to active. If either value has changed, the Worker returns HTTP 409. Review the current team before retrying.
+
+Alert history is ordered newest first. To retrieve older alerts, pass the response's `nextCursor` as the next request's `cursor`. A null cursor in the response marks the end of the history.
 
 ## Administrator access
 
