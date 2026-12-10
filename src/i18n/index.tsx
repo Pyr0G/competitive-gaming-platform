@@ -214,8 +214,8 @@ const en = {
   "home.rail.findHint": "Recruitment board",
   "home.rail.build": "Build",
   "home.rail.buildHint": "Team roster desk",
-  "home.rail.compete": "Compete",
-  "home.rail.competeHint": "Tournament lane",
+  "home.rail.compete": "Explore",
+  "home.rail.competeHint": "Sample tournaments",
   "home.ctaJoin": "Create account",
   "home.ctaTeams": "Browse teams",
   "home.ctaGuide": "Open guide",
@@ -300,7 +300,7 @@ const en = {
   "teams.notFound": "Team not found",
   "tournaments.title": "Tournaments",
   "tournaments.help":
-    "Follow live events, register your team while slots are open and see what starts next.",
+    "Explore sample tournaments, prize pools and schedules. Team registration and live results are planned.",
   "tournaments.empty": "No tournaments yet",
   "tournaments.emptyHelp":
     "Open brackets, registration and results will appear in this section.",
@@ -313,7 +313,7 @@ const en = {
   "tournaments.seeGuide": "See guide examples",
   "rankings.title": "Rankings",
   "rankings.help":
-    "The strongest teams ranked by rating, win rate and round balance.",
+    "Explore sample teams ordered by rating, with example match records and recent form.",
   "rankings.global": "Global ranking",
   "rankings.tournament": "Tournament ranking",
   "rankings.pickTournament": "Tournament",
@@ -831,8 +831,8 @@ const pl: Record<keyof typeof en, string> = {
   "home.rail.findHint": "Tablica rekrutacji",
   "home.rail.build": "Buduj",
   "home.rail.buildHint": "Biurko drużyn",
-  "home.rail.compete": "Graj",
-  "home.rail.competeHint": "Tor turniejowy",
+  "home.rail.compete": "Odkrywaj",
+  "home.rail.competeHint": "Przykładowe turnieje",
   "home.ctaJoin": "Załóż konto",
   "home.ctaTeams": "Przeglądaj drużyny",
   "home.ctaGuide": "Otwórz przewodnik",
@@ -919,7 +919,7 @@ const pl: Record<keyof typeof en, string> = {
   "teams.notFound": "Nie znaleziono drużyny",
   "tournaments.title": "Turnieje",
   "tournaments.help":
-    "Śledź trwające wydarzenia, zapisz drużynę, gdy są wolne sloty, i sprawdź, co startuje następne.",
+    "Przeglądaj przykładowe turnieje, pule nagród i terminy. Zapisy drużyn i wyniki na żywo są w planach.",
   "tournaments.empty": "Brak turniejów",
   "tournaments.emptyHelp":
     "W tej sekcji pojawią się drabinki, zapisy i wyniki.",
@@ -932,7 +932,7 @@ const pl: Record<keyof typeof en, string> = {
   "tournaments.seeGuide": "Zobacz przykłady w przewodniku",
   "rankings.title": "Rankingi",
   "rankings.help":
-    "Najlepsze drużyny według ratingu, procentu wygranych i bilansu rund.",
+    "Przeglądaj przykładowe drużyny według ratingu. Sprawdź ich przykładowe bilanse meczów i ostatnie wyniki.",
   "rankings.global": "Ranking globalny",
   "rankings.tournament": "Ranking turniejowy",
   "rankings.pickTournament": "Turniej",

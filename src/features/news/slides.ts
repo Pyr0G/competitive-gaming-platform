@@ -1,12 +1,11 @@
-import { useEffect, useState } from "react";
 import type { Post, PostsResponse } from "../../../shared/contracts";
-import { useSession } from "../../app/contexts";
 import { useLocale, type MessageKey } from "../../i18n";
 import { showcaseNews, useCopy, useFormat } from "../showcase";
-import type { NewsTheme } from "../showcase/types";
+import type { NewsTheme, ShowcaseNews } from "../showcase/types";
 import type { Slide } from "./NewsSlider";
+import { useNewsRequest } from "./useNewsRequest";
 
-export const newsThemeKeys: Record<NewsTheme, MessageKey> = {
+const newsThemeKeys: Record<NewsTheme, MessageKey> = {
   tournament: "news.tag.tournament",
   patch: "news.tag.patch",
   transfer: "news.tag.transfer",
@@ -15,47 +14,33 @@ export const newsThemeKeys: Record<NewsTheme, MessageKey> = {
   guide: "news.tag.guide",
 };
 
-export function usePosts() {
-  const { request } = useSession();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    const controller = new AbortController();
-    request<PostsResponse>("/posts", { signal: controller.signal })
-      .then((result) => {
-        if (!controller.signal.aborted) setPosts(result.posts);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [request]);
-  return { posts, loading };
-}
-
-export function useNewsSlides(limit = 6) {
+export function useStorySlides() {
   const { t, date } = useLocale();
   const copy = useCopy();
   const format = useFormat();
-  const { posts, loading } = usePosts();
-  const buildSlides = (): Slide[] => {
-    const own: Slide[] = posts.slice(0, 3).map((post) => ({
+  function fromPost(post: Post): Slide {
+    const meta = [date(post.createdAt), post.authorUsername];
+    if (post.updatedAt !== post.createdAt)
+      meta.push(t("home.newsEdited", { date: date(post.updatedAt) }));
+    return {
       id: `post-${post.id}`,
       theme: "community",
-      tag: t(newsThemeKeys.community),
+      tag: t("news.adminUpdate"),
       title: post.title,
+      bannerUrl: post.bannerUrl,
       excerpt:
         post.body.length > 190 ? `${post.body.slice(0, 187)}…` : post.body,
-      meta: `${date(post.createdAt)} · ${post.authorUsername}`,
+      meta: meta.join(" · "),
       stats: [],
       teams: [],
       href: `/news/post-${post.id}`,
-    }));
-    const demo: Slide[] = showcaseNews.map((item) => ({
+    };
+  }
+  function fromSample(item: ShowcaseNews): Slide {
+    return {
       id: item.id,
       theme: item.theme,
-      tag: t(newsThemeKeys[item.theme]),
+      tag: t("news.sampleTag", { category: t(newsThemeKeys[item.theme]) }),
       title: copy(item.title),
       excerpt: copy(item.excerpt),
       meta: `${format.day(item.publishedAt)} · ${t("news.minRead", { count: item.readMinutes })}`,
@@ -65,8 +50,18 @@ export function useNewsSlides(limit = 6) {
       })),
       teams: item.teams,
       href: `/news/${item.id}`,
-    }));
-    return [...own, ...demo].slice(0, limit);
-  };
-  return { slides: buildSlides(), posts, loading };
+    };
+  }
+  return { fromPost, fromSample };
+}
+
+export function useNewsSlides() {
+  const { state, retry } = useNewsRequest<PostsResponse>("/posts");
+  const { fromPost, fromSample } = useStorySlides();
+  const posts = state.status === "ready" ? state.data.posts : [];
+  const slides = [
+    ...posts.map(fromPost),
+    ...showcaseNews.slice(0, Math.max(0, 6 - posts.length)).map(fromSample),
+  ];
+  return { slides, state, retry };
 }

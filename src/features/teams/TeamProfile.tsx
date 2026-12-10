@@ -10,18 +10,17 @@ import { TeamCrest } from "../../components/art/TeamCrest";
 import { Alert, Avatar, Loading } from "../../components/ui";
 import { useLocale } from "../../i18n";
 import { RequestError } from "../../lib/api";
-import { teamGamesStore } from "../funnel/drafts";
 import { AlertBanner } from "../preview/AlertBanner";
 import {
   useIsTeamCaptain,
   useModeration,
+  useVisibleShowcaseMatches,
   useViewerRole,
 } from "../preview/store";
 import {
   findShowcaseTeam,
   findShowcaseTournament,
   gameLabels,
-  showcaseMatches,
   winRate,
   useFormat,
   type Game,
@@ -43,7 +42,7 @@ type View = {
   id: string;
   name: string;
   tag: string;
-  game?: Game;
+  game: Game | null;
   country?: string;
   captainId: string | null;
   members: Member[];
@@ -65,9 +64,10 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
   const name = moderation?.name ?? view.name;
   const tag = moderation?.tag ?? view.tag;
   const open = moderation?.alerts.filter((alert) => !alert.acknowledged) ?? [];
-  const matches = showcaseMatches.filter(
+  const matches = useVisibleShowcaseMatches().filter(
     (match) => match.teamA === view.id || match.teamB === view.id,
   );
+  if (moderation?.deleted) return <TeamNotFound />;
   return (
     <div className="page-container section-page team-profile">
       {moderation && role === "admin" && (
@@ -292,11 +292,24 @@ function Profile({ view, edit }: { view: View; edit?: () => void }) {
   );
 }
 
+function TeamNotFound({ error = "" }: { error?: string }) {
+  const { t } = useLocale();
+  return (
+    <div className="empty-state">
+      <Users size={32} />
+      <h1>{t("teams.notFound")}</h1>
+      <Alert code={error} />
+      <Link to="/teams" className="button button-secondary">
+        {t("nav.teams")}
+      </Link>
+    </div>
+  );
+}
+
 export function TeamPage() {
   const { id = "" } = useParams();
   const { t, date } = useLocale();
   const { request, account } = useSession();
-  const games = teamGamesStore.use();
   const [team, setTeam] = useState<TeamDetails | null>(null);
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -362,17 +375,7 @@ export function TeamPage() {
       </div>
     );
   if (loading) return <Loading />;
-  if (!team)
-    return (
-      <div className="empty-state">
-        <Users size={32} />
-        <h1>{t("teams.notFound")}</h1>
-        <Alert code={error} />
-        <Link to="/teams" className="button button-secondary">
-          {t("nav.teams")}
-        </Link>
-      </div>
-    );
+  if (!team) return <TeamNotFound error={error} />;
   return (
     <>
       <Profile
@@ -385,7 +388,7 @@ export function TeamPage() {
           id: team.id,
           name: team.name,
           tag: team.tag,
-          game: games[team.id],
+          game: team.game,
           captainId: team.captainId,
           status: team.status,
           iconPixels: team.iconPixels,

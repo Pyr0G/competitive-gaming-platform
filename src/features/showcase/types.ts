@@ -1,8 +1,9 @@
 import type { RankTier } from "../../components/art/RankBadge";
+import type { Game } from "../../../shared/contracts";
 
 export type Copy = { en: string; pl: string };
 
-export type Game = "cs2" | "valorant";
+export type { Game };
 
 export type ShowcasePlayer = {
   handle: string;

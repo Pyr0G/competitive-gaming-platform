@@ -54,7 +54,8 @@ export function CaptainAlertStrip() {
   const moderation = useModeration(previewCaptainTeam);
   const team = findShowcaseTeam(previewCaptainTeam);
   const pending = moderation.alerts.some((alert) => !alert.acknowledged);
-  if (role !== "captain" || !pending || !team) return null;
+  if (role !== "captain" || moderation.deleted || !pending || !team)
+    return null;
   return (
     <div className="captain-strip" role="alert">
       <span>{t("alert.strip", { team: team.name })}</span>

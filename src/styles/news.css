@@ -60,6 +60,13 @@
   animation: cgp-float 6s ease-in-out infinite;
 }
 
+.news-banner {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
 .news-cover.is-compact {
   position: relative;
   inset: auto;
@@ -95,12 +102,15 @@
   display: grid;
   gap: var(--cgp-space-3);
   max-width: min(640px, 72%);
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: clamp(20px, 3.4vw, 40px);
   animation: cgp-slide-in var(--cgp-slow) var(--cgp-ease) both;
 }
 
 .news-main-top {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--cgp-space-3);
 }
@@ -275,6 +285,7 @@
   display: grid;
   gap: 2px;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .news-thumb-copy small {
@@ -386,6 +397,8 @@
   display: grid;
   gap: var(--cgp-space-3);
   max-width: 760px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   padding: clamp(20px, 3.4vw, 40px);
 }
 

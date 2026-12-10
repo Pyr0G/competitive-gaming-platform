@@ -309,10 +309,8 @@
 }
 
 .preview-switcher {
-  position: fixed;
-  inset-block-end: 16px;
-  inset-inline-end: 16px;
-  z-index: 80;
+  align-self: flex-end;
+  margin: 0 var(--cgp-gutter) 16px;
   display: grid;
   gap: 8px;
   padding: 10px 12px;

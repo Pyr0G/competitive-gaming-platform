@@ -5,6 +5,7 @@ import {
   maxSearchLength,
   minSearchLength,
   normalizeSearchQuery,
+  teamGames,
   type TeamSummary,
   type TeamsResponse,
 } from "../../../shared/contracts";
@@ -15,18 +16,22 @@ import { Alert, Loading, useAction } from "../../components/ui";
 import { useLocale } from "../../i18n";
 import { RequestError } from "../../lib/api";
 import { clearTeamDraft, readTeamDraft } from "../../lib/drafts";
-import { teamGamesStore } from "../funnel/drafts";
-import { useModerationMap } from "../preview/store";
-import { gameLabels, showcaseTeams, type Game } from "../showcase";
+import { useVisibleShowcaseTeams } from "../preview/store";
+import { gameLabels, type Game } from "../showcase";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { TeamCard } from "./TeamCard";
 import { TeamIcon } from "./team-icon";
 
 export { TeamPage } from "./TeamProfile";
 
-function teamListPath(query: string, cursor?: string): string {
+function teamListPath(
+  query: string,
+  game: Game | "all",
+  cursor?: string,
+): string {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
+  if (game !== "all") params.set("game", game);
   if (cursor) params.set("cursor", cursor);
   const search = params.toString();
   return search ? `/teams?${search}` : "/teams";
@@ -34,8 +39,6 @@ function teamListPath(query: string, cursor?: string): string {
 
 function RealTeamCard({ team }: { team: TeamSummary }) {
   const { t, date } = useLocale();
-  const games = teamGamesStore.use();
-  const game = games[team.id];
   return (
     <Link to={`/teams/${team.id}`} className="team-card cgp-lift">
       <div className="team-card-head">
@@ -52,7 +55,7 @@ function RealTeamCard({ team }: { team: TeamSummary }) {
           </strong>
           <small>
             <span>{team.tag}</span>
-            {game ? ` · ${gameLabels[game]}` : ""}
+            {team.game ? ` · ${gameLabels[team.game]}` : ""}
           </small>
         </div>
       </div>
@@ -90,13 +93,15 @@ export function TeamsPage() {
   const [recruiting, setRecruiting] = useState(false);
   const queryEpoch = useRef(0);
   const more = useAction();
-  const moderation = useModerationMap();
+  const visibleDemo = useVisibleShowcaseTeams();
   const term = normalizeSearchQuery(query);
   const shortQuery = term.length > 0 && [...term].length < minSearchLength;
-  function changeQuery(value: string) {
+  function changeFilters(value: string, nextGame: Game | "all") {
+    if (value === query && nextGame === game) return;
     queryEpoch.current++;
     const next = normalizeSearchQuery(value);
     setQuery(value);
+    setGame(nextGame);
     setTeams([]);
     setCursor(null);
     setError("");
@@ -114,7 +119,7 @@ export function TeamsPage() {
       return () => controller.abort();
     const timer = setTimeout(
       () => {
-        request<TeamsResponse>(teamListPath(query.trim()), {
+        request<TeamsResponse>(teamListPath(query.trim(), game), {
           signal: controller.signal,
         })
           .then((result) => {
@@ -138,14 +143,14 @@ export function TeamsPage() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [query, request, account]);
+  }, [query, game, request, account]);
   function loadMore() {
     if (!cursor) return;
     const currentEpoch = queryEpoch.current;
     void more.run(async () => {
       try {
         const result = await request<TeamsResponse>(
-          teamListPath(query.trim(), cursor),
+          teamListPath(query.trim(), game, cursor),
         );
         if (currentEpoch !== queryEpoch.current) return;
         setTeams((current) => [...current, ...result.teams]);
@@ -160,9 +165,6 @@ export function TeamsPage() {
     setCreateOpen(false);
   }
   const needle = query.trim().toLowerCase();
-  const visibleDemo = showcaseTeams.filter(
-    (team) => !moderation[team.id]?.deleted,
-  );
   const demo = visibleDemo.filter(
     (team) =>
       (game === "all" || team.game === game) &&
@@ -208,7 +210,7 @@ export function TeamsPage() {
           <Search size={18} />
           <input
             value={query}
-            onChange={(event) => changeQuery(event.target.value)}
+            onChange={(event) => changeFilters(event.target.value, game)}
             maxLength={maxSearchLength}
             placeholder={t("teams.search")}
             aria-label={t("teams.search")}
@@ -216,7 +218,7 @@ export function TeamsPage() {
           {query && (
             <button
               className="icon-button"
-              onClick={() => changeQuery("")}
+              onClick={() => changeFilters("", game)}
               aria-label={t("search.clear")}
             >
               <X size={16} />
@@ -224,24 +226,17 @@ export function TeamsPage() {
           )}
         </div>
         <div className="chip-group" role="group" aria-label={t("funnel.game")}>
-          {(["all", "cs2", "valorant"] as const).map((item) => (
+          {(["all", ...teamGames] as const).map((item) => (
             <button
               key={item}
               className={`chip${game === item ? " is-active" : ""}`}
               aria-pressed={game === item}
-              onClick={() => setGame(item)}
+              onClick={() => changeFilters(query, item)}
             >
               {item === "all" ? t("filters.all") : gameLabels[item]}
             </button>
           ))}
         </div>
-        <button
-          className={`chip${recruiting ? " is-active" : ""}`}
-          aria-pressed={recruiting}
-          onClick={() => setRecruiting((value) => !value)}
-        >
-          {t("teams.recruiting")}
-        </button>
       </div>
       {!account ? (
         <div className="empty-state compact">
@@ -275,7 +270,7 @@ export function TeamsPage() {
           )}
           <Alert code={more.error} />
         </section>
-      ) : !term ? (
+      ) : !term && game === "all" ? (
         <div className="empty-state compact">
           <Users size={28} />
           <h3>{t("teams.empty")}</h3>
@@ -290,6 +285,15 @@ export function TeamsPage() {
             {t("teams.showcase")}
             <span className="demo-chip">{t("demo.badge")}</span>
           </h2>
+          <div className="filter-strip">
+            <button
+              className={`chip${recruiting ? " is-active" : ""}`}
+              aria-pressed={recruiting}
+              onClick={() => setRecruiting((value) => !value)}
+            >
+              {t("teams.recruiting")}
+            </button>
+          </div>
           {demo.length ? (
             <div className="card-grid cgp-stagger">
               {demo.map((team) => (

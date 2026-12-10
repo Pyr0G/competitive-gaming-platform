@@ -5,7 +5,7 @@ export const competitionEn = {
   "rankings.points": "Rating",
   "rankings.scope": "Ranking scope",
   "rankings.tournamentHelp":
-    "Standings of teams registered for the selected tournament.",
+    "Global sample ratings for the teams in this tournament.",
   "rankings.statTeams": "Ranked teams",
   "rankings.statMatches": "Matches played",
   "tournaments.statEvents": "Events",
@@ -42,7 +42,8 @@ export const competitionPl: Record<keyof typeof competitionEn, string> = {
   "rankings.podium": "Podium",
   "rankings.points": "Rating",
   "rankings.scope": "Zakres rankingu",
-  "rankings.tournamentHelp": "Tabela drużyn zapisanych do wybranego turnieju.",
+  "rankings.tournamentHelp":
+    "Przykładowe oceny globalne drużyn z tego turnieju.",
   "rankings.statTeams": "Drużyny w rankingu",
   "rankings.statMatches": "Rozegrane mecze",
   "tournaments.statEvents": "Wydarzenia",

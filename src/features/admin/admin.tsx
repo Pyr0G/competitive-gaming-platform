@@ -15,6 +15,7 @@ import {
   validReviewMessage,
 } from "../../../shared/review-message";
 import { TeamIcon } from "../teams/team-icon";
+import { gameLabels } from "../showcase/format";
 import { json, RequestError } from "../../lib/api";
 import {
   POST_BANNER_URL_MAX_LENGTH,
@@ -222,11 +223,11 @@ export function AdminPage() {
     });
   }
   async function decideTeam(team: TeamSummary, decision: "approve" | "reject") {
-    const { name, tag, iconPixels } = team;
+    const { name, tag, game, iconPixels } = team;
     try {
       await request(
         `/admin/teams/${team.id}/${decision}`,
-        json("POST", { name, tag, iconPixels }),
+        json("POST", { name, tag, game, iconPixels }),
       );
     } catch (failure) {
       if (failure instanceof RequestError && failure.status === 409) {
@@ -467,6 +468,7 @@ export function AdminPage() {
                   <div>
                     <strong>{team.name}</strong>
                     <small>
+                      {team.game && `${gameLabels[team.game]} · `}
                       {team.captainUsername
                         ? t("teams.captain", { name: team.captainUsername })
                         : t("teams.captainUnavailable")}{" "}

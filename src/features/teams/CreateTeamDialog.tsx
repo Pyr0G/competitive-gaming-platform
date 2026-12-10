@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
-import type { TeamDetails, TeamSummary } from "../../../shared/contracts";
+import {
+  teamGames,
+  type Game,
+  type TeamDetails,
+  type TeamSummary,
+} from "../../../shared/contracts";
 import { postBannerUrl } from "../../../shared/post-banner";
 import { useSession } from "../../app/contexts";
 import { TeamCrest, crestTag } from "../../components/art/TeamCrest";
@@ -9,12 +14,9 @@ import { Alert, Dialog, useAction } from "../../components/ui";
 import { useLocale } from "../../i18n";
 import { json } from "../../lib/api";
 import { readTeamDraft, saveTeamDraft } from "../../lib/drafts";
-import { teamGamesStore } from "../funnel/drafts";
-import { gameLabels, type Game } from "../showcase";
+import { gameLabels } from "../showcase";
 import { snapshotTeamIcon } from "./icon-snapshot";
 import { TeamIcon } from "./team-icon";
-
-const games: Game[] = ["cs2", "valorant"];
 
 export function CreateTeamDialog({
   close,
@@ -37,8 +39,7 @@ export function CreateTeamDialog({
     Boolean(rejected?.tag || draft?.tag),
   );
   const [game, setGame] = useState<Game>(
-    () =>
-      (rejected && teamGamesStore.get()[rejected.id]) || draft?.game || "cs2",
+    rejected?.game ?? draft?.game ?? "cs2",
   );
   const [iconUrl, setIconUrl] = useState(draft?.iconUrl ?? "");
   const [file, setFile] = useState<File | null>(null);
@@ -80,14 +81,10 @@ export function CreateTeamDialog({
       const result = await request<{ team: TeamSummary }>(
         rejected ? `/teams/${rejected.id}/resubmit` : "/teams",
         {
-          ...json("POST", { name, tag, iconPixels }),
+          ...json("POST", { name, tag, game, iconPixels }),
           signal: controller.signal,
         },
       );
-      teamGamesStore.update((games) => ({
-        ...games,
-        [result.team.id]: game,
-      }));
       if (rejected) {
         onResubmit?.({ ...rejected, ...result.team });
         close();
@@ -144,7 +141,7 @@ export function CreateTeamDialog({
           </label>
           <fieldset className="game-picker">
             <legend>{t("funnel.game")}</legend>
-            {games.map((item) => (
+            {teamGames.map((item) => (
               <label
                 key={item}
                 className={`game-option${game === item ? " is-selected" : ""}`}

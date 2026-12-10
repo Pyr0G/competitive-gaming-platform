@@ -22,7 +22,6 @@
   font-weight: 700;
   letter-spacing: var(--cgp-track-wide);
   text-transform: uppercase;
-  --status: var(--cgp-red);
 }
 
 .ticker-viewport {
@@ -44,9 +43,20 @@
   animation: cgp-marquee 52s linear infinite;
 }
 
-.ticker:hover .ticker-track,
-.ticker:focus-within .ticker-track {
+.ticker:hover .ticker-track {
   animation-play-state: paused;
+}
+
+.ticker-viewport:focus-visible {
+  overflow-x: auto;
+}
+
+.ticker-viewport:focus-visible .ticker-track {
+  animation: none;
+}
+
+.ticker-viewport:focus-visible .ticker-clone {
+  display: none;
 }
 
 .ticker-clone {
@@ -61,11 +71,6 @@
   padding: 10px var(--cgp-space-5);
   border-inline-end: 1px solid var(--cgp-line-soft);
   white-space: nowrap;
-  transition: background var(--cgp-fast) ease;
-}
-
-.ticker-match:hover {
-  background: #ffffff0a;
 }
 
 .ticker-team {
@@ -107,6 +112,10 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .ticker-track {
+    animation: none;
+  }
+
   .ticker-viewport {
     overflow-x: auto;
   }

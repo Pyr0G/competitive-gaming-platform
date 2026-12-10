@@ -5,11 +5,12 @@ import { EsportsIcon, type IconName } from "../../components/art/EsportsIcon";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import { Loading } from "../../components/ui";
+import { Alert, Loading } from "../../components/ui";
 import { NewsSlider } from "../news/NewsSlider";
 import { useNewsSlides } from "../news/slides";
 import { TournamentCard } from "../tournaments/TournamentCard";
-import { showcaseTeams, showcaseTournaments, winRate } from "../showcase";
+import { showcaseTournaments, winRate } from "../showcase";
+import { useVisibleShowcaseTeams } from "../preview/store";
 import { MatchTicker } from "./MatchTicker";
 
 const shortcuts = [
@@ -75,11 +76,11 @@ const rails = [
 export function HomePage() {
   const { t } = useLocale();
   const { account } = useSession();
-  const { slides, loading } = useNewsSlides();
+  const { slides, state, retry } = useNewsSlides();
   const featured = showcaseTournaments.filter(
     (item) => item.status !== "upcoming",
   );
-  const topTeams = [...showcaseTeams]
+  const topTeams = useVisibleShowcaseTeams()
     .sort((a, b) => b.rating - a.rating)
     .slice(0, 5);
   return (
@@ -165,7 +166,26 @@ export function HomePage() {
             </Link>
           )}
         </header>
-        {loading ? <Loading /> : <NewsSlider slides={slides} />}
+        {state.status === "loading" && <Loading />}
+        {state.status === "error" && (
+          <div>
+            <Alert code={state.error.code} />
+            <button className="button button-secondary" onClick={retry}>
+              {t("common.retry")}
+            </button>
+          </div>
+        )}
+        {state.status === "ready" && (
+          <>
+            {state.data.posts.length === 0 && (
+              <div className="home-news-empty">
+                <h3>{t("home.newsEmpty")}</h3>
+                <p className="muted">{t("home.newsEmptyHelp")}</p>
+              </div>
+            )}
+            <NewsSlider slides={slides} />
+          </>
+        )}
       </section>
 
       <section className="home-block">

@@ -1,5 +1,7 @@
 import { useSession } from "../../app/contexts";
 import { createLocalStore } from "../../lib/local-store";
+import { findShowcaseTeam, showcaseTeams } from "../showcase/teams";
+import { showcaseMatches } from "../showcase/tournaments";
 
 export type PreviewRole = "guest" | "captain" | "admin";
 
@@ -49,6 +51,22 @@ export function useViewerRole(): PreviewRole {
 
 export function useModerationMap() {
   return moderationStore.use();
+}
+
+export function useVisibleShowcaseTeams(ids?: string[]) {
+  const moderation = useModerationMap();
+  const teams = ids
+    ? ids.map(findShowcaseTeam).filter((team) => team !== undefined)
+    : showcaseTeams;
+  return teams.filter((team) => !moderation[team.id]?.deleted);
+}
+
+export function useVisibleShowcaseMatches() {
+  const moderation = useModerationMap();
+  return showcaseMatches.filter(
+    (match) =>
+      !moderation[match.teamA]?.deleted && !moderation[match.teamB]?.deleted,
+  );
 }
 
 export function useModeration(teamId: string): TeamModeration {

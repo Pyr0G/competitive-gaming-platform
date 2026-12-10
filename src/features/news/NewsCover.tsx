@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { postBannerUrl } from "../../../shared/post-banner";
 import {
   ArtBackdrop,
   type BackdropTone,
@@ -8,7 +9,7 @@ import { EsportsIcon, type IconName } from "../../components/art/EsportsIcon";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { TrophyArt } from "../../components/art/TrophyArt";
 import type { NewsTheme } from "../showcase/types";
-import { findShowcaseTeam } from "../showcase/teams";
+import { useVisibleShowcaseTeams } from "../preview/store";
 
 const themes: Record<
   NewsTheme,
@@ -35,9 +36,7 @@ function Foreground({
   teams: string[];
   scale: number;
 }) {
-  const crests = teams
-    .map((id) => findShowcaseTeam(id))
-    .filter((team) => team !== undefined);
+  const crests = useVisibleShowcaseTeams(teams);
   const first = crests[0];
   const second = crests[1];
   const { icon, tone } = themes[theme];
@@ -71,17 +70,31 @@ function Foreground({
 export function NewsCover({
   theme,
   teams = [],
+  bannerUrl,
   compact = false,
 }: {
   theme: NewsTheme;
   teams?: string[];
+  bannerUrl?: string | null;
   compact?: boolean;
 }) {
   const { tone, backdrop } = themes[theme];
+  const banner = postBannerUrl(bannerUrl);
   return (
     <div className={`news-cover${compact ? " is-compact" : ""}`}>
-      <ArtBackdrop variant={backdrop} tone={tone} />
-      <Foreground theme={theme} teams={teams} scale={compact ? 0.32 : 1} />
+      {banner ? (
+        <img
+          className="news-banner"
+          src={banner}
+          alt=""
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <>
+          <ArtBackdrop variant={backdrop} tone={tone} />
+          <Foreground theme={theme} teams={teams} scale={compact ? 0.32 : 1} />
+        </>
+      )}
     </div>
   );
 }

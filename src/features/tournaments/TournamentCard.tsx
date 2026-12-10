@@ -6,17 +6,17 @@ import { StatusBadge } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
 import {
-  findShowcaseTeam,
   gameLabels,
   useCopy,
   useFormat,
   type ShowcaseTournament,
 } from "../showcase";
+import { useVisibleShowcaseTeams } from "../preview/store";
 
 const actions = {
-  live: { to: "/rankings", key: "tournaments.watch" },
-  open: { to: "/teams", key: "tournaments.register" },
-  upcoming: { to: "/guide", key: "tournaments.rules" },
+  live: { to: "/rankings", key: "tournaments.viewRankings" },
+  open: { to: "/teams", key: "home.ctaTeams" },
+  upcoming: { to: "/guide", key: "home.ctaGuide" },
 } as const;
 
 export function TournamentCard({
@@ -29,9 +29,7 @@ export function TournamentCard({
   const format = useFormat();
   const percent = Math.round((tournament.filled / tournament.slots) * 100);
   const full = tournament.filled >= tournament.slots;
-  const crests = tournament.participants
-    .map((id) => findShowcaseTeam(id))
-    .filter((team) => team !== undefined);
+  const crests = useVisibleShowcaseTeams(tournament.participants);
   const action = actions[tournament.status];
   return (
     <article className={`tournament-card cgp-lift tone-${tournament.tone}`}>
@@ -45,7 +43,9 @@ export function TournamentCard({
       </header>
       <div className="tournament-body">
         <h3>{tournament.name}</h3>
-        <p className="muted">{copy(tournament.format)}</p>
+        <p className="muted">
+          {t("tournaments.sampleFormat", { format: copy(tournament.format) })}
+        </p>
         <dl className="tournament-facts">
           <div>
             <EsportsIcon name="prize" tone="gold" size={30} plate={false} />

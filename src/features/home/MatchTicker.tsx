@@ -1,12 +1,8 @@
-import { Link } from "react-router-dom";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { useLocale } from "../../i18n";
-import {
-  findShowcaseTeam,
-  showcaseMatches,
-  type ShowcaseMatch,
-} from "../showcase";
+import { findShowcaseTeam, type ShowcaseMatch } from "../showcase";
+import { useVisibleShowcaseMatches } from "../preview/store";
 
 function TickerMatch({ match }: { match: ShowcaseMatch }) {
   const { t } = useLocale();
@@ -15,7 +11,7 @@ function TickerMatch({ match }: { match: ShowcaseMatch }) {
   if (!teamA || !teamB) return null;
   const upcoming = match.status === "upcoming";
   return (
-    <Link to="/tournaments" className={`ticker-match ticker-${match.status}`}>
+    <div className={`ticker-match ticker-${match.status}`}>
       <StatusBadge
         status={
           match.status === "live"
@@ -37,24 +33,21 @@ function TickerMatch({ match }: { match: ShowcaseMatch }) {
         <TeamCrest name={teamB.name} tag={teamB.tag} size={22} />
       </span>
       <small>{match.map}</small>
-    </Link>
+    </div>
   );
 }
 
 export function MatchTicker() {
   const { t } = useLocale();
-  const ordered = [...showcaseMatches].sort(
+  const ordered = useVisibleShowcaseMatches().sort(
     (a, b) =>
       Number(b.status === "live") - Number(a.status === "live") ||
       a.startsAt.localeCompare(b.startsAt),
   );
   return (
     <section className="ticker" aria-label={t("ticker.label")}>
-      <div className="ticker-title">
-        <span className="status-pulse" aria-hidden="true" />
-        {t("ticker.title")}
-      </div>
-      <div className="ticker-viewport">
+      <div className="ticker-title">{t("ticker.title")}</div>
+      <div className="ticker-viewport" tabIndex={0}>
         <div className="ticker-track">
           {ordered.map((match) => (
             <TickerMatch match={match} key={match.id} />

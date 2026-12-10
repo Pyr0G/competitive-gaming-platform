@@ -17,17 +17,16 @@ test("explores the six Guide chapters with local tournament, recruitment and vet
   await expect(
     page.getByRole("heading", { name: "Updates", exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".home-news .loading")).toHaveCount(0);
+  await expect(
+    page.getByRole("list", { name: "Choose a story" }).first(),
+  ).toBeVisible();
   requests.length = 0;
-  const menuToggle = page.getByRole("button", { name: "Open navigation" });
-  await menuToggle.click();
+  external.length = 0;
   const guide = page
-    .getByRole("dialog", { name: "Main navigation" })
+    .getByRole("navigation", { name: "Main navigation" })
     .getByRole("link", { name: "Guide", exact: true });
   await guide.click();
-  await menuToggle.click();
   await expect(guide).toHaveAttribute("aria-current", "page");
-  await page.keyboard.press("Escape");
   await expect(page.locator(".guide-chapter")).toHaveCount(6);
   await expect(page.locator(".guide-chapter-heading h2")).toHaveText([
     "How it works",
@@ -325,8 +324,9 @@ test("supports the full Guide on narrow screens with Polish and keyboard control
     .getByRole("link", { name: "Guide", exact: true })
     .focus();
   await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Open navigation" }).click();
   await page
-    .getByRole("banner")
+    .getByRole("dialog", { name: "Main navigation" })
     .getByRole("button", { name: "Language & region", exact: true })
     .click();
   await page
@@ -469,7 +469,11 @@ test("animates only the How it works tutorial and cancels inactive preview timer
   await page.clock.runFor(3000);
   await expect(veto.locator(".guide-veto-log li")).toHaveCount(0);
   await expect(buttons.first()).toHaveAttribute("aria-pressed", "true");
-  await page.locator(".topbar-brand").click();
+  await page
+    .getByRole("banner")
+    .getByRole("link", { name: "Home", exact: true })
+    .filter({ has: page.getByRole("img", { name: "CGP" }) })
+    .click();
   await page.clock.runFor(30000);
   await expect(
     page.getByRole("main").getByRole("heading", {

@@ -1,13 +1,15 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { Crown } from "lucide-react";
+import { Crown, Shield } from "lucide-react";
+import { useSession } from "../../app/contexts";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { PageBanner } from "../../components/esports/PageBanner";
+import { Alert, useAction } from "../../components/ui";
 import { useLocale } from "../../i18n";
-import { useModerationMap } from "../preview/store";
+import { json } from "../../lib/api";
+import { useVisibleShowcaseTeams } from "../preview/store";
 import {
   gameLabels,
-  showcaseTeams,
   showcaseTournaments,
   useFormat,
   winRate,
@@ -64,8 +66,10 @@ function Podium({ teams }: { teams: ShowcaseTeam[] }) {
 
 export function RankingsPage() {
   const { t } = useLocale();
+  const { account, localDev, request } = useSession();
+  const seed = useAction();
   const format = useFormat();
-  const moderation = useModerationMap();
+  const visible = useVisibleShowcaseTeams();
   const [view, setView] = useState<RankingView>("global");
   const [tournamentId, setTournamentId] = useState(
     showcaseTournaments[0]?.id ?? "",
@@ -73,7 +77,6 @@ export function RankingsPage() {
   const tournament = showcaseTournaments.find(
     (item) => item.id === tournamentId,
   );
-  const visible = showcaseTeams.filter((team) => !moderation[team.id]?.deleted);
   const scoped =
     view === "global"
       ? visible
@@ -82,12 +85,20 @@ export function RankingsPage() {
   return (
     <div className="page-container section-page rankings-page">
       <PageBanner
-        eyebrow={t("nav.rankings")}
+        eyebrow={t("rankings.demoBadge")}
         title={t("rankings.title")}
         description={t("rankings.help")}
         icon="ranking"
         tone="gold"
         backdrop="arena"
+        actions={
+          account?.isAdmin && (
+            <Link to="/admin" className="button button-secondary">
+              <Shield size={16} aria-hidden="true" />
+              {t("admin.openPanel")}
+            </Link>
+          )
+        }
         stats={[
           { label: t("rankings.statTeams"), value: String(visible.length) },
           {
@@ -101,6 +112,26 @@ export function RankingsPage() {
           },
         ]}
       />
+      {account?.isAdmin && localDev && (
+        <>
+          <div className="demo-banner">
+            <p className="muted">{t("admin.demoSeedHelp")}</p>
+            <button
+              className="button button-secondary button-small"
+              disabled={seed.busy}
+              onClick={() =>
+                void seed.run(async () => {
+                  await request("/admin/demo-seed", json("POST"));
+                }, "admin.demoSeedDone")
+              }
+            >
+              {t(seed.busy ? "common.loading" : "admin.demoSeed")}
+            </button>
+          </div>
+          <Alert code={seed.error} />
+          <Alert code={seed.success} success />
+        </>
+      )}
       <div className="tabs" role="group" aria-label={t("rankings.scope")}>
         <button
           className={view === "global" ? "active" : ""}

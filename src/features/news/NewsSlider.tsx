@@ -11,6 +11,7 @@ export type Slide = {
   theme: NewsTheme;
   tag: string;
   title: string;
+  bannerUrl?: string | null;
   excerpt: string;
   meta: string;
   stats: { label: string; value: string }[];
@@ -44,7 +45,11 @@ export function NewsSlider({ slides }: { slides: Slide[] }) {
       onBlur={() => setHovered(false)}
     >
       <article className="news-main" key={slide.id}>
-        <NewsCover theme={slide.theme} teams={slide.teams} />
+        <NewsCover
+          theme={slide.theme}
+          teams={slide.teams}
+          bannerUrl={slide.bannerUrl}
+        />
         <div className="news-main-shade" />
         <div className="news-main-copy">
           <div className="news-main-top">
@@ -88,7 +93,12 @@ export function NewsSlider({ slides }: { slides: Slide[] }) {
                 aria-current={active}
               >
                 <span className="news-thumb-cover">
-                  <NewsCover theme={item.theme} teams={item.teams} compact />
+                  <NewsCover
+                    theme={item.theme}
+                    teams={item.teams}
+                    bannerUrl={item.bannerUrl}
+                    compact
+                  />
                 </span>
                 <span className="news-thumb-copy">
                   <small>{item.tag}</small>
