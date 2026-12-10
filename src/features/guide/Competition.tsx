@@ -512,10 +512,11 @@ function Bracket({
 
 export function Rankings({ events }: { events: Event[] }) {
   const { t, number } = useLocale();
-  const completed = events
+  const chronological = [...events].sort((a, b) => a.start - b.start);
+  const completed = chronological
     .flatMap((event) => event.rounds.flatMap((round) => round.matches))
     .filter((match) => match.status === "done");
-  const champions = events
+  const champions = chronological
     .filter((event) => event.status === "done")
     .map((event) => winner(event.rounds.at(-1)!.matches[0]));
   const rows = teams

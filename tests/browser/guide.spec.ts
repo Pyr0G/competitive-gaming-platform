@@ -232,6 +232,15 @@ test("explores the six Guide chapters with local tournament, recruitment and vet
   await expect(bracket.getByRole("status")).toContainText("North wins 13–9");
   await expect(matchCount).toHaveText("10");
   await expect(bracket.locator(".guide-champion")).toContainText("North");
+  await expect(
+    rankings
+      .locator(".guide-facts > div")
+      .filter({ hasText: "Champion" })
+      .locator("dd"),
+  ).toHaveText("North");
+  await expect(
+    rankings.getByRole("row", { name: /North/ }).locator(".guide-form > span"),
+  ).toHaveText(["L", "W", "W"]);
   await bracket
     .getByRole("button", { name: "Reset tournament examples", exact: true })
     .click();
