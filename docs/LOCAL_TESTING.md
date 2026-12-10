@@ -41,6 +41,21 @@ pnpm preview
 
 Open [http://127.0.0.1:4173](http://127.0.0.1:4173). Preview does not publish the application.
 
+## Account email
+
+Local development captures the last 100 account emails in the local D1 database. No Resend credentials are required. Use only synthetic addresses. From the repository root, read the newest messages for your test player.
+
+```sh
+pnpm db:sql --command "SELECT kind, subject, body FROM local_email_outbox WHERE recipient = 'player-one@example.com' ORDER BY id DESC LIMIT 3"
+```
+
+1. Start registration with that address. Open the activation URL from the message, enter the same email address, and choose a username and password. Merely opening a link leaves the challenge available.
+2. From the sign-in screen, request a password reset for the verified address. Open the recovery link, set a password, and sign in again. Other sessions should now require sign-in.
+3. In account settings, enter a replacement address and the current password. Read the inbox for the replacement address and confirm it using the link. Verify the previous address received a change notice and that the new one works for email sign-in and recovery.
+4. On an existing account created before email activation, sign in with the original credentials. Verify the current address or correct it in account settings. Recovery becomes available after confirmation.
+
+CGP exposes no application route for reading the local inbox. Messages include usable links, so keep local query output private. Browser tests use their own isolated inbox. See [account email delivery](DEPLOYMENT.md#account-email-delivery) for the Resend integration.
+
 ## Optional FACEIT linking
 
 The app and automated tests run without credentials. For an interactive provider test, configure a FACEIT Connect client, an OAuth consent screen and a server-side Data API key. Register the exact callback URL formed from the origin you use for CGP plus `/api/account/faceit/callback`. For the default local development origin this is `http://127.0.0.1:5173/api/account/faceit/callback`. See [FACEIT account linking](https://docs.faceit.com/getting-started/authentication/oauth2/) and [Data API authentication](https://docs.faceit.com/docs/data-api/).
@@ -75,9 +90,9 @@ Results apply to the tested revision and local configuration. Local tooling does
 
 Use two browser profiles or a regular window and a private window so cookies stay separate. Use synthetic usernames and email addresses such as `player-one@example.com`; do not share real credentials or messages in evidence.
 
-1. Create a different account in each window. Confirm both are active immediately and can sign out and sign back in using username or email.
+1. Create a different account in each window using the [local activation flow](#account-email). Confirm both can sign out and sign back in using username or email.
 2. Check that home shows the updates panel and section shortcuts. Open Tournaments, Teams, Recruitment and Rankings from the sidebar. Create a team in one window. Use a local administrator account to approve the submission on the Teams tab. In the other signed-in window, find it by partial name and tag and confirm the founder appears as captain. Guide remains a separate preview.
-3. Change English/Polish language, region, and time zone. Check labels and dates. Update username and bio, reload, and confirm persistence. Email stays private and read-only. Set a CS2 role, availability, and spoken languages, save the gaming profile, and confirm the other window sees them as self-declared on the public profile. A sixth spoken language cannot be selected. Confirm the level is “Unknown” before linking FACEIT.
+3. Change English/Polish language, region, and time zone. Check labels and dates. Update username and bio, reload, and confirm persistence. Confirm that only the owner can see their email and its verification status. Set a CS2 role, availability, and spoken languages, save the gaming profile, and confirm the other window sees them as self-declared on the public profile. A sixth spoken language cannot be selected. Confirm the level is “Unknown” before linking FACEIT.
 4. Search for the team by name and tag in the top search, and check the Overview and Teams results. Search for the other username in the Players category, open its profile, and start a conversation. Send messages both ways, reload, and confirm history. Check top-bar unread counts and chat notifications in the receiving window.
 5. Open the receiving conversation and confirm its unread count clears. Check earlier history when enough messages exist. A failed send should retain the draft and permit retry.
 6. Block the other player. Confirm sending stops in both directions, then unblock and retry. Report a received message with a synthetic reason.
@@ -87,7 +102,7 @@ Use two browser profiles or a regular window and a private window so cookies sta
 10. Repeat key flows at mobile width, with keyboard navigation, and in both languages. Check dialog focus, readable errors, long Unicode names, and messages. On a 320-pixel viewport, maximum-length update titles and team names without spaces should wrap within their cards. Open the recruitment listing preview and close it with the footer button both before filling it and with invalid inputs.
 11. Open Guide below Rankings in the sidebar or mobile navigation. Check the six numbered sections and final recruitment call to action. Watch and manually select the four How it works steps, and check pause, hover/focus suspension, viewport suspension, and reduced motion. Filter tournament cards by status, open registered teams and roster dialogs, and select bracket matches. Test recruitment role, level, and availability filters, the empty state, conversation preview, and listing form preview. In the result form, try an invalid link, use the example link, and simulate a result. Confirm the winner advances and standings update only on this page. Reusing a reference must be rejected. Reset tournament examples and confirm the original bracket and statistics return. Complete a BO3 veto, switch to BO1, try auto-complete, and reset during selection. Check distinct teams, history, and map order. Repeat at narrow mobile widths, with keyboard navigation and in Polish. Only the bracket and standings may scroll horizontally at narrow widths. Reload or leave the Guide to clear examples. No preview action should create records or fetch a real match. Returning home should show the live updates feed and section shortcuts.
 
-Email verification, recovery, attachments, invitations, tournament registration, live recruitment ads, rankings data, and map veto have no live workflow yet. Team creation and home updates do. The Guide still presents illustrative previews of later competition flows.
+Attachments, invitations, tournament registration, live recruitment ads, rankings data, and map veto have no live workflow yet. Team creation and home updates do. The Guide still presents illustrative previews of later competition flows.
 
 ## Administrator access
 

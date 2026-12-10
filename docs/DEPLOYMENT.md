@@ -52,6 +52,16 @@ Review authentication, moderation, localization, accessibility, dependencies, an
 
 Keep deployment-specific identifiers, credentials, and private operator records outside this public documentation.
 
+## Account email delivery
+
+Account activation, recovery and email changes have a local implementation. A future hosted release needs a verified Resend sending domain, a sending-only `RESEND_API_KEY` scoped to that domain, a matching `EMAIL_FROM` sender, and the exact HTTPS `APP_ORIGIN`. Keep the key in Worker secrets and keep live configuration outside version control. Disable click and open tracking for account mail on the sending domain. See the [Resend domain guide](https://resend.com/docs/dashboard/domains/introduction) and [send email API](https://resend.com/docs/api-reference/emails/send-email).
+
+Migrations 0017 through 0020 must precede the matching Worker and client. Existing players retain password sign-in while they verify their private email addresses. The local outbox is written only in loopback development mode. For an authorized release, verify activation, recovery, address changes and delivery of notices to operator-controlled addresses using the real sender. Local testing uses captured messages and a simulated Resend response.
+
+In a rolling 24-hour window CGP accepts 60 activation requests and 10 account email verification or change requests by default. An individual player can request up to three address confirmations or changes during that window. Each pool counts accepted requests regardless of address availability. A verified address change can also send a notice to the previous address. Adjust `EMAIL_ACTIVATION_DAILY_LIMIT` and `EMAIL_CHANGE_DAILY_LIMIT` together to leave room for recovery requests and security notices under the sender's allowance. Each limit applies only to its own flow. When it fills, CGP returns a temporary rate limit and a retry interval.
+
+The Worker retries a network or server error once using the same Resend idempotency key. A final failure logs the message kind. Public responses stay generic, and the player can request another link within the request limits. Notification delivery is best effort after a completed account change.
+
 ## Releasing FACEIT account linking
 
 In FACEIT App Studio, register the production OAuth2 client with the exact HTTPS `APP_ORIGIN` followed by `/api/account/faceit/callback`. Select **Nickname (openid)** as the only scope. Create a **server-side** Data API key for the same app. The Worker uses the OAuth client to establish ownership and the Data API key to retrieve the public nickname and CS2 skill level. See [FACEIT account linking](https://docs.faceit.com/getting-started/authentication/oauth2/) and [FACEIT API keys](https://docs.faceit.com/getting-started/authentication/api-keys/).

@@ -5,7 +5,7 @@ CGP is a Counter-Strike 2 community application built with React, TypeScript, an
 ## Available features
 
 - A responsive shell with shared styling, a sidebar, player and team search, message notifications, chat, language controls, and account access.
-- Registration, username-or-email sign-in, sign-out, public profiles, profile editing, password changes, and language, region, and time-zone preferences.
+- Email-activated registration, username-or-email sign-in, sign-out, public profiles, profile editing, password recovery, verified email changes, and language, region, and time-zone preferences.
 - Public gaming profiles show the player's role, availability, and spoken languages. Players can optionally link a FACEIT account to display its nickname and provider-reported CS2 level. Unlinked profiles show “Unknown.”
 - A home feed showing up to four recent administrator updates with optional HTTPS banner images, followed by labeled sample stories. Published updates stay available at their article links until deleted.
 - Team creation and moderated profiles with a shared CS2 or Valorant game selection. The team directory can filter registered and showcase teams by game. The recruiting filter applies to showcase teams.
@@ -15,7 +15,7 @@ CGP is a Counter-Strike 2 community application built with React, TypeScript, an
 - Shared English and Polish copy, English fallback, and locale-aware dates and numbers.
 - A public Guide at `/guide`, below Rankings in the sidebar, with six numbered sections: How it works, Tournaments, Recruitment, Tournament bracket and results, Rankings, and Map veto, followed by a recruitment call to action. It includes a four-step animated tutorial, tournament status filters and sample countdowns, recruitment filters and form previews, registered-team rosters, match details, simulated result checks that update the sample bracket and eight-team standings, and BO1/BO3 veto with auto-complete and reset. Examples stay in page memory and reset on leaving or reloading the Guide. They do not create records, import real results, or contact external services. Tutorial playback pauses on hover, focus, hidden tabs, or leaving the viewport, and respects reduced-motion preferences.
 
-Signed-in users can browse approved teams and rosters while the teams are active or under review. Captains can save a draft before signing in and revise a rejected submission. An optional team icon is stored as a fixed image when submitted. Tournament, recruitment and ranking pages preview future functionality. The CGP logo returns to home, and the shared footer provides Tournaments, Teams, Recruitment, Rankings, Guide, search and language controls. General search supports players by username and teams by name or tag, with tournament search planned for later. The team directory also supports name and tag filtering. The notification menu shows unread conversations. Captains receive [official team alerts](docs/MODERATION.md) in a separate banner. Email delivery, email verification, password recovery and attachments are planned separately.
+Signed-in users can browse approved teams and rosters while the teams are active or under review. Captains can save a draft before signing in and revise a rejected submission. An optional team icon is stored as a fixed image when submitted. Tournament, recruitment and ranking pages preview future functionality. The CGP logo returns to home, and the shared footer provides Tournaments, Teams, Recruitment, Rankings, Guide, search and language controls. General search supports players by username and teams by name or tag, with tournament search planned for later. The team directory also supports name and tag filtering. The notification menu shows unread conversations. Captains receive [official team alerts](docs/MODERATION.md) in a separate banner. Attachments are planned separately.
 
 ## Run locally
 
@@ -33,7 +33,7 @@ Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The server binds to the loo
 
 SQLite data persists under ignored `.wrangler/` state. Migrations are explicit; starting the server does not initialize, reset, or populate the database. Do not commit database files, credentials, or session data.
 
-Register your own local accounts. Accounts become active immediately. Email addresses stay private and are read-only in the account page; they are not verified and cannot currently be used for password recovery.
+Register with a synthetic email address and open the activation link in the [local test inbox](docs/LOCAL_TESTING.md#account-email). Enter the address you used, then choose a username and password to finish. Existing players can sign in as usual and verify or correct their private address in account settings. Password recovery becomes available once the address is verified.
 
 Usernames accept 3-24 Unicode code points, starting with a letter or number and followed by letters, combining marks, numbers, underscores, dots, or hyphens. Usernames are normalized for uniqueness. Passwords accept 8-128 Unicode code points, including spaces, without composition requirements or silent trimming. Escape dismisses the sign-in or registration page and returns to home; an open dialog closes first.
 
