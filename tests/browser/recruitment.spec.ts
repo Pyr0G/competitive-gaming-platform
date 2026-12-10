@@ -1,6 +1,7 @@
 import { expect, test } from "@playwright/test";
 import type { AuthResponse } from "../../shared/contracts";
 import { sql } from "./database";
+import { registerUsingApi } from "./account-mail";
 
 test("filters, ranks and saves listings in the admin recruitment preview", async ({
   page,
@@ -8,15 +9,12 @@ test("filters, ranks and saves listings in the admin recruitment preview", async
 }) => {
   const username = "RecruitmentPreview";
   const password = "Synthetic preview password 42!";
-  const response = await page.request.post("/api/auth/register", {
-    headers: { Origin: new URL(baseURL!).origin },
-    data: {
-      username,
-      email: "recruitment-preview@example.com",
-      password,
-      passwordConfirmation: password,
-    },
-  });
+  const response = await registerUsingApi(
+    page.request,
+    new URL(baseURL!).origin,
+    username,
+    password,
+  );
   expect(response.status()).toBe(201);
   const { account } = (await response.json()) as AuthResponse;
   await page.goto("/recruitment");

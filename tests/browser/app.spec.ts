@@ -7,17 +7,14 @@ import {
   type Locator,
 } from "@playwright/test";
 import { database, sql } from "./database";
-import { createHash } from "node:crypto";
+import { beginSignup, register, registerUsingApi } from "./account-mail";
 import type { AuthResponse } from "../../shared/contracts";
 
 const password = "A synthetic browser password 42!";
 const origin = "http://127.0.0.1:5174";
 
 test.beforeEach(() => {
-  const registrationKey = createHash("sha256")
-    .update("register:ip:local")
-    .digest("hex");
-  sql(`DELETE FROM rate_limits WHERE key = '${registrationKey}'`);
+  sql("DELETE FROM rate_limits");
 });
 
 async function expectClearBackdrop(dialog: Locator) {
@@ -72,15 +69,12 @@ async function createUser(
   timezoneId = "UTC",
 ) {
   const context = await browser.newContext({ locale: "en-GB", timezoneId });
-  const response = await context.request.post(`${origin}/api/auth/register`, {
-    headers: { Origin: origin },
-    data: {
-      username,
-      email: `${username.toLowerCase()}@example.com`,
-      password,
-      passwordConfirmation: password,
-    },
-  });
+  const response = await registerUsingApi(
+    context.request,
+    origin,
+    username,
+    password,
+  );
   expect(response.status()).toBe(201);
   const auth = (await response.json()) as AuthResponse;
   return {
@@ -380,13 +374,12 @@ test("creates an account through the interface and saves public profile changes"
   page,
 }, info) => {
   await page.goto("/register");
-  await page.getByLabel(/^Username/).fill("BrowserŁukasz");
-  await page.getByLabel(/^Email address/).fill("browser-lukasz@example.com");
-  await page.getByLabel(/^Password/).fill("Eight42!");
-  await page.getByLabel("Confirm password", { exact: true }).fill("Eight42!");
-  await page
-    .getByRole("button", { name: "Create account", exact: true })
-    .click();
+  await register(
+    page,
+    "BrowserŁukasz",
+    "Eight42!",
+    "browser-lukasz@example.com",
+  );
   await expect(page).toHaveURL(/\/account$/);
   await page
     .getByLabel(/^About you/)
@@ -676,6 +669,7 @@ test("changes language without losing a registration draft", async ({
   page,
 }) => {
   await page.goto("/register");
+  await beginSignup(page, "draftplayer@example.com");
   await page.getByLabel(/^Username/).fill("DraftPlayer");
   await page
     .getByRole("banner")
@@ -2055,20 +2049,7 @@ test("keeps a team icon through signup and reviews the resubmitted snapshot", as
     await create.getByLabel(/^Team icon URL/).fill(source);
     await create.getByRole("button", { name: "Create team" }).click();
     await expect(page).toHaveURL(/\/register\?/);
-    await page.getByLabel(/^Username/).fill("IconCaptain");
-    await page.getByLabel(/^Email/).fill("iconcaptain@example.com");
-    await page
-      .locator('input[autocomplete="new-password"]')
-      .first()
-      .fill(password);
-    await page
-      .locator('input[autocomplete="new-password"]')
-      .last()
-      .fill(password);
-    await page
-      .locator("form")
-      .getByRole("button", { name: "Create account" })
-      .click();
+    await register(page, "IconCaptain", password);
     await expect(create).toBeVisible();
     await expect
       .poll(() => pixel(create.locator("canvas")))

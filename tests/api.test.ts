@@ -30,6 +30,9 @@ import type {
 } from "../shared/contracts";
 
 import {
+  activationToken,
+  emailToken,
+  legacyPlayer,
   login,
   origin,
   password,
@@ -37,18 +40,6 @@ import {
   request,
   type Client,
 } from "./client";
-
-async function legacyPlayer(username: string) {
-  const id = crypto.randomUUID();
-  const key = username.toLowerCase();
-  const hash = await env.PASSWORD_HASHER.getByName("passwords").hash(password);
-  await env.DB.prepare(
-    "INSERT INTO users (id, username, username_key, email, email_key, password_hash) VALUES (?1, ?2, ?3, ?4, ?4, ?5)",
-  )
-    .bind(id, username, key, key + "@example.com", hash)
-    .run();
-  return id;
-}
 
 async function approveTeam(teamId: string) {
   await env.DB.prepare("UPDATE teams SET status = 'approved' WHERE id = ?")
@@ -133,9 +124,60 @@ describe("accounts and public boundaries", () => {
     expect(signedIn.headers.get("set-cookie")).toMatch(/SameSite=Lax/i);
   });
 
+  it("rejects a login by an old email when an address change completes during password verification", async () => {
+    const user = await register("EmailPlayer");
+    const email = "updated@example.com";
+    const change = await request(
+      "/account/email/request",
+      "POST",
+      { email, currentPassword: password },
+      user,
+    );
+    expect(change.status).toBe(202);
+    const token = await emailToken(email, "confirm-email");
+    const hasher = env.PASSWORD_HASHER.getByName("passwords");
+    const verifyingHasher = {
+      getByName: () => ({
+        async verify(candidate: string, hash: string) {
+          const valid = await hasher.verify(candidate, hash);
+          const confirmed = await request("/account/email/confirm", "POST", {
+            token,
+          });
+          expect(confirmed.status).toBe(200);
+          return valid;
+        },
+      }),
+    } as unknown as typeof env.PASSWORD_HASHER;
+    const ctx = createExecutionContext();
+    const response = await app.fetch(
+      new Request(`${origin}/api/auth/login`, {
+        method: "POST",
+        headers: { Origin: origin, "Content-Type": "application/json" },
+        body: JSON.stringify({ identifier: user.account.email, password }),
+      }),
+      { ...env, PASSWORD_HASHER: verifyingHasher },
+      ctx,
+    );
+    await waitOnExecutionContext(ctx);
+    expect(response.status).toBe(401);
+    expect(await response.json()).toEqual({
+      error: { code: "INVALID_CREDENTIALS" },
+    });
+    expect(response.headers.has("set-cookie")).toBe(false);
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM sessions WHERE user_id = ?",
+      )
+        .bind(user.account.id)
+        .first<number>("count"),
+    ).toBe(1);
+    expect((await login(email)).account.id).toBe(user.account.id);
+  });
+
   it("accepts Unicode usernames, preserves Unicode passwords and normalizes identifier uniqueness", async () => {
     const response = await request("/auth/register", "POST", {
       username: "Łukasz",
+      token: await activationToken("unicode@example.com"),
       email: "unicode@example.com",
       password: "Zażółć gęślą jaźń 12345",
       passwordConfirmation: "Zażółć gęślą jaźń 12345",
@@ -145,6 +187,7 @@ describe("accounts and public boundaries", () => {
     expect(signedIn.account.username).toBe("Łukasz");
     const duplicate = await request("/auth/register", "POST", {
       username: "ŁUKASZ",
+      token: await activationToken("other@example.com"),
       email: "other@example.com",
       password,
       passwordConfirmation: password,
@@ -155,6 +198,7 @@ describe("accounts and public boundaries", () => {
   it("rejects mismatches, short passwords and privileged registration fields", async () => {
     const base = {
       username: "PlayerOne",
+      token: await activationToken("player@example.com"),
       email: "player@example.com",
       password,
       passwordConfirmation: password,
@@ -520,15 +564,18 @@ describe("accounts and public boundaries", () => {
     throw new Error("Authentication was not throttled");
   });
 
-  it("rejects duplicate email addresses and oversized or non-JSON input", async () => {
+  it("handles duplicate email requests privately and rejects oversized or non-JSON input", async () => {
     await register("PlayerOne");
-    const duplicate = await request("/auth/register", "POST", {
-      username: "DifferentPlayer",
+    const duplicate = await request("/auth/register/request", "POST", {
       email: "PLAYERONE@example.com",
-      password,
-      passwordConfirmation: password,
     });
-    expect(duplicate.status).toBe(409);
+    expect(duplicate.status).toBe(202);
+    expect(await duplicate.json()).toEqual({});
+    expect(
+      await env.DB.prepare(
+        "SELECT COUNT(*) AS count FROM local_email_outbox WHERE kind = 'activation'",
+      ).first("count"),
+    ).toBe(1);
     const oversized = await request("/auth/login", "POST", {
       identifier: "x".repeat(17000),
       password,
@@ -555,6 +602,7 @@ describe("accounts and public boundaries", () => {
         headers: { Origin: origin, "Content-Type": "application/json" },
         body: JSON.stringify({
           username: "PlayerOne",
+          token: await activationToken("player@example.com"),
           email: "player@example.com",
           password,
           passwordConfirmation: password,
@@ -591,6 +639,7 @@ describe("accounts and public boundaries", () => {
         },
         body: JSON.stringify({
           username: "PlayerOne",
+          token: await activationToken("player@example.com"),
           email: "player@example.com",
           password,
           passwordConfirmation: password,
@@ -2119,6 +2168,7 @@ describe("home posts and teams", () => {
       .run();
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(3));
     const existing = await login("ExistingPlayer");
+    expect(existing.account.emailVerified).toBe(false);
     expect(existing.account.id).toBe(existingId);
     expect(existing.account.gaming.role).toBe("awp");
     expect(existing.account.gaming).not.toHaveProperty("level");

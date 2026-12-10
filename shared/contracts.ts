@@ -68,6 +68,7 @@ export interface Player {
 
 export interface Account extends Player {
   email: string;
+  emailVerified: boolean;
   language: Language;
   locale: string;
   timeZone: string;

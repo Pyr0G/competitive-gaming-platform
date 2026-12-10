@@ -1,17 +1,10 @@
-import { expect, test, type Page } from "@playwright/test";
-
-async function register(page: Page, username: string, password: string) {
-  await page.getByLabel(/^Username/).fill(username);
-  await page
-    .getByLabel(/^Email address/)
-    .fill(`${username.toLowerCase()}@example.com`);
-  await page.getByLabel(/^Password/).fill(password);
-  await page.getByLabel("Confirm password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Create account" }).click();
-}
+import { expect, test } from "@playwright/test";
+import { inboxLink, register, registerUsingApi } from "./account-mail";
+import { sql } from "./database";
 
 test("resumes a guest team draft after signup and a recruitment draft after sign-in", async ({
   page,
+  context,
 }) => {
   const username = "DraftCaptain";
   const password = "Synthetic draft password 42!";
@@ -26,7 +19,10 @@ test("resumes a guest team draft after signup and a recruitment draft after sign
   await team.getByRole("group", { name: "Game" }).getByText("Valorant").click();
   await team.getByRole("button", { name: "Create team" }).click();
   await expect(page).toHaveURL(/\/register\?next=\/teams$/);
-  await register(page, username, password);
+  const mailTab = await context.newPage();
+  await register(page, username, password, "draftcaptain@example.com", mailTab);
+  await expect(mailTab).toHaveURL(/\/account$/);
+  await mailTab.close();
   await expect(page).toHaveURL(/\/teams$/);
   await expect(team.getByLabel(/^Team name/)).toHaveValue("Draft Roster");
   await expect(team.getByLabel(/^Tag/)).toHaveValue("DRFT");
@@ -198,4 +194,94 @@ test("keeps failed guest drafts editable and completes signed-in team creation w
     page.getByText("Pending approval", { exact: true }),
   ).toBeVisible();
   expect(errors).toEqual([]);
+});
+
+test.describe("drafts after password recovery", () => {
+  test.beforeEach(() => {
+    sql(
+      "DELETE FROM rate_limits; DELETE FROM activation_mail_budget; DELETE FROM recovery_mail_budget;",
+    );
+  });
+
+  for (const flow of [
+    "same tab",
+    "separate tab",
+    "different account",
+  ] as const) {
+    test(`handles a guest recruitment draft after recovery with ${flow}`, async ({
+      page,
+      context,
+      request,
+      baseURL,
+    }) => {
+      const username = "Draft" + flow.replaceAll(" ", "");
+      const email = username.toLowerCase() + "@example.com";
+      const password = "Synthetic original draft passphrase!";
+      const replacement = "Synthetic recovered draft passphrase!";
+      const origin = new URL(baseURL!).origin;
+      expect(
+        (await registerUsingApi(request, origin, username, password)).status(),
+      ).toBe(201);
+      if (flow === "different account") {
+        expect(
+          (
+            await registerUsingApi(request, origin, "OtherDraftUser", password)
+          ).status(),
+        ).toBe(201);
+      }
+
+      await page.goto("/recruitment");
+      const openListing = page
+        .locator(".section-toolbar")
+        .getByRole("button", { name: "Create listing" });
+      await openListing.click();
+      const listing = page.getByRole("dialog", { name: "Create listing" });
+      await listing.getByLabel("Description").fill("Weekend roster draft");
+      await listing.getByRole("button", { name: "Create listing" }).click();
+      await page
+        .locator(".auth-switch")
+        .getByRole("link", { name: "Sign in" })
+        .click();
+      await page.getByRole("link", { name: "Forgot your password?" }).click();
+      await expect(page).toHaveURL(/\/forgot-password\?next=\/recruitment$/);
+      await page.getByLabel("Email address", { exact: true }).fill(email);
+      const requested = page.waitForResponse("**/api/auth/recovery/request");
+      await page.getByRole("button", { name: "Send reset link" }).click();
+      expect((await requested).status()).toBe(202);
+
+      const mailTab = flow === "separate tab" ? await context.newPage() : page;
+      await mailTab.goto(inboxLink(email, "recovery", origin));
+      await mailTab.getByLabel(/^New password/).fill(replacement);
+      await mailTab
+        .getByLabel("Confirm password", { exact: true })
+        .fill(replacement);
+      await mailTab.getByRole("button", { name: "Reset password" }).click();
+      await mailTab
+        .getByRole("main")
+        .getByRole("link", { name: "Sign in" })
+        .click();
+      await mailTab
+        .getByLabel("Username or email")
+        .fill(flow === "different account" ? "OtherDraftUser" : username);
+      await mailTab
+        .getByLabel("Password", { exact: true })
+        .fill(flow === "different account" ? password : replacement);
+      await mailTab.getByRole("button", { name: "Sign in" }).click();
+
+      if (flow === "different account") {
+        await expect(page).toHaveURL(/\/account$/);
+        await page.goto("/recruitment");
+        await expect(listing).toHaveCount(0);
+        await openListing.click();
+        await expect(listing.getByLabel("Description")).toHaveValue("");
+      } else {
+        if (flow === "separate tab")
+          await expect(mailTab).toHaveURL(/\/account$/);
+        await expect(page).toHaveURL(/\/recruitment$/);
+        await expect(listing.getByLabel("Description")).toHaveValue(
+          "Weekend roster draft",
+        );
+      }
+    });
+  }
 });

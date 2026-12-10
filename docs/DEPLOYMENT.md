@@ -52,6 +52,18 @@ Review authentication, moderation, localization, accessibility, dependencies, an
 
 Keep deployment-specific identifiers, credentials, and private operator records outside this public documentation.
 
+## Account email delivery
+
+Account activation, recovery and email changes have a local implementation. A future hosted release needs a verified Resend sending domain, a sending-only `RESEND_API_KEY` scoped to that domain, a matching `EMAIL_FROM` sender, and the exact HTTPS `APP_ORIGIN`. Keep the key in Worker secrets and keep live configuration outside version control. Disable click and open tracking for account mail on the sending domain. See the [Resend domain guide](https://resend.com/docs/dashboard/domains/introduction) and [send email API](https://resend.com/docs/api-reference/emails/send-email).
+
+Migrations 0017 through 0022 must precede the matching Worker and client. Existing players retain password sign-in while they verify their private email addresses. The local outbox is written only in loopback development mode. For an authorized release, verify activation, recovery, address changes and delivery of notices to operator-controlled addresses using the real sender. Local testing uses captured messages and a simulated Resend response.
+
+In a rolling 24-hour window CGP accepts 60 activation requests and 10 account email verification or change requests by default. An individual player can request up to three address confirmations or changes during that window. Each pool counts accepted requests regardless of address availability. When either pool fills, CGP returns a temporary rate limit and a retry interval.
+
+Password recovery admits up to 10 requests per rolling day by default after the hourly IP and address checks pass. Each admitted request consumes one slot, including requests that produce no email. One source IP can use up to three slots, reduced to half the daily limit rounded down for smaller pools, with a minimum of one. A verified account can receive up to three recovery links per rolling day across all sources. When a daily allowance fills, the public request still receives the usual acknowledgment. Links already issued remain usable until they expire or a security change invalidates them. Set `EMAIL_ACTIVATION_DAILY_LIMIT`, `EMAIL_CHANGE_DAILY_LIMIT` and `EMAIL_RECOVERY_DAILY_LIMIT` together to fit the sender's allowance. Allow for one additional notice per completed reset or verified address change, including completions for links issued in the preceding window.
+
+If the sender or API key is missing, link requests return HTTP 503 before issuing a challenge or consuming a mail allowance. During delivery, the Worker retries a network or server error once using the same Resend idempotency key. It also retries a temporary Resend rate limit when the requested delay is at most five seconds, waiting one second if the provider omits the delay. Daily and monthly provider quotas end the delivery attempt. A final failure logs the message kind. Public responses stay generic, and the player can request another link within the request limits. Notification delivery is best effort after a completed account change.
+
 ## Releasing FACEIT account linking
 
 In FACEIT App Studio, register the production OAuth2 client with the exact HTTPS `APP_ORIGIN` followed by `/api/account/faceit/callback`. Select **Nickname (openid)** as the only scope. Create a **server-side** Data API key for the same app. The Worker uses the OAuth client to establish ownership and the Data API key to retrieve the public nickname and CS2 skill level. See [FACEIT account linking](https://docs.faceit.com/getting-started/authentication/oauth2/) and [FACEIT API keys](https://docs.faceit.com/getting-started/authentication/api-keys/).

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { accountEmailEn, accountEmailPl } from "./account-email";
 import { guideEn, guidePl } from "./guide";
 import { esportsEn, esportsPl } from "./esports";
 import { pagesEn, pagesPl } from "./pages";
@@ -17,6 +18,7 @@ import { extModerationEn, extModerationPl } from "./ext-moderation";
 import { extCompetitionEn, extCompetitionPl } from "./ext-competition";
 
 const en = {
+  ...accountEmailEn,
   ...guideEn,
   ...esportsEn,
   ...pagesEn,
@@ -393,7 +395,8 @@ const en = {
   "auth.logout": "Sign out",
   "auth.welcome": "Welcome back",
   "auth.loginHelp": "Sign in to your CGP account.",
-  "auth.registerHelp": "Create your player account and start a conversation.",
+  "auth.registerHelp":
+    "Enter your email address. Open the activation link to choose a username and password.",
   "auth.username": "Username",
   "auth.email": "Email address",
   "auth.identifier": "Username or email",
@@ -404,7 +407,6 @@ const en = {
   "auth.passwordHint":
     "Use 8–128 characters. Spaces and password managers are welcome.",
   "auth.usernameHint": "3–24 letters, numbers, dots, underscores or hyphens.",
-  "auth.emailHint": "Email delivery and recovery will be added later.",
   "auth.haveAccount": "Already have an account?",
   "auth.needAccount": "New to CGP?",
   "auth.creating": "Creating account…",
@@ -632,6 +634,7 @@ const en = {
 } as const;
 
 const pl: Record<keyof typeof en, string> = {
+  ...accountEmailPl,
   ...guidePl,
   ...esportsPl,
   ...pagesPl,
@@ -1014,7 +1017,8 @@ const pl: Record<keyof typeof en, string> = {
   "auth.logout": "Wyloguj się",
   "auth.welcome": "Witaj ponownie",
   "auth.loginHelp": "Zaloguj się na swoje konto CGP.",
-  "auth.registerHelp": "Utwórz konto gracza i rozpocznij rozmowę.",
+  "auth.registerHelp":
+    "Podaj adres e-mail. Otwórz link aktywacyjny, aby wybrać nazwę użytkownika i hasło.",
   "auth.username": "Nazwa użytkownika",
   "auth.email": "Adres e-mail",
   "auth.identifier": "Nazwa użytkownika lub e-mail",
@@ -1025,8 +1029,6 @@ const pl: Record<keyof typeof en, string> = {
   "auth.passwordHint":
     "Użyj 8–128 znaków. Spacje i menedżery haseł są dozwolone.",
   "auth.usernameHint": "3–24 litery, cyfry, kropki, podkreślenia lub łączniki.",
-  "auth.emailHint":
-    "Obsługa poczty i odzyskiwania konta zostanie dodana później.",
   "auth.haveAccount": "Masz już konto?",
   "auth.needAccount": "Nie masz konta?",
   "auth.creating": "Tworzenie konta…",

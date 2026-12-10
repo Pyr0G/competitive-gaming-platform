@@ -30,7 +30,13 @@ CGP's logo images and favicon are stored in `public/brand/`; four card images ar
 
 ## Authentication and private data
 
-Registration creates an active account using username, email, password, and confirmation. The API validates Unicode usernames, normalizes uniqueness keys, and validates preferences. Email remains private, read-only in the interface, and unverified until email integration exists. Password recovery is unavailable.
+New players request an activation link by email. Opening the link displays a registration form. The player enters their email address again to confirm which mailbox the link belongs to. Submitting the matching address and credentials consumes the challenge, creates the verified account, and issues a session. The API validates Unicode usernames, normalizes uniqueness keys, and validates preferences. Accounts created before migration 0017 keep their credentials, sessions and permissions. They start with an unverified email address and can enroll in recovery from account settings.
+
+Each action uses a random single-use token. D1 stores its digest with its purpose and expiry. Activation links last 24 hours, recovery links 15 minutes, and email confirmations 30 minutes. The Worker builds links from its configured origin or the loopback origin during local development. The browser receives the token in the URL fragment and submits it in the request body after user interaction.
+
+Recovery sends mail only to a verified account address. Activation and recovery requests return the same acknowledgment for eligible and ineligible addresses. A completed password reset revokes all sessions and outstanding account challenges. Checking or changing an address requires the current password and an active session. The current address stays in effect until the player confirms the new one. Changing a verified address sends a notice to the previous address and revokes other sessions.
+
+The local Worker captures messages in an operator-readable D1 inbox. Hosted-mode delivery uses Resend's HTTPS API and a private Worker secret. See [local account email](LOCAL_TESTING.md#account-email) and [hosted email configuration](DEPLOYMENT.md#account-email-delivery).
 
 The private `PasswordHasher` Durable Object uses native `node:crypto` scrypt with a random salt and fixed parameters: `N=16384`, `r=8`, `p=5`, a 32-byte output, and a 32 MiB memory ceiling. This matches an [OWASP scrypt configuration](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt) and avoids a separate hashing dependency. The object uses the SQLite storage class for Free-plan compatibility and does not persist application records. D1 stores password hashes and parameters.
 
@@ -73,8 +79,8 @@ All endpoints use `/api`. Shared response types live in `shared/contracts.ts`; f
 | Area | Routes and behavior |
 | --- | --- |
 | Health | `GET /health` checks schema access |
-| Authentication | `GET /auth/me`; `POST /auth/register`, `/auth/login`, `/auth/logout` |
-| Account | `PATCH /account`, `PUT` or `PATCH /account/gaming`, and `POST /account/password` |
+| Authentication | `GET /auth/me`; `POST /auth/register/request`, `/auth/register`, `/auth/login`, `/auth/logout`, `/auth/recovery/request`, and `/auth/recovery/confirm` |
+| Account | `PATCH /account`, `PUT` or `PATCH /account/gaming`, and `POST /account/password`, `/account/email/request`, and `/account/email/confirm` |
 | FACEIT | Authenticated `POST /account/faceit/link` starts authorization. `GET /account/faceit/callback` completes it in the initiating session. Owners can refresh with `POST /account/faceit/refresh`. `POST /account/faceit/unlink` requires the current password and the owner-only `linkId` for the confirmed ownership period. A stale confirmation returns HTTP 409. |
 | Players | `GET /players/:id` |
 | Search | Authenticated `GET /search?q=...` returns players and teams. Use `category=players` or `category=teams` with the corresponding cursor to load more. |
@@ -84,7 +90,7 @@ All endpoints use `/api`. Shared response types live in `shared/contracts.ts`; f
 | Teams | Authenticated `GET /teams` with optional `q`, `game` and `cursor`, `GET /teams/:id`, `POST /teams` and `POST /teams/:id/resubmit` |
 | Administration | `GET /admin/users`, `/admin/reports`, `/admin/actions`; `POST /admin/users/:id/ban`, `/admin/users/:id/unban`, `/admin/reports/:id/resolve`, `/admin/users/:id/review`. Use `GET /admin/teams/pending` and `POST /admin/teams/:id/approve` or `/admin/teams/:id/reject` for team submissions. |
 
-Registration accepts `username`, `email`, `password`, `passwordConfirmation`, and optional `language`, `locale`, and `timeZone`. Sign-in accepts `identifier` and `password`. Authentication results contain `account` and `csrfToken`. Anonymous requests return both as `null`. Account updates accept username, bio and formatting preferences. A patch updates only the fields supplied. Gaming profile changes can patch individual fields or replace the profile with a PUT containing `role`, `availability` and `languages`. The role may be `null`, and both lists may be empty.
+Activation and recovery requests accept `email` and an optional `language`. Registration completion accepts the activation `token`, `email`, `username`, `password`, `passwordConfirmation`, and optional `language`, `locale`, and `timeZone`. The submitted address must match the email on the token. Recovery confirmation takes the recovery token, password and confirmation. An authenticated address request takes `email` and `currentPassword`. The confirmation takes the email token and checks the session that originally authorized the request. Sign-in accepts `identifier` and `password`. Authentication results contain `account` and `csrfToken`. Anonymous requests return both as `null`. Account updates accept username, bio and formatting preferences. A patch updates only the fields supplied. Gaming profile changes can patch individual fields or replace the profile with a PUT containing `role`, `availability` and `languages`. The role may be `null`, and both lists may be empty.
 
 ## Persistence and verification
 

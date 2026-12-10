@@ -15,11 +15,13 @@ type Session = {
   account: Account | null;
   loading: boolean;
   localDev: boolean;
+  loginDestination: string | null;
   request: Request;
   authenticate: (result: AuthResponse, resumePath?: string) => void;
   updateAccount: (changes: AccountChanges) => void;
   captureSession: () => () => boolean;
-  logout: () => Promise<void>;
+  refreshSession: () => Promise<boolean>;
+  logout: (onSignedOut?: () => void) => Promise<void>;
   requireLogin: (next?: string) => void;
 };
 export const SessionContext = createContext<Session>(null!);

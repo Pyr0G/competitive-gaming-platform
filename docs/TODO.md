@@ -161,11 +161,11 @@ CGP/
 |       `-- [ ] BOT-02 Add approved notifications with limited permissions, revocation, and protection against private-message disclosure.
 |
 `-- Account lifecycle and public-service follow-up/ [CGP; independent of competition milestones]
-    |-- [ ] ACCOUNT-01 Decide verification, recovery, and email-change policies while preserving currently usable accounts.
-    |   `-- [ ] ACCOUNT-02 Configure account-email delivery with private credentials and clear delivery/failure handling.
-    |       |-- [ ] ACCOUNT-03 Add email verification with expiring, single-use challenges and bounded resend attempts.
-    |       |-- [ ] ACCOUNT-04 Add password recovery with expiring, single-use challenges, enumeration-resistant responses, and session revocation.
-    |       `-- [ ] ACCOUNT-05 Add reauthenticated email changes with verification of the new address and appropriate account notices.
+    |-- [x] ACCOUNT-01 Decide verification, recovery, and email-change policies while preserving currently usable accounts.
+    |   `-- [ ] ACCOUNT-02 Configure account-email delivery with private credentials and clear delivery/failure handling. (local capture and Resend integration implemented, hosted delivery pending)
+    |       |-- [x] ACCOUNT-03 Add email verification with expiring, single-use challenges and bounded resend attempts.
+    |       |-- [x] ACCOUNT-04 Add password recovery with expiring, single-use challenges, enumeration-resistant responses, and session revocation.
+    |       `-- [x] ACCOUNT-05 Add reauthenticated email changes with verification of the new address and appropriate account notices.
     |-- [ ] PRIVACY-01 Decide account deletion/export, content retention, and treatment of tournament history and moderation evidence. [Proposal]
     |   `-- [ ] PRIVACY-02 Implement approved lifecycle requests without exposing other participants' messages or private reports.
     `-- [ ] HOME-01 Decide whether and when home should show real events, recruitment, or activity instead of remaining empty. [Proposal]

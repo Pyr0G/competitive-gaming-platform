@@ -2,7 +2,7 @@ import { applyD1Migrations, reset } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { describe, expect, it } from "vitest";
 import type { SyncResponse } from "../shared/contracts";
-import { register, request, type Client } from "./client";
+import { legacyPlayer, login, register, request, type Client } from "./client";
 
 const meetingAt = "2040-06-15T13:40Z";
 const message = "Please join the scheduled review.";
@@ -251,22 +251,20 @@ describe("administrator review notices", () => {
       env.DB,
       env.TEST_MIGRATIONS.slice(0, requestMigrationIndex),
     );
-    const { admin, player } = await reviewParticipants();
+    const adminId = await legacyPlayer("ReviewAdmin");
+    const playerId = await legacyPlayer("ReviewPlayer");
     const oldId = crypto.randomUUID();
     const canonicalTime = "2040-06-15T13:40:00.000Z";
     await env.DB.batch([
-      env.DB.prepare(
-        "INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message) VALUES (?, ?, ?, ?, ?)",
-      ).bind(
-        oldId,
-        admin.account.id,
-        player.account.id,
-        canonicalTime,
-        message,
+      env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?").bind(
+        adminId,
       ),
       env.DB.prepare(
+        "INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message) VALUES (?, ?, ?, ?, ?)",
+      ).bind(oldId, adminId, playerId, canonicalTime, message),
+      env.DB.prepare(
         "INSERT INTO admin_actions (actor_id, target_user_id, action, reason) VALUES (?, ?, 'review_notice', ?)",
-      ).bind(admin.account.id, player.account.id, message),
+      ).bind(adminId, playerId, message),
     ]);
     await applyD1Migrations(env.DB, [
       env.TEST_MIGRATIONS[requestMigrationIndex],
@@ -287,6 +285,12 @@ describe("administrator review notices", () => {
       "SELECT action, reason FROM admin_actions",
     ).first();
     expect(audit).toEqual({ action: "review_notice", reason: message });
+    await applyD1Migrations(
+      env.DB,
+      env.TEST_MIGRATIONS.slice(requestMigrationIndex + 1),
+    );
+    const admin = await login("ReviewAdmin");
+    const player = await login("ReviewPlayer");
     const newer = await sendReview(admin, player);
     expect(newer.status).toBe(200);
     expect(await newer.json()).not.toEqual({ ok: true, reviewId: oldId });

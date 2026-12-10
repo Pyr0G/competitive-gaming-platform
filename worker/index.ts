@@ -3,6 +3,7 @@ import { html } from "hono/html";
 import { HTTPException } from "hono/http-exception";
 import { adminRouter } from "./admin";
 import { authRouter } from "./auth";
+import { accountEmailRouter } from "./account-email";
 import {
   originGuard,
   runtimeSettings,
@@ -49,6 +50,7 @@ app.get("/api/health", async (c) => {
 });
 
 app.route("/api", authRouter);
+app.route("/api", accountEmailRouter);
 app.route("/api", faceitRouter);
 app.route("/api", searchRouter);
 app.route("/api", socialRouter);

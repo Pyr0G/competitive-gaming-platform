@@ -5,7 +5,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import type {
   Account,
   AuthResponse,
@@ -15,7 +15,7 @@ import type {
 } from "../../shared/contracts";
 import { fetchApi, json, RequestError, type Request } from "../lib/api";
 import type { TeamAlertRecord } from "../../shared/moderation";
-import { changeDraftAccount } from "../lib/drafts";
+import { changeDraftAccount, takeEmailDraft } from "../lib/drafts";
 import { useLocale } from "../i18n";
 import {
   SessionContext,
@@ -40,6 +40,11 @@ export function App() {
   const [account, setAccount] = useState<Account | null>(null);
   const [loading, setLoading] = useState(true);
   const [localDev, setLocalDev] = useState(false);
+  const [loginRedirect, setLoginRedirect] = useState<{
+    entry: string;
+    accountId: string;
+    path: string;
+  } | null>(null);
   const session = useRef({
     generation: 0,
     accountId: null as string | null,
@@ -52,6 +57,7 @@ export function App() {
   const lastRevision = useRef("");
   const loggingOut = useRef(false);
   const navigate = useNavigate();
+  const { key: entry, pathname } = useLocation();
   const { setPreferences } = useLocale();
   const abortPending = useCallback(() => {
     session.current.generation++;
@@ -82,6 +88,7 @@ export function App() {
       session.current.accountId = null;
       session.current.csrfToken = null;
       setAccount(null);
+      setLoginRedirect(null);
       if (announce) announceSession();
     },
     [abortPending, cancelValidation, announceSession],
@@ -114,12 +121,28 @@ export function App() {
       );
       session.current.accountId = result.account?.id || null;
       session.current.csrfToken = result.csrfToken;
+      setLoginRedirect(
+        result.account && pathname === "/login"
+          ? {
+              entry,
+              accountId: result.account.id,
+              path: resumePath || "/account",
+            }
+          : null,
+      );
       setAccount(result.account);
       setLocalDev(Boolean(result.localDev));
       if (result.account) loadAccountPreferences(result.account);
       announceSession();
     },
-    [abortPending, cancelValidation, loadAccountPreferences, announceSession],
+    [
+      abortPending,
+      cancelValidation,
+      loadAccountPreferences,
+      announceSession,
+      entry,
+      pathname,
+    ],
   );
   const revalidate = useCallback(
     (loadPreferences = false): Promise<boolean> => {
@@ -147,6 +170,7 @@ export function App() {
             changeDraftAccount(
               session.current.accountId,
               result.account?.id ?? null,
+              result.account ? takeEmailDraft(result.account) : undefined,
             );
             session.current.accountId = result.account?.id || null;
             session.current.csrfToken = result.csrfToken;
@@ -287,7 +311,7 @@ export function App() {
       window.removeEventListener("focus", focus);
     };
   }, [abortPending, cancelValidation, clearSession, revalidate]);
-  async function logout() {
+  async function logout(onSignedOut = () => navigate("/")) {
     if (loggingOut.current) return;
     const csrfToken = session.current.csrfToken;
     cancelValidation();
@@ -308,7 +332,7 @@ export function App() {
       )
         return;
       clearSession(true);
-      navigate("/");
+      onSignedOut();
     } catch (error) {
       if (
         !controller.signal.aborted &&
@@ -317,7 +341,7 @@ export function App() {
         error.code === "UNAUTHENTICATED"
       ) {
         clearSession(true);
-        navigate("/");
+        onSignedOut();
         return;
       }
       throw error;
@@ -332,10 +356,16 @@ export function App() {
         account,
         loading,
         localDev,
+        loginDestination:
+          loginRedirect?.entry === entry &&
+          loginRedirect.accountId === account?.id
+            ? loginRedirect.path
+            : null,
         request,
         authenticate,
         updateAccount,
         captureSession,
+        refreshSession: revalidate,
         logout,
         requireLogin: (next) =>
           navigate(next ? `/login?next=${encodeURIComponent(next)}` : "/login"),

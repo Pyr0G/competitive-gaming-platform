@@ -33,11 +33,12 @@ import {
   Loading,
   RequireAccount,
 } from "../components/ui";
+import { AccountPage, LocaleSettings } from "../features/accounts/accounts";
 import {
-  AuthPage,
-  AccountPage,
-  LocaleSettings,
-} from "../features/accounts/accounts";
+  LoginPage,
+  EmailRequestPage,
+  EmailLinkPage,
+} from "../features/accounts/auth-pages";
 import { SearchPanel } from "../features/search/search";
 import { UnreadConversations } from "../features/chat/UnreadConversations";
 import { ProfilePage } from "../features/players/profile";
@@ -192,7 +193,14 @@ export function Shell() {
   }, [navigation]);
   return (
     <div className="app-shell">
-      <a href="#main-content" className="skip-link">
+      <a
+        href="#main-content"
+        className="skip-link"
+        onClick={(event) => {
+          event.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}
+      >
         {t("nav.skip")}
       </a>
       <div className="workspace">
@@ -361,8 +369,42 @@ export function Shell() {
               {import.meta.env.DEV && (
                 <Route path="/design" element={<DesignPage />} />
               )}
-              <Route path="/login" element={<AuthPage />} />
-              <Route path="/register" element={<AuthPage register />} />
+              <Route path="/login" element={<LoginPage />} />
+              <Route
+                path="/register"
+                element={<EmailRequestPage key="register" registration />}
+              />
+              <Route
+                path="/forgot-password"
+                element={<EmailRequestPage key="recovery" />}
+              />
+              <Route
+                path="/activate"
+                element={
+                  <EmailLinkPage
+                    key={location.pathname + location.hash}
+                    kind="activation"
+                  />
+                }
+              />
+              <Route
+                path="/reset-password"
+                element={
+                  <EmailLinkPage
+                    key={location.pathname + location.hash}
+                    kind="recovery"
+                  />
+                }
+              />
+              <Route
+                path="/confirm-email"
+                element={
+                  <EmailLinkPage
+                    key={location.pathname + location.hash}
+                    kind="confirmation"
+                  />
+                }
+              />
               <Route
                 path="/account"
                 element={

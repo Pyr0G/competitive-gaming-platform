@@ -20,6 +20,11 @@ export interface Bindings {
   DB: D1Database;
   PASSWORD_HASHER: DurableObjectNamespace<PasswordHasher>;
   APP_ORIGIN?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
+  EMAIL_ACTIVATION_DAILY_LIMIT?: string;
+  EMAIL_CHANGE_DAILY_LIMIT?: string;
+  EMAIL_RECOVERY_DAILY_LIMIT?: string;
   LOCAL_DEV?: string;
   FACEIT_CLIENT_ID?: string;
   FACEIT_CLIENT_SECRET?: string;
@@ -33,6 +38,7 @@ export interface UserRow {
   username_key: string;
   email: string;
   email_key: string;
+  email_verified_at: string | null;
   password_hash: string;
   bio: string;
   language: "en" | "pl";
@@ -177,6 +183,7 @@ export function toSessionAccount(row: UserRow): SessionAccount {
   return {
     ...toPlayer(row),
     email: row.email,
+    emailVerified: row.email_verified_at != null,
     language: row.language,
     locale: row.locale,
     timeZone: row.time_zone,
