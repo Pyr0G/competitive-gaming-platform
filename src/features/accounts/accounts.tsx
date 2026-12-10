@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ArrowUpRight, Globe2, LoaderCircle, Shield } from "lucide-react";
 import type { Account, AuthResponse } from "../../../shared/contracts";
@@ -10,6 +18,26 @@ import { BrandLogo } from "../../components/BrandLogo";
 import { FlagSelect, flagRegions } from "../../components/FlagSelect";
 import { GamingProfileForm } from "../players/gaming";
 import { FaceitSettings } from "../players/faceit";
+
+type PreferenceEdits = {
+  saved: Preferences;
+  markSaved: (preferences: Preferences) => void;
+};
+const PreferenceEditsContext = createContext<PreferenceEdits>(null!);
+
+export function AccountPreferencesProvider({
+  children,
+}: {
+  children: ReactNode;
+}) {
+  const { preferences } = useLocale();
+  const [saved, markSaved] = useState(preferences);
+  return (
+    <PreferenceEditsContext.Provider value={{ saved, markSaved }}>
+      {children}
+    </PreferenceEditsContext.Provider>
+  );
+}
 
 export function AuthPage({ register = false }: { register?: boolean }) {
   const { t, preferences, language, locale } = useLocale();
@@ -150,8 +178,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
             <input
               type="password"
               autoComplete={register ? "new-password" : "current-password"}
-              minLength={register ? 8 : 1}
-              maxLength={128}
+              pattern={register ? "[\\s\\S]{8,128}" : undefined}
               required
               value={values.password}
               onChange={(event) => update("password", event.target.value)}
@@ -165,7 +192,7 @@ export function AuthPage({ register = false }: { register?: boolean }) {
                 type="password"
                 autoComplete="new-password"
                 required
-                maxLength={128}
+                pattern="[\s\S]{8,128}"
                 value={values.confirmation}
                 onChange={(event) => update("confirmation", event.target.value)}
               />
@@ -284,8 +311,13 @@ export function AccountPage() {
     useSession();
   const { t, preferences, locale, language } = useLocale();
   const navigate = useNavigate();
-  const [username, setUsername] = useState(account!.username);
-  const [bio, setBio] = useState(account!.bio);
+  const [username, setUsername] = useState<string | null>(null);
+  const [bio, setBio] = useState<string | null>(null);
+  const timeZone =
+    preferences.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const { saved: savedPreferences, markSaved } = useContext(
+    PreferenceEditsContext,
+  );
   const [password, setPassword] = useState({
     current: "",
     next: "",
@@ -297,28 +329,40 @@ export function AccountPage() {
     event.preventDefault();
     void profile.run(async () => {
       const isCurrentSession = captureSession();
+      const changes = {
+        username: username ?? undefined,
+        bio: bio ?? undefined,
+        language:
+          preferences.language !== savedPreferences.language
+            ? language
+            : undefined,
+        locale:
+          preferences.region !== savedPreferences.region ||
+          preferences.language !== savedPreferences.language
+            ? locale
+            : undefined,
+        timeZone:
+          preferences.timeZone !== savedPreferences.timeZone
+            ? timeZone
+            : undefined,
+      };
       const result = await request<{ account: Account }>(
         "/account",
-        json("PATCH", {
-          username,
-          bio,
-          language,
-          locale,
-          timeZone:
-            preferences.timeZone ||
-            Intl.DateTimeFormat().resolvedOptions().timeZone,
-        }),
+        json("PATCH", changes),
       );
       if (!isCurrentSession()) return;
       const saved = result.account;
       updateAccount({
         id: saved.id,
-        username: saved.username,
-        bio: saved.bio,
-        language: saved.language,
-        locale: saved.locale,
-        timeZone: saved.timeZone,
+        ...(changes.username !== undefined && { username: saved.username }),
+        ...(changes.bio !== undefined && { bio: saved.bio }),
+        ...(changes.language !== undefined && { language: saved.language }),
+        ...(changes.locale !== undefined && { locale: saved.locale }),
+        ...(changes.timeZone !== undefined && { timeZone: saved.timeZone }),
       });
+      setUsername((current) => (current === username ? null : current));
+      setBio((current) => (current === bio ? null : current));
+      markSaved(preferences);
     }, "common.saved");
   }
   function changePassword(event: FormEvent) {
@@ -366,7 +410,7 @@ export function AccountPage() {
                 minLength={3}
                 maxLength={24}
                 autoComplete="username"
-                value={username}
+                value={username ?? account!.username}
                 onChange={(event) => setUsername(event.target.value)}
               />
               <small>{t("account.usernameHelp")}</small>
@@ -381,7 +425,7 @@ export function AccountPage() {
               <textarea
                 rows={5}
                 maxLength={500}
-                value={bio}
+                value={bio ?? account!.bio}
                 onChange={(event) => setBio(event.target.value)}
               />
               <small>{t("account.bioHint")}</small>
@@ -415,7 +459,6 @@ export function AccountPage() {
                   type="password"
                   autoComplete="current-password"
                   required
-                  maxLength={128}
                   value={password.current}
                   onChange={(event) =>
                     setPassword({ ...password, current: event.target.value })
@@ -428,8 +471,7 @@ export function AccountPage() {
                   type="password"
                   autoComplete="new-password"
                   required
-                  minLength={8}
-                  maxLength={128}
+                  pattern="[\s\S]{8,128}"
                   value={password.next}
                   onChange={(event) =>
                     setPassword({ ...password, next: event.target.value })
@@ -443,7 +485,7 @@ export function AccountPage() {
                   type="password"
                   autoComplete="new-password"
                   required
-                  maxLength={128}
+                  pattern="[\s\S]{8,128}"
                   value={password.confirm}
                   onChange={(event) =>
                     setPassword({ ...password, confirm: event.target.value })

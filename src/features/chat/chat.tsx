@@ -14,6 +14,9 @@ export function ChatDialog() {
     (item) => item.id === chat.selected,
   );
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const attempts = useRef(
+    new Map<string, { body: string; clientId: string }>(),
+  );
   const action = useAction();
   const previousAction = useAction();
   const blockAction = useAction();
@@ -36,7 +39,13 @@ export function ChatDialog() {
     const id = chat.selected;
     const sent = draft;
     void action.run(async () => {
-      await chat.send(sent);
+      let attempt = attempts.current.get(id);
+      if (!attempt || attempt.body !== sent) {
+        attempt = { body: sent, clientId: crypto.randomUUID() };
+        attempts.current.set(id, attempt);
+      }
+      await chat.send(sent, attempt.clientId);
+      attempts.current.delete(id);
       setDrafts((current) =>
         current[id] === sent ? { ...current, [id]: "" } : current,
       );

@@ -8,13 +8,16 @@ import type {
 import type { Request } from "../lib/api";
 import type { TeamAlertRecord } from "../../shared/moderation";
 
+export type AccountChanges = Pick<Account, "id"> &
+  Partial<Omit<Account, "gaming">> & { gaming?: Partial<Account["gaming"]> };
+
 type Session = {
   account: Account | null;
   loading: boolean;
   localDev: boolean;
   request: Request;
   authenticate: (result: AuthResponse, resumePath?: string) => void;
-  updateAccount: (changes: Pick<Account, "id"> & Partial<Account>) => void;
+  updateAccount: (changes: AccountChanges) => void;
   captureSession: () => () => boolean;
   logout: () => Promise<void>;
   requireLogin: (next?: string) => void;
@@ -36,7 +39,7 @@ type Chat = {
   close: () => void;
   select: (id: string) => void;
   start: (playerId: string) => Promise<void>;
-  send: (body: string) => Promise<void>;
+  send: (body: string, clientId: string) => Promise<void>;
   previous: () => Promise<void>;
   refresh: () => void;
   report: (target: ReportTarget) => void;

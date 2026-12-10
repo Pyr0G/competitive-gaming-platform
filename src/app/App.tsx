@@ -21,10 +21,12 @@ import {
   SessionContext,
   ChatContext,
   useSession,
+  type AccountChanges,
   type ReportTarget,
 } from "./contexts";
 import { Shell } from "./Shell";
 import { ChatDialog, ReportDialog } from "../features/chat/chat";
+import { AccountPreferencesProvider } from "../features/accounts/accounts";
 
 export function mergeMessages(current: Message[], incoming: Message[]) {
   return [
@@ -148,10 +150,14 @@ export function App() {
             );
             session.current.accountId = result.account?.id || null;
             session.current.csrfToken = result.csrfToken;
-            setAccount(result.account);
             if (result.account && loadPreferences)
               loadAccountPreferences(result.account);
           }
+          setAccount((current) =>
+            JSON.stringify(current) === JSON.stringify(result.account)
+              ? current
+              : result.account,
+          );
           return true;
         } catch {
           return false;
@@ -172,12 +178,12 @@ export function App() {
     async <T,>(path: string, options: RequestInit = {}): Promise<T> => {
       if (loggingOut.current)
         throw new DOMException("Session changed", "AbortError");
+      const generation = session.current.generation;
       const before = validation.current;
       if (before && !(await before))
         throw new RequestError("SERVICE_UNAVAILABLE");
-      if (loggingOut.current)
+      if (loggingOut.current || generation !== session.current.generation)
         throw new DOMException("Session changed", "AbortError");
-      const generation = session.current.generation;
       const csrfToken = session.current.csrfToken;
       const controller = new AbortController();
       const abort = () => controller.abort();
@@ -220,19 +226,22 @@ export function App() {
     },
     [clearSession],
   );
-  const updateAccount = useCallback(
-    (next: Pick<Account, "id"> & Partial<Account>) => {
-      setAccount((current) =>
-        current?.id === next.id &&
-        session.current.accountId === next.id &&
-        session.current.csrfToken &&
-        !loggingOut.current
-          ? { ...current, ...next }
-          : current,
-      );
-    },
-    [],
-  );
+  const updateAccount = useCallback((next: AccountChanges) => {
+    setAccount((current) =>
+      current?.id === next.id &&
+      session.current.accountId === next.id &&
+      session.current.csrfToken &&
+      !loggingOut.current
+        ? {
+            ...current,
+            ...next,
+            gaming: next.gaming
+              ? { ...current.gaming, ...next.gaming }
+              : current.gaming,
+          }
+        : current,
+    );
+  }, []);
   const captureSession = useCallback(() => {
     const generation = session.current.generation;
     return () =>
@@ -333,7 +342,9 @@ export function App() {
       }}
     >
       <ChatProvider key={account?.id || "guest"}>
-        <Shell />
+        <AccountPreferencesProvider>
+          <Shell />
+        </AccountPreferencesProvider>
       </ChatProvider>
     </SessionContext.Provider>
   );
@@ -512,14 +523,14 @@ export function ChatProvider({ children }: { children: ReactNode }) {
     select(result.conversationId);
     refresh();
   }
-  async function send(body: string) {
+  async function send(body: string, clientId: string) {
     if (!selected || !account) return;
     const id = selected;
     const myEpoch = epoch.current;
     const myConversationEpoch = conversationEpoch.current;
     const result = await request<{ message: Message }>(
       `/conversations/${id}/messages`,
-      json("POST", { body, clientId: crypto.randomUUID() }),
+      json("POST", { body, clientId }),
     );
     if (
       myEpoch !== epoch.current ||

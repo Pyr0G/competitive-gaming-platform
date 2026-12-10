@@ -35,7 +35,8 @@ export function GamingProfileForm() {
   const { account, request, updateAccount, captureSession } = useSession();
   const { t } = useLocale();
   const languageName = useLanguageName();
-  const [gaming, setGaming] = useState<GamingProfile>(account!.gaming);
+  const [changes, setChanges] = useState<Partial<GamingProfile>>({});
+  const gaming = { ...account!.gaming, ...changes };
   const action = useAction();
   function save(event: FormEvent) {
     event.preventDefault();
@@ -43,11 +44,19 @@ export function GamingProfileForm() {
       const isCurrentSession = captureSession();
       const result = await request<{ account: Account }>(
         "/account/gaming",
-        json("PUT", gaming),
+        json("PATCH", changes),
       );
       if (!isCurrentSession()) return;
-      updateAccount({ id: result.account.id, gaming: result.account.gaming });
-      setGaming(result.account.gaming);
+      const saved = result.account.gaming;
+      updateAccount({
+        id: result.account.id,
+        gaming: {
+          ...(changes.role !== undefined && { role: saved.role }),
+          ...(changes.availability && { availability: saved.availability }),
+          ...(changes.languages && { languages: saved.languages }),
+        },
+      });
+      setChanges({});
     }, "gaming.saved");
   }
   return (
@@ -64,8 +73,8 @@ export function GamingProfileForm() {
             value={gaming.role ?? ""}
             disabled={action.busy}
             onChange={(event) =>
-              setGaming({
-                ...gaming,
+              setChanges({
+                ...changes,
                 role: (event.target.value || null) as GamingRole | null,
               })
             }
@@ -87,8 +96,8 @@ export function GamingProfileForm() {
                   type="checkbox"
                   checked={gaming.availability.includes(time)}
                   onChange={() =>
-                    setGaming({
-                      ...gaming,
+                    setChanges({
+                      ...changes,
                       availability: toggle(gaming.availability, time),
                     })
                   }
@@ -112,8 +121,8 @@ export function GamingProfileForm() {
                       !checked && gaming.languages.length >= maxSpokenLanguages
                     }
                     onChange={() =>
-                      setGaming({
-                        ...gaming,
+                      setChanges({
+                        ...changes,
                         languages: toggle(gaming.languages, code),
                       })
                     }
