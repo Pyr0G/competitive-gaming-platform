@@ -1,15 +1,21 @@
-import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { Plus, Shield, UserRoundSearch } from "lucide-react";
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { Plus, Search, Shield, UserRoundSearch, X } from "lucide-react";
 import { gamingRoles } from "../../../shared/contracts";
-import { useLocale } from "../../i18n";
+import { useLocale, type MessageKey } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import {
-  clearRecruitDraft,
-  readRecruitDraft,
-  saveRecruitDraft,
-} from "../../lib/drafts";
-import { Alert, Dialog, PageHeading } from "../../components/ui";
+import { clearRecruitDraft, readRecruitDraft } from "../../lib/drafts";
+import { PageBanner } from "../../components/esports/PageBanner";
+import { ListingCard } from "./ListingCard";
+import { ListingDialog } from "./ListingDialog";
+
+type Kind = "all" | "team" | "player";
+
+const kinds: { value: Kind; key: MessageKey }[] = [
+  { value: "all", key: "recruitment.allKinds" },
+  { value: "team", key: "recruitment.kindTeam" },
+  { value: "player", key: "recruitment.kindPlayer" },
+];
 
 const demoListings = [
   {
@@ -44,20 +50,32 @@ function levelLabel(min: number, max: number) {
 }
 
 export function RecruitmentPage() {
-  const { t } = useLocale();
+  const { t, number } = useLocale();
   const { account } = useSession();
+  const [kind, setKind] = useState<Kind>("all");
+  const [query, setQuery] = useState("");
   const [role, setRole] = useState("");
   const [level, setLevel] = useState("");
   const [availability, setAvailability] = useState("");
   const [previewOpen, setPreviewOpen] = useState(() =>
     Boolean(account && readRecruitDraft(account.id)),
   );
-  const hasFilters = Boolean(role || level || availability);
+  const needle = query.trim().toLowerCase();
+  const hasFilters = Boolean(
+    needle || kind !== "all" || role || level || availability,
+  );
   const [minLevel, maxLevel] = level.split("-").map(Number);
   const showDemo = Boolean(account?.isAdmin);
   const listings = showDemo
     ? demoListings.filter(
         (listing) =>
+          (kind === "all" || listing.type === kind) &&
+          (!needle ||
+            [
+              t(`recruitment.demo.${listing.id}.title`),
+              t(`recruitment.demo.${listing.id}.body`),
+              t(`gaming.role.${listing.role}`),
+            ].some((value) => value.toLowerCase().includes(needle))) &&
           (!role || listing.role === role) &&
           (!level ||
             (listing.minLevel <= maxLevel && minLevel <= listing.maxLevel)) &&
@@ -66,22 +84,42 @@ export function RecruitmentPage() {
     : [];
   return (
     <div className="page-container section-page">
-      <PageHeading eyebrow="nav.recruitment" title="recruitment.title" />
-      <div className="section-toolbar">
-        <p className="muted">{t("recruitment.help")}</p>
-        <div className="button-row">
-          {account?.isAdmin && (
-            <Link to="/admin" className="button button-secondary">
-              <Shield size={16} />
-              {t("admin.openPanel")}
-            </Link>
-          )}
-          <button className="button" onClick={() => setPreviewOpen(true)}>
-            <Plus size={17} />
-            {t("recruitment.create")}
-          </button>
-        </div>
-      </div>
+      <PageBanner
+        eyebrow={t("nav.recruitment")}
+        title={t("recruitment.title")}
+        description={t("recruitment.help")}
+        icon="recruit"
+        tone="cyan"
+        backdrop="radar"
+        stats={
+          showDemo
+            ? (["team", "player"] as const).map((type) => ({
+                label: t(
+                  type === "team"
+                    ? "recruitment.statTeams"
+                    : "recruitment.statPlayers",
+                ),
+                value: number(
+                  demoListings.filter((item) => item.type === type).length,
+                ),
+              }))
+            : []
+        }
+        actions={
+          <div className="section-toolbar button-row">
+            {showDemo && (
+              <Link to="/admin" className="button button-secondary">
+                <Shield size={16} />
+                {t("admin.openPanel")}
+              </Link>
+            )}
+            <button className="button" onClick={() => setPreviewOpen(true)}>
+              <Plus size={17} />
+              {t("recruitment.create")}
+            </button>
+          </div>
+        }
+      />
       <section className="panel recruitment-board">
         {showDemo && (
           <div className="demo-banner">
@@ -91,12 +129,43 @@ export function RecruitmentPage() {
             </div>
           </div>
         )}
-        {account ? (
+        {account && (
           <div
-            className="filter-bar"
+            className="filter-strip"
             role="group"
             aria-label={t("recruitment.filters")}
           >
+            <div className="input-with-icon team-search">
+              <Search size={17} aria-hidden="true" />
+              <input
+                type="search"
+                value={query}
+                placeholder={t("recruitment.search")}
+                aria-label={t("recruitment.search")}
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query && (
+                <button
+                  className="icon-button"
+                  aria-label={t("search.clear")}
+                  onClick={() => setQuery("")}
+                >
+                  <X size={16} />
+                </button>
+              )}
+            </div>
+            <div className="chip-group">
+              {kinds.map((item) => (
+                <button
+                  key={item.value}
+                  className={`chip${kind === item.value ? " is-active" : ""}`}
+                  aria-pressed={kind === item.value}
+                  onClick={() => setKind(item.value)}
+                >
+                  {t(item.key)}
+                </button>
+              ))}
+            </div>
             <label>
               {t("recruitment.role")}
               <select
@@ -137,23 +206,18 @@ export function RecruitmentPage() {
               </select>
             </label>
           </div>
-        ) : null}
+        )}
         {listings.length ? (
-          <div className="recruit-grid">
+          <div className="card-grid cgp-stagger">
             {listings.map((listing) => (
-              <article className="recruit-card" key={listing.id}>
-                <div className="recruit-card-top">
-                  <span className="recruit-pill">LFG</span>
-                  <small>
-                    {t(`recruitment.demo.${listing.type}Meta`, {
-                      role: t(`gaming.role.${listing.role}`),
-                      level: levelLabel(listing.minLevel, listing.maxLevel),
-                    })}
-                  </small>
-                </div>
-                <h3>{t(`recruitment.demo.${listing.id}.title`)}</h3>
-                <p>{t(`recruitment.demo.${listing.id}.body`)}</p>
-              </article>
+              <ListingCard
+                key={listing.id}
+                kind={listing.type}
+                title={t(`recruitment.demo.${listing.id}.title`)}
+                description={t(`recruitment.demo.${listing.id}.body`)}
+                role={listing.role}
+                level={levelLabel(listing.minLevel, listing.maxLevel)}
+              />
             ))}
           </div>
         ) : (
@@ -185,7 +249,7 @@ export function RecruitmentPage() {
         )}
       </section>
       {previewOpen && (
-        <RecruitDialog
+        <ListingDialog
           close={() => {
             clearRecruitDraft(account?.id);
             setPreviewOpen(false);
@@ -193,93 +257,5 @@ export function RecruitmentPage() {
         />
       )}
     </div>
-  );
-}
-
-function RecruitDialog({ close }: { close: () => void }) {
-  const { t } = useLocale();
-  const { account } = useSession();
-  const navigate = useNavigate();
-  const draft = readRecruitDraft(account?.id);
-  const [type, setType] = useState(draft?.type ?? "player");
-  const [role, setRole] = useState(draft?.role ?? "entry");
-  const [level, setLevel] = useState(draft?.level ?? "6");
-  const [description, setDescription] = useState(draft?.description ?? "");
-  const [storageError, setStorageError] = useState("");
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!account) {
-      if (!saveRecruitDraft({ type, role, level, description })) {
-        setStorageError("draft_storage");
-        return;
-      }
-      navigate("/register?next=/recruitment");
-      return;
-    }
-    close();
-  }
-  return (
-    <Dialog title={t("recruitment.create")} close={close}>
-      <form className="form-stack" onSubmit={submit}>
-        <label>
-          {t("recruitment.type")}
-          <select
-            value={type}
-            onChange={(event) => setType(event.target.value)}
-          >
-            <option value="player">{t("recruitment.playerWanted")}</option>
-            <option value="team">{t("recruitment.teamWanted")}</option>
-          </select>
-        </label>
-        <label>
-          {t("recruitment.role")}
-          <select
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-          >
-            {gamingRoles.map((item) => (
-              <option key={item} value={item}>
-                {t(`gaming.role.${item}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {t("recruitment.level")}
-          <input
-            type="number"
-            min={1}
-            max={10}
-            required
-            value={level}
-            onChange={(event) => setLevel(event.target.value)}
-          />
-        </label>
-        <label>
-          {t("recruitment.description")}
-          <textarea
-            rows={4}
-            maxLength={500}
-            required
-            minLength={10}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-          />
-        </label>
-        {account && (
-          <p className="alert alert-success" role="status">
-            {t("recruitment.previewReady")}
-          </p>
-        )}
-        <Alert code={storageError} />
-        <button
-          className="button"
-          type={account ? "button" : "submit"}
-          onClick={account ? close : undefined}
-        >
-          {t(account ? "common.close" : "recruitment.create")}
-        </button>
-      </form>
-    </Dialog>
   );
 }

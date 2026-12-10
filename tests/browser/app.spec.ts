@@ -121,13 +121,19 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
   ).toHaveAttribute("href", "/register");
   const menuToggle = page.getByRole("button", { name: "Open navigation" });
   const drawer = page.getByRole("dialog", { name: "Main navigation" });
+  await expect(
+    page.getByRole("navigation", { name: "Main navigation" }),
+  ).toBeVisible();
+  await page.setViewportSize({ width: 1200, height: 900 });
   await expect(drawer).toHaveCount(0);
   await menuToggle.focus();
   await page.keyboard.press("Shift+Tab");
   await expect(
     page.getByRole("link", { name: "Skip to content" }),
   ).toBeFocused();
-  await menuToggle.click();
+  await page.keyboard.press("Tab");
+  await expect(menuToggle).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(
     drawer.getByRole("button", { name: "Close", exact: true }),
   ).toBeFocused();
@@ -137,9 +143,10 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
     { name: "Recruitment", path: "/recruitment" },
     { name: "Rankings", path: "/rankings" },
   ];
-  await expect(drawer.getByRole("link")).toHaveCount(6);
+  const drawerNav = drawer.getByRole("navigation");
+  await expect(drawerNav.getByRole("link")).toHaveCount(6);
   await expect(
-    drawer.getByRole("link", { name: "Home", exact: true }),
+    drawerNav.getByRole("link", { name: "Home", exact: true }),
   ).toBeVisible();
   const wordmark = drawer.getByRole("img", { name: "CGP", exact: true });
   await expect(wordmark).toBeVisible();
@@ -156,10 +163,7 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
     "/brand/favicon.png",
   );
   await expect(drawer.locator("nav > :last-child")).toHaveText("Guide");
-  await expect(drawer.locator("nav > :nth-last-child(2)")).toContainText(
-    "Rankings",
-  );
-  await expect(drawer).not.toContainText(/Map veto|Counter-Strike 2|Home/);
+  await expect(drawer).not.toContainText(/Map veto|Counter-Strike 2/);
   for (const { name, path } of sections) {
     await expect(
       drawer.getByRole("link", { name, exact: true }),
@@ -170,7 +174,7 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
   await expect(menuToggle).toBeFocused();
   for (const { name, path } of sections) {
     await expect(
-      home.getByRole("link", { name: `${name} Open`, exact: true }),
+      home.locator(".home-tiles").getByRole("link", { name: new RegExp(name) }),
     ).toHaveAttribute("href", path);
   }
   for (const { name, path } of sections) {
@@ -185,40 +189,43 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
     await expect(
       home.getByRole("heading", { name, exact: true }),
     ).toBeVisible();
+    if (path === "/tournaments") {
+      for (const [status, label, href] of [
+        ["Live", "View sample rankings", "/rankings"],
+        ["Open", "Browse teams", "/teams"],
+        ["Upcoming", "Open guide", "/guide"],
+      ]) {
+        await home.getByRole("button", { name: status, exact: true }).click();
+        const card = home.getByRole("article").first();
+        await expect(card.getByText(/^Sample event/)).toBeVisible();
+        await expect(card.getByRole("link", { name: label })).toHaveAttribute(
+          "href",
+          href,
+        );
+      }
+    }
   }
   const rankingsTabs = home.locator(".tabs");
   const tournamentRanking = rankingsTabs.getByRole("button", {
     name: "Tournament ranking",
     exact: true,
   });
-  await expect(rankingsTabs).toHaveCSS("overflow-x", "visible");
-  await expect(rankingsTabs).toHaveCSS("overflow-y", "visible");
-  await tournamentRanking.hover();
-  await expect(tournamentRanking).toHaveCSS("box-shadow", "none");
   await tournamentRanking.click();
-  await expect(tournamentRanking).toHaveClass("active");
-  await expect(tournamentRanking).toHaveCSS(
-    "border-bottom-color",
-    "rgb(255, 70, 85)",
-  );
+  await expect(tournamentRanking).toHaveAttribute("aria-pressed", "true");
   await expect(
     rankingsTabs.getByRole("button", { name: "Global ranking", exact: true }),
-  ).toHaveCSS("border-bottom-color", "rgba(0, 0, 0, 0)");
+  ).toHaveAttribute("aria-pressed", "false");
   await expect(
-    home.getByRole("heading", {
-      name: "Tournament standings are empty",
-      exact: true,
-    }),
+    home.getByRole("combobox", { name: "Tournament", exact: true }),
   ).toBeVisible();
   await page.screenshot({ path: info.outputPath("rankings-tabs.png") });
   await menuToggle.click();
-  await drawer.getByRole("link", { name: "Home", exact: true }).click();
+  await drawerNav.getByRole("link", { name: "Home", exact: true }).click();
   await expect(
     home.getByRole("heading", { name: homeTitle, exact: true }),
   ).toBeVisible();
-  await expect(page.locator(".search-trigger kbd")).toHaveCount(0);
   await expect(
-    page.getByRole("button", { name: "Search players and teams…" }),
+    page.getByRole("banner").getByRole("button", { name: "Search CGP" }),
   ).toBeVisible();
   const footer = page.getByRole("contentinfo");
   await expect(footer).toBeVisible();
@@ -354,8 +361,12 @@ test("shows home updates and section links, supports keyboard dialogs and has a 
   await mobileNav.getByRole("link", { name: "Rankings", exact: true }).click();
   const mobileRankingsTabs = mobilePage.getByRole("main").locator(".tabs");
   await expect(mobileRankingsTabs).toBeVisible();
-  await expect(mobileRankingsTabs).toHaveCSS("overflow-y", "visible");
-  await expect(mobileRankingsTabs).toHaveCSS("flex-wrap", "wrap");
+  await mobileRankingsTabs
+    .getByRole("button", { name: "Tournament ranking" })
+    .click();
+  await expect(
+    mobilePage.getByRole("combobox", { name: "Tournament", exact: true }),
+  ).toBeVisible();
   expect(
     await mobilePage.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -703,6 +714,7 @@ test("publishes home updates and lets administrators manage older posts with ret
   const admin = await createUser(browser, "BrowserNewsAdmin");
   const featuredTitle = "A".repeat(120);
   const secondaryTitle = "B".repeat(120);
+  const bannerUrl = "https://example.com/banner.jpg";
   const archived = Array.from({ length: 50 }, (_, index) => ({
     id: crypto.randomUUID(),
     title: index === 49 ? secondaryTitle : `Archive update ${index + 1}`,
@@ -710,6 +722,14 @@ test("publishes home updates and lets administrators manage older posts with ret
   }));
   const oldest = archived[0];
   try {
+    for (const context of [page.context(), admin.context]) {
+      await context.route(bannerUrl, (route) =>
+        route.fulfill({
+          path: "public/brand/favicon.png",
+          contentType: "image/png",
+        }),
+      );
+    }
     sql(`UPDATE users SET is_admin = 1 WHERE id = '${admin.account.id}';
       INSERT INTO posts (id, author_id, title, body, created_at, updated_at) VALUES ${archived
         .map(
@@ -754,6 +774,7 @@ test("publishes home updates and lets administrators manage older posts with ret
     await expect(save).toBeEnabled();
     await editor.getByRole("button", { name: "Remove banner" }).click();
     await expect(banner).toHaveValue("");
+    await banner.fill(bannerUrl);
     await save.click();
     await expect(
       panel.getByText("Update saved.", { exact: true }),
@@ -761,29 +782,59 @@ test("publishes home updates and lets administrators manage older posts with ret
     await expect(cards).toHaveCount(25);
 
     await page.goto("/");
-    const news = page.locator(".home-news");
-    const featuredHeading = news.getByRole("heading", {
-      name: featuredTitle,
-      exact: true,
-    });
-    const secondaryHeading = news.getByRole("heading", {
-      name: secondaryTitle,
-      exact: true,
-    });
-    await expect(featuredHeading).toBeVisible();
-    await expect(secondaryHeading).toBeVisible();
-    await expect(news.getByRole("article")).toHaveCount(4);
+    const news = page.locator("#updates");
+    const story = news.getByRole("article").first();
+    const choices = news.getByRole("list", { name: "Choose a story" }).first();
+    const latestTitles = [
+      featuredTitle,
+      secondaryTitle,
+      archived[48].title,
+      archived[47].title,
+    ];
+    for (const title of latestTitles) {
+      await choices
+        .getByRole("button", { name: new RegExp(title + "$") })
+        .click();
+      await expect(
+        story.getByRole("heading", { name: title, exact: true }),
+      ).toBeVisible();
+    }
+    await choices
+      .getByRole("button", { name: new RegExp(featuredTitle + "$") })
+      .click();
+    await expect(story.locator(`img[src="${bannerUrl}"]`)).toBeVisible();
     await expect(news.getByText(oldest.title, { exact: true })).toHaveCount(0);
     await page.screenshot({ path: info.outputPath("home-updates.png") });
     await page.setViewportSize({ width: 320, height: 740 });
     await expectNoHorizontalOverflow(
       page,
       news,
-      news.locator(".home-news-grid"),
-      featuredHeading,
-      secondaryHeading,
+      story,
+      story.getByRole("heading", { name: featuredTitle, exact: true }),
     );
     await page.screenshot({ path: info.outputPath("home-updates-mobile.png") });
+    await story.getByRole("link", { name: featuredTitle, exact: true }).click();
+    await expect(
+      page.getByRole("heading", { name: featuredTitle }),
+    ).toBeVisible();
+    await expect(page.locator(`main img[src="${bannerUrl}"]`)).toBeVisible();
+    const publicPost = `**/api/posts/${oldest.id}`;
+    await page.route(publicPost, (route) =>
+      route.fulfill({
+        status: 503,
+        json: { error: { code: "SERVICE_UNAVAILABLE" } },
+      }),
+    );
+    await page.goto(`/news/post-${oldest.id}`);
+    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(
+      page.getByRole("heading", { name: "Story not found" }),
+    ).toHaveCount(0);
+    await page.unroute(publicPost);
+    await page.getByRole("button", { name: /try again/i }).click();
+    await expect(
+      page.getByRole("heading", { name: oldest.title, exact: true }),
+    ).toBeVisible();
 
     const adminViewport = admin.page.viewportSize()!;
     await admin.page.setViewportSize({ width: 320, height: 740 });
@@ -867,9 +918,84 @@ test("publishes home updates and lets administrators manage older posts with ret
     await expect(cards).toHaveCount(50);
     await expect(loadMore).toHaveCount(0);
     await expect(oldestCard).toHaveCount(0);
+    await page.reload();
+    await expect(
+      page.getByRole("heading", { name: "Story not found" }),
+    ).toBeVisible();
   } finally {
+    sql(`DELETE FROM posts WHERE author_id = '${admin.account.id}'`);
     await admin.context.close();
   }
+});
+
+test("shows feed failures and opens a labeled sample story without reading posts", async ({
+  page,
+}) => {
+  const feedUrl = "**/api/posts";
+  await page.route(feedUrl, (route) =>
+    route.fulfill({
+      status: 503,
+      json: { error: { code: "SERVICE_UNAVAILABLE" } },
+    }),
+  );
+  await page.goto("/");
+  const news = page.locator("#updates");
+  await expect(news.getByRole("alert")).toBeVisible();
+  await page.unroute(feedUrl);
+  await news.getByRole("button", { name: /try again/i }).click();
+  await expect(
+    news.getByRole("list", { name: "Choose a story" }).first(),
+  ).toBeVisible();
+  await expect(news.getByRole("alert")).toHaveCount(0);
+
+  const postReads: string[] = [];
+  page.on("request", (request) => {
+    const path = new URL(request.url()).pathname;
+    if (path === "/api/posts" || path.startsWith("/api/posts/"))
+      postReads.push(path);
+  });
+  await page.goto("/news/winter-cup-final-four");
+  const article = page.getByRole("main");
+  await expect(article.getByRole("heading", { level: 1 })).toBeVisible();
+  await expect(
+    article.locator("header").getByText(/sample story/i),
+  ).toBeVisible();
+  expect(postReads).toEqual([]);
+});
+
+test("removes a deleted showcase team from promotions, article links and its direct profile", async ({
+  page,
+}) => {
+  const teamPath = "/teams/nova-strike";
+  await page.goto(teamPath);
+  const preview = page.getByRole("group", { name: "Preview mode" });
+  await preview.getByRole("button", { name: "Admin", exact: true }).click();
+  await page.getByRole("button", { name: "Delete team" }).click();
+  await page
+    .getByRole("dialog")
+    .getByRole("button", { name: "Delete now" })
+    .click();
+  await expect(page).toHaveURL(/\/teams$/);
+  const teamLink = page.locator(`main a[href="${teamPath}"]`);
+  const otherLink = page.locator('main a[href="/teams/crimson-wolves"]');
+  for (const path of [
+    "/teams",
+    "/",
+    "/rankings",
+    "/news/winter-cup-final-four",
+  ]) {
+    await page.goto(path);
+    await expect(otherLink.first()).toBeVisible();
+    await expect(teamLink).toHaveCount(0);
+  }
+  await page.goto(teamPath);
+  await expect(
+    page.getByRole("heading", { name: "Team not found" }),
+  ).toBeVisible();
+  await preview.getByRole("button", { name: "Reset demo data" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Nova Strike" }),
+  ).toBeVisible();
 });
 
 test("approves a new team, shows its roster to signed-in players and opens the recruitment preview", async ({
@@ -897,6 +1023,10 @@ test("approves a new team, shows its roster to signed-in players and opens the r
     });
     await create.getByLabel(/^Team name/).fill(teamName);
     await create.getByLabel(/^Tag/).fill("BRT");
+    await create
+      .getByRole("group", { name: "Game" })
+      .getByText("Valorant")
+      .click();
     await create
       .getByRole("button", { name: "Create team", exact: true })
       .click();
@@ -956,6 +1086,14 @@ test("approves a new team, shows its roster to signed-in players and opens the r
     });
     await directorySearch.fill("browser");
     await expect(directoryTeams).toHaveCount(20);
+    await directory
+      .getByRole("button", { name: "Valorant", exact: true })
+      .click();
+    await expect(directoryTeams).toHaveCount(1);
+    await expect(directoryTeams.first()).toContainText(teamName);
+    await expect(directoryTeams.first()).toContainText("Valorant");
+    await directory.getByRole("button", { name: "All", exact: true }).click();
+    await expect(directoryTeams).toHaveCount(20);
     await directoryMore.click();
     await expect(directoryTeams).toHaveCount(22);
     await expect(directoryMore).toHaveCount(0);
@@ -984,6 +1122,9 @@ test("approves a new team, shows its roster to signed-in players and opens the r
       directoryTeams.first().getByText(teamName, { exact: true }),
     );
     await directoryTeams.first().click();
+    await expect(page.locator(".team-header .game-chip")).toHaveText(
+      "Valorant",
+    );
     const teamHeading = page.getByRole("heading", {
       name: teamName,
       exact: true,
@@ -1006,11 +1147,13 @@ test("approves a new team, shows its roster to signed-in players and opens the r
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.screenshot({ path: info.outputPath("public-team.png") });
 
-    await page.goto("/");
-    const searchTrigger = page.getByRole("button", {
-      name: "Search players and teams…",
-      exact: true,
-    });
+    await page
+      .getByRole("navigation", { name: "Main navigation" })
+      .getByRole("link", { name: "Home", exact: true })
+      .click();
+    const searchTrigger = page
+      .getByRole("banner")
+      .getByRole("button", { name: "Search CGP", exact: true });
     const globalSearch = page.getByRole("dialog", {
       name: "Search CGP",
       exact: true,
@@ -1502,19 +1645,26 @@ test("shows tournament ranking controls and seeds demo data only for local admin
     });
     await page.goto("/rankings");
     await tournamentTab.click();
-    await expect(tournament).toHaveValue("");
-    await expect(tournament.locator("option")).toHaveCount(1);
+    await expect(tournament).toHaveValue("winter-cup");
+    const standings = page.getByRole("table");
     await expect(
-      page.getByRole("heading", { name: "Tournament standings are empty" }),
+      standings.getByRole("link", { name: /Nova Strike/ }),
+    ).toBeVisible();
+    await tournament.selectOption("sunday-micro");
+    await expect(
+      standings.getByRole("link", { name: /Nova Strike/ }),
+    ).toHaveCount(0);
+    await expect(
+      standings.getByRole("link", { name: /Polar Echo/ }),
     ).toBeVisible();
     await expect(seedButton).toHaveCount(0);
 
     sql(`UPDATE users SET is_admin = 1 WHERE id = '${account.id}';`);
     await page.reload();
     await tournamentTab.click();
-    await tournament.selectOption("demo-cup");
+    await tournament.selectOption("winter-cup");
     await expect(
-      page.getByRole("cell", { name: "Neon Vanguard", exact: true }),
+      standings.getByRole("link", { name: /Nova Strike/ }),
     ).toBeVisible();
     const [seedResponse] = await Promise.all([
       page.waitForResponse(

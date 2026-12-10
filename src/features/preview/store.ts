@@ -1,0 +1,123 @@
+import { useSession } from "../../app/contexts";
+import { createLocalStore } from "../../lib/local-store";
+import { findShowcaseTeam, showcaseTeams } from "../showcase/teams";
+import { showcaseMatches } from "../showcase/tournaments";
+
+export type PreviewRole = "guest" | "captain" | "admin";
+
+export const previewCaptainTeam = "nova-strike";
+
+export type ModerationStatus = "active" | "review" | "suspended";
+
+export type TeamAlert = {
+  id: string;
+  template: string;
+  message: string;
+  deadlineHours: number;
+  sentAt: string;
+  acknowledged: boolean;
+};
+
+export type TeamModeration = {
+  status: ModerationStatus;
+  deleted: boolean;
+  name?: string;
+  tag?: string;
+  alerts: TeamAlert[];
+};
+
+const emptyModeration: TeamModeration = {
+  status: "active",
+  deleted: false,
+  alerts: [],
+};
+
+export const previewRoleStore = createLocalStore<PreviewRole>(
+  "cgp.preview.role",
+  "guest",
+);
+
+export const moderationStore = createLocalStore<Record<string, TeamModeration>>(
+  "cgp.preview.moderation",
+  {},
+);
+
+export function useViewerRole(): PreviewRole {
+  const { account } = useSession();
+  const preview = previewRoleStore.use();
+  if (account?.isAdmin) return "admin";
+  return import.meta.env.DEV ? preview : "guest";
+}
+
+export function useModerationMap() {
+  return moderationStore.use();
+}
+
+export function useVisibleShowcaseTeams(ids?: string[]) {
+  const moderation = useModerationMap();
+  const teams = ids
+    ? ids.map(findShowcaseTeam).filter((team) => team !== undefined)
+    : showcaseTeams;
+  return teams.filter((team) => !moderation[team.id]?.deleted);
+}
+
+export function useVisibleShowcaseMatches() {
+  const moderation = useModerationMap();
+  return showcaseMatches.filter(
+    (match) =>
+      !moderation[match.teamA]?.deleted && !moderation[match.teamB]?.deleted,
+  );
+}
+
+export function useModeration(teamId: string): TeamModeration {
+  return useModerationMap()[teamId] ?? emptyModeration;
+}
+
+export function patchModeration(
+  teamId: string,
+  change: (current: TeamModeration) => TeamModeration,
+) {
+  moderationStore.update((map) => ({
+    ...map,
+    [teamId]: change(map[teamId] ?? emptyModeration),
+  }));
+}
+
+export function sendAlert(
+  teamId: string,
+  alert: Pick<TeamAlert, "template" | "message" | "deadlineHours">,
+) {
+  patchModeration(teamId, (current) => ({
+    ...current,
+    alerts: [
+      {
+        ...alert,
+        id: crypto.randomUUID(),
+        sentAt: new Date().toISOString(),
+        acknowledged: false,
+      },
+      ...current.alerts,
+    ],
+  }));
+}
+
+export function acknowledgeAlert(teamId: string, alertId: string) {
+  patchModeration(teamId, (current) => ({
+    ...current,
+    alerts: current.alerts.map((alert) =>
+      alert.id === alertId ? { ...alert, acknowledged: true } : alert,
+    ),
+  }));
+}
+
+export function resetPreview() {
+  moderationStore.clear();
+  previewRoleStore.set("guest");
+}
+
+export function useIsTeamCaptain(teamId: string, captainId?: string | null) {
+  const { account } = useSession();
+  const role = useViewerRole();
+  if (account && captainId && account.id === captainId) return true;
+  return role === "captain" && teamId === previewCaptainTeam;
+}

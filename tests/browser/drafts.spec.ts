@@ -23,12 +23,14 @@ test("resumes a guest team draft after signup and a recruitment draft after sign
   const team = page.getByRole("dialog", { name: "Create team" });
   await team.getByLabel(/^Team name/).fill("Draft Roster");
   await team.getByLabel(/^Tag/).fill("DRFT");
+  await team.getByRole("group", { name: "Game" }).getByText("Valorant").click();
   await team.getByRole("button", { name: "Create team" }).click();
   await expect(page).toHaveURL(/\/register\?next=\/teams$/);
   await register(page, username, password);
   await expect(page).toHaveURL(/\/teams$/);
   await expect(team.getByLabel(/^Team name/)).toHaveValue("Draft Roster");
   await expect(team.getByLabel(/^Tag/)).toHaveValue("DRFT");
+  await expect(team.getByRole("radio", { name: "Valorant" })).toBeChecked();
   await team.getByRole("button", { name: "Create team" }).click();
   await expect(
     page.getByRole("heading", { name: "Draft Roster" }),
@@ -45,6 +47,11 @@ test("resumes a guest team draft after signup and a recruitment draft after sign
   const listing = page.getByRole("dialog", { name: "Create listing" });
   const description = "Available for weekend practices.";
   await listing.getByLabel("Listing type").selectOption("team");
+  await listing.getByLabel(/^Headline/).fill("Weekend roster");
+  await listing
+    .getByRole("group", { name: "Game" })
+    .getByText("Valorant")
+    .click();
   await listing.getByLabel("Role").selectOption("support");
   await listing.getByLabel("Level").fill("7");
   await listing.getByLabel("Description").fill(description);
@@ -60,6 +67,8 @@ test("resumes a guest team draft after signup and a recruitment draft after sign
   await page.getByRole("button", { name: "Sign in" }).click();
   await expect(page).toHaveURL(/\/recruitment$/);
   await expect(listing.getByLabel("Listing type")).toHaveValue("team");
+  await expect(listing.getByLabel(/^Headline/)).toHaveValue("Weekend roster");
+  await expect(listing.getByRole("radio", { name: "Valorant" })).toBeChecked();
   await expect(listing.getByLabel("Role")).toHaveValue("support");
   await expect(listing.getByLabel("Level")).toHaveValue("7");
   await expect(listing.getByLabel("Description")).toHaveValue(description);

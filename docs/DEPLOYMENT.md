@@ -87,6 +87,10 @@ The Worker preceding team moderation serves team records to guests without check
 
 Once moderated submissions exist, use a rollback version that enforces the same visibility rules on search, directory and roster reads and records team decisions in the audit log. If no compatible version is available, keep traffic paused while repairing the Worker. Restoring an earlier database snapshot can discard submissions and moderation history written after that snapshot.
 
+### Team games
+
+Apply migration `0012_team_game.sql` before publishing a Worker that reads team games. It adds a nullable column and preserves existing teams with an unknown game. Publish the matching interface and Worker together so the creation form and moderation queue send the selected game.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

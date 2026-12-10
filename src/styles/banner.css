@@ -1,0 +1,120 @@
+.page-banner {
+  --banner-tone: var(--cgp-red);
+  position: relative;
+  display: grid;
+  gap: var(--cgp-space-5);
+  overflow: hidden;
+  padding: clamp(20px, 3.4vw, 38px);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-lg);
+  background: var(--cgp-gradient-panel);
+  box-shadow: var(--cgp-shadow-2);
+  isolation: isolate;
+}
+
+.page-banner-cyan {
+  --banner-tone: var(--cgp-cyan);
+}
+.page-banner-violet {
+  --banner-tone: var(--cgp-violet);
+}
+.page-banner-gold {
+  --banner-tone: var(--cgp-gold);
+}
+.page-banner-green {
+  --banner-tone: var(--cgp-green);
+}
+
+.page-banner::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  width: 4px;
+  background: var(--banner-tone);
+  box-shadow: 0 0 22px var(--banner-tone);
+  z-index: 1;
+}
+
+.page-banner-main {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--cgp-space-5);
+  z-index: 1;
+}
+
+.page-banner-copy {
+  display: grid;
+  gap: var(--cgp-space-2);
+  min-width: 0;
+  max-width: 62ch;
+}
+
+.page-banner-eyebrow {
+  color: var(--banner-tone);
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--cgp-track-wide);
+  text-transform: uppercase;
+}
+
+.page-banner h1 {
+  font-size: clamp(28px, 4vw, 44px);
+  letter-spacing: var(--cgp-track-tight);
+  line-height: 1.05;
+}
+
+.page-banner p {
+  color: var(--cgp-text-soft);
+  font-size: var(--cgp-text-md);
+}
+
+.page-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cgp-space-3);
+  margin-block-start: var(--cgp-space-2);
+}
+
+.page-banner-stats {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+  gap: 1px;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-md);
+  background: var(--cgp-line);
+}
+
+.page-banner-stats > div {
+  display: grid;
+  gap: 2px;
+  padding: var(--cgp-space-3) var(--cgp-space-4);
+  background: #070c13d9;
+}
+
+.page-banner-stats dt {
+  color: var(--cgp-text-mute);
+  font-size: var(--cgp-text-xs);
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+.page-banner-stats dd {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--cgp-text-xl);
+  font-weight: 700;
+}
+
+@media (max-width: 640px) {
+  .page-banner-main {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+}

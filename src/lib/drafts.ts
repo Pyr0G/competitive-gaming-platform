@@ -33,11 +33,14 @@ export function changeDraftAccount(
 export type TeamDraft = {
   name: string;
   tag: string;
+  game?: "cs2" | "valorant";
   iconUrl: string;
   iconPixels?: string | null;
 };
 export type RecruitDraft = {
   type: string;
+  title?: string;
+  game?: "cs2" | "valorant";
   role: string;
   level: string;
   description: string;
@@ -72,6 +75,9 @@ export function readTeamDraft(accountId?: string): TeamDraft | null {
     if (
       typeof parsed?.name === "string" &&
       typeof parsed?.tag === "string" &&
+      (parsed.game === undefined ||
+        parsed.game === "cs2" ||
+        parsed.game === "valorant") &&
       typeof parsed?.iconUrl === "string" &&
       (parsed.iconPixels == null ||
         (typeof parsed.iconPixels === "string" &&
@@ -99,6 +105,11 @@ export function readRecruitDraft(accountId?: string): RecruitDraft | null {
     const parsed = JSON.parse(raw) as RecruitDraft;
     if (
       typeof parsed?.type === "string" &&
+      (parsed.title === undefined ||
+        (typeof parsed.title === "string" && parsed.title.length <= 80)) &&
+      (parsed.game === undefined ||
+        parsed.game === "cs2" ||
+        parsed.game === "valorant") &&
       typeof parsed?.role === "string" &&
       typeof parsed?.level === "string" &&
       typeof parsed?.description === "string"

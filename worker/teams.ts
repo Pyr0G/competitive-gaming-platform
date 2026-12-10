@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
+import { teamGames, type Game } from "../shared/contracts";
 import type {
   TeamDetails,
   TeamMember,
@@ -26,6 +27,7 @@ interface TeamRow {
   id: string;
   name: string;
   tag: string;
+  game: Game | null;
   status: "pending" | "approved" | "rejected";
   icon_pixels: string | null;
   captain_id: string | null;
@@ -62,6 +64,7 @@ const createSchema = z
   .object({
     name: nameSchema,
     tag: tagSchema,
+    game: z.enum(teamGames).nullish(),
     iconPixels: z.string().refine(validTeamIcon).nullable().default(null),
   })
   .strict();
@@ -69,7 +72,7 @@ const cursorSchema = z
   .object({ createdAt: z.string().datetime({ precision: 3 }), id: z.uuid() })
   .strict();
 
-const teamSql = `SELECT teams.id, teams.name, teams.tag, teams.status, teams.icon_pixels,
+const teamSql = `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels,
   captain.id AS captain_id, captain.username AS captain_username,
   (SELECT COUNT(*) FROM team_members JOIN users AS roster_user ON roster_user.id = team_members.user_id
    WHERE team_members.team_id = teams.id AND roster_user.banned_at IS NULL) AS member_count, teams.created_at
@@ -82,6 +85,7 @@ function toTeam(row: TeamRow): TeamSummary {
     id: row.id,
     name: row.name,
     tag: row.tag,
+    game: row.game,
     status: row.status,
     iconPixels: row.icon_pixels,
     captainId: row.captain_id,
@@ -101,7 +105,7 @@ export async function listTeams(
   db: D1Database,
   query: string,
   encodedCursor?: string,
-  options?: { captainId?: string; pendingOnly?: boolean },
+  options?: { captainId?: string; pendingOnly?: boolean; game?: Game },
 ): Promise<TeamsResponse> {
   const cursor = decodeCursor(encodedCursor, cursorSchema);
   const conditions: string[] = [];
@@ -113,6 +117,10 @@ export async function listTeams(
     bindings.push(options.captainId);
   } else {
     conditions.push("teams.status = 'approved'");
+  }
+  if (options?.game) {
+    conditions.push("teams.game = ?");
+    bindings.push(options.game);
   }
   if (query) {
     conditions.push(
@@ -147,9 +155,12 @@ teamsRouter.get("/teams", async (c) => {
   if (!account) fail(401, "UNAUTHENTICATED");
   await throttle(c, `teams:${account.id}`, 60, 60);
   const query = parseSearchQuery(c.req.query("q") ?? "", true);
+  const game = z.enum(teamGames).optional().safeParse(c.req.query("game"));
+  if (!game.success) fail(400, "INVALID_INPUT");
   return c.json(
     await listTeams(c.env.DB, query, c.req.query("cursor"), {
       captainId: account.id,
+      game: game.data,
     }),
   );
 });
@@ -201,14 +212,15 @@ teamsRouter.post("/teams", requireAuth, csrfGuard, async (c) => {
   try {
     const results = await c.env.DB.batch([
       c.env.DB.prepare(
-        `INSERT INTO teams (id, name, name_key, tag, tag_key, captain_id, status, icon_pixels)
-         SELECT ?, ?, ?, ?, ?, users.id, 'pending', ? ${activeSessionSql}`,
+        `INSERT INTO teams (id, name, name_key, tag, tag_key, game, captain_id, status, icon_pixels)
+         SELECT ?, ?, ?, ?, ?, ?, users.id, 'pending', ? ${activeSessionSql}`,
       ).bind(
         id,
         body.name,
         body.name.toLowerCase(),
         body.tag,
         body.tag.toLowerCase(),
+        body.game ?? null,
         body.iconPixels,
         account.id,
         c.get("session").token_hash,
@@ -240,7 +252,7 @@ teamsRouter.post("/teams/:id/resubmit", requireAuth, csrfGuard, async (c) => {
   const body = await readJson(c, createSchema);
   try {
     const result = await c.env.DB.prepare(
-      `UPDATE teams SET name = ?, name_key = ?, tag = ?, tag_key = ?, icon_pixels = ?, status = 'pending'
+      `UPDATE teams SET name = ?, name_key = ?, tag = ?, tag_key = ?, game = COALESCE(?, game), icon_pixels = ?, status = 'pending'
        WHERE id = ? AND captain_id = ? AND status = 'rejected'
          AND EXISTS (SELECT 1 ${activeSessionSql})`,
     )
@@ -249,6 +261,7 @@ teamsRouter.post("/teams/:id/resubmit", requireAuth, csrfGuard, async (c) => {
         body.name.toLowerCase(),
         body.tag,
         body.tag.toLowerCase(),
+        body.game ?? null,
         body.iconPixels,
         parsed.data,
         account.id,
@@ -297,27 +310,32 @@ teamsRouter.post(
     const reviewed = await readJson(c, createSchema);
     const db = c.env.DB;
     const [result] = await db.batch([
-      db.prepare(
-        `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending'
-           AND name = ? AND tag = ? AND icon_pixels IS ?
+      db
+        .prepare(
+          `UPDATE teams SET status = ? WHERE id = ? AND status = 'pending'
+           AND name = ? AND tag = ? AND game IS ? AND icon_pixels IS ?
            AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)`,
-      ).bind(
-        decision === "approve" ? "approved" : "rejected",
-        parsed.data,
-        reviewed.name,
-        reviewed.tag,
-        reviewed.iconPixels,
-        account.id,
-        c.get("session").token_hash,
-      ),
-      db.prepare(
-        `INSERT INTO admin_actions(actor_id, team_id, team_name, team_tag, action)
+        )
+        .bind(
+          decision === "approve" ? "approved" : "rejected",
+          parsed.data,
+          reviewed.name,
+          reviewed.tag,
+          reviewed.game ?? null,
+          reviewed.iconPixels,
+          account.id,
+          c.get("session").token_hash,
+        ),
+      db
+        .prepare(
+          `INSERT INTO admin_actions(actor_id, team_id, team_name, team_tag, action)
          SELECT ?, id, name, tag, ? FROM teams WHERE id = ? AND changes() = 1`,
-      ).bind(
-        account.id,
-        decision === "approve" ? "approve_team" : "reject_team",
-        parsed.data,
-      ),
+        )
+        .bind(
+          account.id,
+          decision === "approve" ? "approve_team" : "reject_team",
+          parsed.data,
+        ),
     ]);
     if (!result.meta.changes) fail(409, "CONFLICT");
     if (decision === "reject") return c.json({ ok: true });

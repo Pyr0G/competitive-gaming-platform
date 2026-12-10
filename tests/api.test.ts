@@ -1331,6 +1331,9 @@ describe("home posts and teams", () => {
     const feed = (await (await request("/posts")).json()) as PostsResponse;
     expect(feed.posts.map((item) => item.id)).toContain(post.id);
     expect(feed.posts[0]?.bannerUrl).toBe("https://example.com/banner.jpg");
+    const detail = await request(`/posts/${post.id}`);
+    expect(detail.status).toBe(200);
+    expect(await detail.json()).toEqual({ post });
     for (const bannerUrl of [
       "http://example.com/insecure.jpg",
       "https://user@example.com/banner.jpg",
@@ -1477,6 +1480,9 @@ describe("home posts and teams", () => {
     ).toBe(400);
 
     const oldest = third.posts.at(-1)!;
+    const archived = await request(`/posts/${oldest.id}`);
+    expect(archived.status).toBe(200);
+    expect(await archived.json()).toEqual({ post: oldest });
     const updated = await request(
       `/admin/posts/${oldest.id}`,
       "PATCH",
@@ -1490,6 +1496,9 @@ describe("home posts and teams", () => {
     expect((await page(second.nextCursor)).posts.at(-1)?.title).toBe(
       "Edited archive update",
     );
+    expect(await (await request(`/posts/${oldest.id}`)).json()).toMatchObject({
+      post: { id: oldest.id, title: "Edited archive update" },
+    });
     expect(
       (await request(`/admin/posts/${oldest.id}`, "DELETE", undefined, admin))
         .status,
@@ -1497,6 +1506,11 @@ describe("home posts and teams", () => {
     expect(
       (await page(second.nextCursor)).posts.map((post) => post.id),
     ).toEqual(ids.slice(50, -1));
+    for (const id of [oldest.id, "invalid"]) {
+      const missing = await request(`/posts/${id}`);
+      expect(missing.status).toBe(404);
+      expect(await missing.json()).toEqual({ error: { code: "NOT_FOUND" } });
+    }
   });
 
   it("keeps separate request counters for public visitors and signed-in readers", async () => {
@@ -1547,6 +1561,14 @@ describe("home posts and teams", () => {
       expect(await count(`${key}:${visitors[1]}`)).toBe(1);
       expect(await count(`${key}:${captain.account.id}`)).toBe(1);
     }
+    const missingPost = await request(
+      `/posts/${crypto.randomUUID()}`,
+      "GET",
+      undefined,
+      captain,
+    );
+    expect(missingPost.status).toBe(404);
+    expect(await count(`posts:${captain.account.id}`)).toBe(2);
     for (const { path, key } of privatePaths) {
       expect((await request(path)).status).toBe(401);
       expect((await request(path, "GET", undefined, captain)).status).toBe(200);
@@ -1702,6 +1724,7 @@ describe("home posts and teams", () => {
       "captainId",
       "captainUsername",
       "createdAt",
+      "game",
       "iconPixels",
       "id",
       "memberCount",

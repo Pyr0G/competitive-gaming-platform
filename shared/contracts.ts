@@ -181,16 +181,23 @@ export interface PostsResponse {
   posts: Post[];
 }
 
+export interface PostResponse {
+  post: Post;
+}
+
 export interface AdminPostsResponse extends PostsResponse {
   nextCursor: string | null;
 }
 
 export type TeamStatus = "pending" | "approved" | "rejected";
+export const teamGames = ["cs2", "valorant"] as const;
+export type Game = (typeof teamGames)[number];
 
 export interface TeamSummary {
   id: string;
   name: string;
   tag: string;
+  game: Game | null;
   status: TeamStatus;
   iconPixels: string | null;
   captainId: string | null;

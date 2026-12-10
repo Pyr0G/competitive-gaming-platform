@@ -1,40 +1,85 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { Plus, Search, Users, X } from "lucide-react";
 import {
   maxSearchLength,
   minSearchLength,
   normalizeSearchQuery,
-  type TeamDetails,
+  teamGames,
   type TeamSummary,
   type TeamsResponse,
 } from "../../../shared/contracts";
-import { json, RequestError } from "../../lib/api";
-import { postBannerUrl } from "../../../shared/post-banner";
-import { TeamIcon } from "./team-icon";
-import { snapshotTeamIcon } from "./icon-snapshot";
-import { clearTeamDraft, readTeamDraft, saveTeamDraft } from "../../lib/drafts";
-import { useLocale } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import {
-  Alert,
-  Avatar,
-  Dialog,
-  Loading,
-  PageHeading,
-  useAction,
-} from "../../components/ui";
+import { TeamCrest } from "../../components/art/TeamCrest";
+import { PageBanner } from "../../components/esports/PageBanner";
+import { Alert, Loading, useAction } from "../../components/ui";
+import { useLocale } from "../../i18n";
+import { RequestError } from "../../lib/api";
+import { clearTeamDraft, readTeamDraft } from "../../lib/drafts";
+import { useVisibleShowcaseTeams } from "../preview/store";
+import { gameLabels, type Game } from "../showcase";
+import { CreateTeamDialog } from "./CreateTeamDialog";
+import { TeamCard } from "./TeamCard";
+import { TeamIcon } from "./team-icon";
 
-function teamListPath(query: string, cursor?: string): string {
+export { TeamPage } from "./TeamProfile";
+
+function teamListPath(
+  query: string,
+  game: Game | "all",
+  cursor?: string,
+): string {
   const params = new URLSearchParams();
   if (query) params.set("q", query);
+  if (game !== "all") params.set("game", game);
   if (cursor) params.set("cursor", cursor);
   const search = params.toString();
   return search ? `/teams?${search}` : "/teams";
 }
 
-export function TeamsPage() {
+function RealTeamCard({ team }: { team: TeamSummary }) {
   const { t, date } = useLocale();
+  return (
+    <Link to={`/teams/${team.id}`} className="team-card cgp-lift">
+      <div className="team-card-head">
+        {team.iconPixels ? (
+          <TeamIcon pixels={team.iconPixels} />
+        ) : (
+          <TeamCrest name={team.name} tag={team.tag} size={64} />
+        )}
+        <div>
+          <strong>
+            {team.name}
+            {team.status !== "approved" &&
+              ` · ${t(team.status === "pending" ? "teams.pending" : "teams.rejected")}`}
+          </strong>
+          <small>
+            <span>{team.tag}</span>
+            {team.game ? ` · ${gameLabels[team.game]}` : ""}
+          </small>
+        </div>
+      </div>
+      <div className="team-card-foot">
+        <span className="roster-pips" aria-hidden="true">
+          {Array.from({ length: Math.min(team.memberCount, 5) }, (_, index) => (
+            <i key={index} />
+          ))}
+        </span>
+        <small className="muted">
+          {team.captainUsername === null
+            ? t("teams.captainUnavailable")
+            : t("teams.captain", { name: team.captainUsername })}
+          {" · "}
+          {t("teams.members", { count: team.memberCount })} ·{" "}
+          {date(team.createdAt)}
+        </small>
+      </div>
+    </Link>
+  );
+}
+
+export function TeamsPage() {
+  const { t } = useLocale();
   const { request, account } = useSession();
   const [query, setQuery] = useState("");
   const [teams, setTeams] = useState<TeamSummary[]>([]);
@@ -44,14 +89,19 @@ export function TeamsPage() {
   const [createOpen, setCreateOpen] = useState(() =>
     Boolean(account && readTeamDraft(account.id)),
   );
+  const [game, setGame] = useState<Game | "all">("all");
+  const [recruiting, setRecruiting] = useState(false);
   const queryEpoch = useRef(0);
   const more = useAction();
+  const visibleDemo = useVisibleShowcaseTeams();
   const term = normalizeSearchQuery(query);
   const shortQuery = term.length > 0 && [...term].length < minSearchLength;
-  function changeQuery(value: string) {
+  function changeFilters(value: string, nextGame: Game | "all") {
+    if (value === query && nextGame === game) return;
     queryEpoch.current++;
     const next = normalizeSearchQuery(value);
     setQuery(value);
+    setGame(nextGame);
     setTeams([]);
     setCursor(null);
     setError("");
@@ -69,7 +119,7 @@ export function TeamsPage() {
       return () => controller.abort();
     const timer = setTimeout(
       () => {
-        request<TeamsResponse>(teamListPath(query.trim()), {
+        request<TeamsResponse>(teamListPath(query.trim(), game), {
           signal: controller.signal,
         })
           .then((result) => {
@@ -93,14 +143,14 @@ export function TeamsPage() {
       controller.abort();
       clearTimeout(timer);
     };
-  }, [query, request, account]);
+  }, [query, game, request, account]);
   function loadMore() {
     if (!cursor) return;
     const currentEpoch = queryEpoch.current;
     void more.run(async () => {
       try {
         const result = await request<TeamsResponse>(
-          teamListPath(query.trim(), cursor),
+          teamListPath(query.trim(), game, cursor),
         );
         if (currentEpoch !== queryEpoch.current) return;
         setTeams((current) => [...current, ...result.teams]);
@@ -110,391 +160,152 @@ export function TeamsPage() {
       }
     });
   }
-  function openCreate() {
-    setCreateOpen(true);
+  function closeCreate() {
+    clearTeamDraft(account?.id);
+    setCreateOpen(false);
   }
+  const needle = query.trim().toLowerCase();
+  const demo = visibleDemo.filter(
+    (team) =>
+      (game === "all" || team.game === game) &&
+      (!recruiting || team.recruiting) &&
+      (!needle ||
+        team.name.toLowerCase().includes(needle) ||
+        team.tag.toLowerCase().includes(needle)),
+  );
+  const total = teams.length + visibleDemo.length;
   return (
-    <div className="page-container section-page">
-      <PageHeading eyebrow="nav.teams" title="teams.title" />
-      <div className="section-toolbar">
-        <p className="muted">{t("teams.help")}</p>
-        <div className="button-row">
-          {account?.isAdmin && (
-            <Link to="/admin" className="button button-secondary">
-              {t("admin.openPanel")}
-            </Link>
-          )}
-          <button className="button" onClick={openCreate}>
-            <Plus size={17} />
-            {t("teams.create")}
-          </button>
-        </div>
-      </div>
-      <section className="panel">
-        {!account ? (
-          <div className="empty-state compact">
-            <Users size={28} />
-            <h3>{t("teams.loginRequired")}</h3>
-            <p>{t("teams.loginRequiredHelp")}</p>
-            <button className="button" onClick={openCreate}>
+    <div className="page-container section-page teams-page">
+      <PageBanner
+        eyebrow={t("nav.teams")}
+        title={t("teams.title")}
+        description={t("teams.help")}
+        icon="teams"
+        tone="cyan"
+        backdrop="hex"
+        stats={[
+          { label: t("teams.statTeams"), value: String(total) },
+          {
+            label: t("teams.statRecruiting"),
+            value: String(visibleDemo.filter((item) => item.recruiting).length),
+          },
+          { label: t("teams.statGames"), value: "2" },
+        ]}
+        actions={
+          <div className="section-toolbar">
+            {account?.isAdmin && (
+              <Link to="/admin" className="button button-secondary">
+                {t("admin.openPanel")}
+              </Link>
+            )}
+            <button className="button" onClick={() => setCreateOpen(true)}>
               <Plus size={17} />
               {t("teams.create")}
             </button>
           </div>
-        ) : (
-          <>
-            <div className="input-with-icon team-search">
-              <Search size={18} />
-              <input
-                value={query}
-                onChange={(event) => changeQuery(event.target.value)}
-                maxLength={maxSearchLength}
-                placeholder={t("teams.search")}
-                aria-label={t("teams.search")}
-              />
-              {query && (
-                <button
-                  className="icon-button"
-                  onClick={() => changeQuery("")}
-                  aria-label={t("search.clear")}
-                >
-                  <X size={16} />
-                </button>
-              )}
-            </div>
-            {shortQuery ? (
-              <div className="empty-state compact">
-                <Search size={28} />
-                <p>{t("search.minimum")}</p>
-              </div>
-            ) : loading ? (
-              <Loading />
-            ) : error ? (
-              <Alert code={error} />
-            ) : teams.length ? (
-              <div className="entity-list">
-                {teams.map((team) => (
-                  <Link
-                    to={`/teams/${team.id}`}
-                    className="entity-card"
-                    key={team.id}
-                  >
-                    <TeamIcon pixels={team.iconPixels} tag={team.tag} />
-                    <div>
-                      <strong>
-                        {team.name}
-                        {team.status === "pending"
-                          ? ` · ${t("teams.pending")}`
-                          : team.status === "rejected"
-                            ? ` · ${t("teams.rejected")}`
-                            : ""}
-                      </strong>
-                      <small>
-                        {team.captainUsername === null
-                          ? t("teams.captainUnavailable")
-                          : t("teams.captain", {
-                              name: team.captainUsername,
-                            })}{" "}
-                        · {t("teams.members", { count: team.memberCount })} ·{" "}
-                        {date(team.createdAt)}
-                      </small>
-                    </div>
-                  </Link>
-                ))}
-              </div>
-            ) : term ? (
-              <div className="empty-state compact">
-                <Users size={28} />
-                <h3>{t("teams.noMatches")}</h3>
-              </div>
-            ) : (
-              <div className="empty-state compact">
-                <Users size={28} />
-                <h3>{t("teams.empty")}</h3>
-                <p>{t("teams.emptyHelp")}</p>
-                <button className="button" onClick={openCreate}>
-                  <Plus size={17} />
-                  {t("teams.create")}
-                </button>
-              </div>
-            )}
-            {cursor && (
-              <button
-                className="button button-secondary load-more"
-                disabled={more.busy}
-                onClick={loadMore}
-              >
-                {t("common.more")}
-              </button>
-            )}
-            <Alert code={more.error} />
-          </>
-        )}
-      </section>
-      {createOpen && (
-        <CreateTeamDialog
-          close={() => {
-            clearTeamDraft(account?.id);
-            setCreateOpen(false);
-          }}
-        />
-      )}
-    </div>
-  );
-}
-
-function CreateTeamDialog({
-  close,
-  rejected,
-  onResubmit,
-}: {
-  close: () => void;
-  rejected?: TeamDetails;
-  onResubmit?: (team: TeamDetails) => void;
-}) {
-  const { t } = useLocale();
-  const { request, account, captureSession } = useSession();
-  const navigate = useNavigate();
-  const draft = rejected ? null : readTeamDraft(account?.id);
-  const [name, setName] = useState(rejected?.name ?? draft?.name ?? "");
-  const [tag, setTag] = useState(rejected?.tag ?? draft?.tag ?? "");
-  const [iconUrl, setIconUrl] = useState(draft?.iconUrl ?? "");
-  const [file, setFile] = useState<File | null>(null);
-  const [storedIcon, setStoredIcon] = useState(
-    rejected?.iconPixels ?? draft?.iconPixels ?? null,
-  );
-  const action = useAction();
-  const pendingSubmission = useRef<AbortController | null>(null);
-  useEffect(() => () => pendingSubmission.current?.abort(), []);
-  function dismiss() {
-    pendingSubmission.current?.abort();
-    close();
-  }
-  const iconReady = !iconUrl.trim() || Boolean(postBannerUrl(iconUrl));
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (!iconReady) return;
-    void action.run(async () => {
-      const controller = new AbortController();
-      pendingSubmission.current = controller;
-      const isCurrentSession = captureSession();
-      const iconPixels =
-        file || iconUrl.trim()
-          ? await snapshotTeamIcon(file, iconUrl, controller.signal)
-          : storedIcon;
-      if (controller.signal.aborted || !isCurrentSession()) return;
-      if (!account) {
-        if (!saveTeamDraft({ name, tag, iconUrl: "", iconPixels })) {
-          action.setError("draft_storage");
-          return;
         }
-        navigate("/register?next=/teams");
-        return;
-      }
-      const payload = {
-        ...json("POST", { name, tag, iconPixels }),
-        signal: controller.signal,
-      };
-      if (rejected) {
-        const { team } = await request<{ team: TeamSummary }>(
-          `/teams/${rejected.id}/resubmit`,
-          payload,
-        );
-        onResubmit?.({ ...rejected, ...team });
-        close();
-        return;
-      }
-      const result = await request<{ team: TeamSummary }>("/teams", payload);
-      close();
-      navigate(`/teams/${result.team.id}`);
-    });
-  }
-  return (
-    <Dialog
-      title={t(rejected ? "teams.resubmit" : "teams.create")}
-      close={dismiss}
-    >
-      <form className="form-stack" onSubmit={submit}>
-        <label>
-          {t("teams.name")}
+      />
+      <div className="filter-strip">
+        <div className="input-with-icon team-search">
+          <Search size={18} />
           <input
-            required
-            minLength={3}
-            maxLength={32}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
+            value={query}
+            onChange={(event) => changeFilters(event.target.value, game)}
+            maxLength={maxSearchLength}
+            placeholder={t("teams.search")}
+            aria-label={t("teams.search")}
           />
-          <small>{t("teams.nameHelp")}</small>
-        </label>
-        <label>
-          {t("teams.tag")}
-          <input
-            required
-            minLength={2}
-            maxLength={5}
-            value={tag}
-            onChange={(event) => setTag(event.target.value.toUpperCase())}
-          />
-          <small>{t("teams.tagHelp")}</small>
-        </label>
-        {storedIcon && !file && !iconUrl && (
-          <div className="button-row">
-            <TeamIcon pixels={storedIcon} />
+          {query && (
             <button
-              type="button"
-              className="button button-secondary"
-              onClick={() => setStoredIcon(null)}
+              className="icon-button"
+              onClick={() => changeFilters("", game)}
+              aria-label={t("search.clear")}
             >
-              {t("teams.removeIcon")}
+              <X size={16} />
             </button>
-          </div>
-        )}
-        <label>
-          {t("teams.iconFile")}
-          <input
-            type="file"
-            accept="image/png,image/jpeg,image/webp"
-            disabled={Boolean(iconUrl)}
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          />
-        </label>
-        <label>
-          {t("teams.iconUrl")}
-          <input
-            type="url"
-            inputMode="url"
-            maxLength={500}
-            placeholder="https://"
-            value={iconUrl}
-            disabled={Boolean(file)}
-            onChange={(event) => setIconUrl(event.target.value)}
-          />
-          <small>{t("teams.iconHelp")}</small>
-        </label>
-        <Alert code={action.error} />
-        <button className="button" disabled={action.busy || !iconReady}>
-          {t(
-            action.busy
-              ? "common.saving"
-              : rejected
-                ? "teams.resubmit"
-                : "teams.create",
           )}
-        </button>
-      </form>
-    </Dialog>
-  );
-}
-
-export function TeamPage() {
-  const { id } = useParams();
-  const { t, date } = useLocale();
-  const { request, account } = useSession();
-  const [team, setTeam] = useState<TeamDetails | null>(null);
-  const [editing, setEditing] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (!account) return;
-    const controller = new AbortController();
-    request<{ team: TeamDetails }>(`/teams/${encodeURIComponent(id || "")}`, {
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (!controller.signal.aborted) setTeam(result.team);
-      })
-      .catch((failure) => {
-        if (!controller.signal.aborted)
-          setError(failure instanceof RequestError ? failure.code : "generic");
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-    return () => controller.abort();
-  }, [id, request, account]);
-  if (!account)
-    return (
-      <div className="empty-state">
-        <Users size={32} />
-        <h1>{t("teams.loginRequired")}</h1>
-        <p>{t("teams.loginRequiredHelp")}</p>
-        <Link to="/login" className="button">
-          {t("auth.login")}
-        </Link>
-      </div>
-    );
-  if (loading) return <Loading />;
-  if (!team)
-    return (
-      <div className="empty-state">
-        <Users size={32} />
-        <h1>{t("teams.notFound")}</h1>
-        <Alert code={error} />
-        <Link to="/teams" className="button button-secondary">
-          {t("nav.teams")}
-        </Link>
-      </div>
-    );
-  return (
-    <div className="page-container section-page">
-      <section className="panel">
-        <div className="team-header">
-          <TeamIcon pixels={team.iconPixels} tag={team.tag} />
-          <div>
-            <h1>{team.name}</h1>
-            <p className="muted">
-              {team.captainUsername === null
-                ? t("teams.captainUnavailable")
-                : t("teams.captain", { name: team.captainUsername })}{" "}
-              · {t("teams.created", { date: date(team.createdAt) })}
-            </p>
-          </div>
         </div>
-        {team.status !== "approved" && (
-          <p>
-            {t(team.status === "pending" ? "teams.pending" : "teams.rejected")}
-          </p>
-        )}
-        {team.status === "rejected" && account.id === team.captainId && (
-          <button className="button" onClick={() => setEditing(true)}>
-            {t("teams.resubmit")}
-          </button>
-        )}
-        {editing && (
-          <CreateTeamDialog
-            rejected={team}
-            close={() => setEditing(false)}
-            onResubmit={setTeam}
-          />
-        )}
-        <h2>{t("teams.roster")}</h2>
-        {team.members.length > 0 ? (
-          <div className="entity-list">
-            {team.members.map((member) => (
-              <Link
-                to={`/players/${member.id}`}
-                className="entity-card"
-                key={member.id}
-              >
-                <Avatar name={member.username} />
-                <div>
-                  <strong>{member.username}</strong>
-                  <small>
-                    {t(
-                      member.role === "captain"
-                        ? "teams.roleCaptain"
-                        : "teams.roleMember",
-                    )}{" "}
-                    · {date(member.joinedAt)}
-                  </small>
-                </div>
-              </Link>
+        <div className="chip-group" role="group" aria-label={t("funnel.game")}>
+          {(["all", ...teamGames] as const).map((item) => (
+            <button
+              key={item}
+              className={`chip${game === item ? " is-active" : ""}`}
+              aria-pressed={game === item}
+              onClick={() => changeFilters(query, item)}
+            >
+              {item === "all" ? t("filters.all") : gameLabels[item]}
+            </button>
+          ))}
+        </div>
+      </div>
+      {!account ? (
+        <div className="empty-state compact">
+          <Users size={28} />
+          <h2>{t("teams.loginRequired")}</h2>
+          <p>{t("teams.loginRequiredHelp")}</p>
+          <Link to="/login?next=/teams" className="button">
+            {t("auth.login")}
+          </Link>
+        </div>
+      ) : shortQuery ? null : loading ? (
+        <Loading />
+      ) : error ? (
+        <Alert code={error} />
+      ) : teams.length > 0 ? (
+        <section className="home-block">
+          <h2 className="section-title">{t("teams.registered")}</h2>
+          <div className="entity-list card-grid cgp-stagger">
+            {teams.map((team) => (
+              <RealTeamCard team={team} key={team.id} />
             ))}
           </div>
-        ) : (
-          <p className="muted">{t("teams.rosterEmpty")}</p>
-        )}
-      </section>
+          {cursor && (
+            <button
+              className="button button-secondary load-more"
+              disabled={more.busy}
+              onClick={loadMore}
+            >
+              {t("common.more")}
+            </button>
+          )}
+          <Alert code={more.error} />
+        </section>
+      ) : !term && game === "all" ? (
+        <div className="empty-state compact">
+          <Users size={28} />
+          <h3>{t("teams.empty")}</h3>
+          <p>{t("teams.emptyHelp")}</p>
+        </div>
+      ) : null}
+      {shortQuery ? (
+        <p className="muted">{t("search.minimum")}</p>
+      ) : (
+        <section className="home-block">
+          <h2 className="section-title">
+            {t("teams.showcase")}
+            <span className="demo-chip">{t("demo.badge")}</span>
+          </h2>
+          <div className="filter-strip">
+            <button
+              className={`chip${recruiting ? " is-active" : ""}`}
+              aria-pressed={recruiting}
+              onClick={() => setRecruiting((value) => !value)}
+            >
+              {t("teams.recruiting")}
+            </button>
+          </div>
+          {demo.length ? (
+            <div className="card-grid cgp-stagger">
+              {demo.map((team) => (
+                <TeamCard team={team} key={team.id} />
+              ))}
+            </div>
+          ) : (
+            <p className="muted">{t("teams.noMatches")}</p>
+          )}
+        </section>
+      )}
+      {createOpen && <CreateTeamDialog close={closeCreate} />}
     </div>
   );
 }

@@ -7,7 +7,9 @@ CGP is a Counter-Strike 2 community application built with React, TypeScript, an
 - A responsive shell with shared styling, a sidebar, player and team search, message notifications, chat, language controls, and account access.
 - Registration, username-or-email sign-in, sign-out, public profiles, profile editing, password changes, and language, region, and time-zone preferences.
 - Public gaming profiles show the player's role, availability, and spoken languages. Players can optionally link a FACEIT account to display its nickname and provider-reported CS2 level. Unlinked profiles show “Unknown.”
-- A home feed showing up to four recent administrator updates with optional HTTPS banner images, team creation and moderated team pages, plus preview pages for tournaments, recruitment and rankings.
+- A home feed showing up to four recent administrator updates with optional HTTPS banner images, followed by labeled sample stories. Published updates stay available at their article links until deleted.
+- Team creation and moderated profiles with a shared CS2 or Valorant game selection. The team directory can filter registered and showcase teams by game. The recruiting filter applies to showcase teams.
+- Tournament, recruitment and ranking previews with sample events and standings.
 - Private one-to-one text conversations, unread counts, message history, blocking, and message reporting.
 - An administrator panel for user search, bans and unbans, report review, report resolution, moderation history, and publishing home updates with optional banner image URLs. Administrator access is assigned only through direct database changes.
 - Shared English and Polish copy, English fallback, and locale-aware dates and numbers.

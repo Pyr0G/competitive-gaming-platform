@@ -3,6 +3,7 @@ import { z } from "zod";
 import type {
   AdminPostsResponse,
   Post,
+  PostResponse,
   PostsResponse,
 } from "../shared/contracts";
 import { postBannerUrl } from "../shared/post-banner";
@@ -82,12 +83,28 @@ async function assertCurrentAdmin(c: Context<AppEnv>) {
   if (actor.is_admin !== 1) fail(403, "FORBIDDEN");
 }
 
+function throttlePublicPosts(c: Context<AppEnv>) {
+  return throttle(c, `posts:${c.get("account")?.id ?? requestKey(c)}`, 60, 60);
+}
+
 postsRouter.get("/posts", async (c) => {
-  await throttle(c, `posts:${c.get("account")?.id ?? requestKey(c)}`, 60, 60);
+  await throttlePublicPosts(c);
   const result = await c.env.DB.prepare(
     `${listSql} ${postOrderSql} LIMIT 4`,
   ).all<PostRow>();
   const response: PostsResponse = { posts: result.results.map(toPost) };
+  return c.json(response);
+});
+
+postsRouter.get("/posts/:id", async (c) => {
+  const parsed = z.uuid().safeParse(c.req.param("id"));
+  if (!parsed.success) fail(404, "NOT_FOUND");
+  await throttlePublicPosts(c);
+  const row = await c.env.DB.prepare(`${listSql} WHERE posts.id = ?`)
+    .bind(parsed.data)
+    .first<PostRow>();
+  if (!row) fail(404, "NOT_FOUND");
+  const response: PostResponse = { post: toPost(row) };
   return c.json(response);
 });
 
