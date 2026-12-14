@@ -1,0 +1,204 @@
+.teams-page,
+.team-profile,
+.team-profile > .home-block,
+.team-roster .roster-group {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.teams-page {
+  display: grid;
+  gap: var(--cgp-space-5);
+}
+
+.teams-page > .filter-strip,
+.teams-page .section-toolbar,
+.teams-page .section-title {
+  margin-block-end: 0;
+}
+
+.teams-page .team-card-foot,
+.team-profile .dialog-header,
+.create-team .crest-preview {
+  overflow-wrap: anywhere;
+}
+
+.create-team:has(.crest-preview) {
+  width: min(760px, 100%);
+}
+
+.create-team-grid > .form-stack,
+.teams-page .section-toolbar,
+.team-profile .dialog-header > h2 {
+  min-width: 0;
+}
+
+.team-profile .team-hero {
+  margin-block-end: 0;
+}
+
+.team-profile .team-notice,
+.team-profile .team-hero-copy p,
+.teams-page .page-banner-actions .section-toolbar {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+}
+
+.team-roster > .button {
+  justify-self: start;
+}
+
+.roster-heading,
+.roster-group header,
+.roster-recruitment,
+.roster-departure,
+.roster-openings,
+.invite-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--cgp-space-3);
+}
+
+.roster-heading h2 {
+  margin: 0;
+}
+
+.roster-lock,
+.roster-player {
+  display: flex;
+  align-items: center;
+  gap: var(--cgp-space-3);
+}
+
+.roster-lock svg,
+.roster-player svg {
+  flex-shrink: 0;
+}
+
+.roster-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: start;
+  gap: var(--cgp-space-4);
+}
+
+.roster-group,
+.roster-recruitment,
+.invite-preview {
+  padding: var(--cgp-space-4);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-md);
+  background: var(--cgp-ink-2);
+}
+
+.roster-group {
+  display: grid;
+  gap: var(--cgp-space-2);
+}
+
+.roster-group header {
+  margin-block-end: var(--cgp-space-2);
+  gap: var(--cgp-space-1);
+}
+
+.roster-group h3 {
+  display: flex;
+  align-items: center;
+  gap: var(--cgp-space-2);
+  font-size: var(--cgp-text-md);
+}
+
+.roster-group h3::before {
+  content: "";
+  width: 3px;
+  height: 1em;
+  background-color: var(--cgp-cyan);
+}
+
+.roster-group + .roster-group h3::before {
+  background-color: var(--cgp-amber);
+}
+
+.roster-group small,
+.roster-openings small {
+  color: var(--cgp-text-soft);
+}
+
+.roster-group .roster-card {
+  padding: 0 var(--cgp-space-2) 0 0;
+  gap: var(--cgp-space-1);
+}
+
+.roster-player {
+  flex: 1;
+  min-width: 0;
+  padding: var(--cgp-space-3);
+  overflow-wrap: anywhere;
+}
+
+.roster-player div {
+  min-width: 0;
+}
+
+.roster-player svg {
+  color: var(--cgp-gold);
+}
+
+.roster-player:hover strong {
+  color: var(--cgp-cyan);
+}
+
+.roster-recruitment > div {
+  flex: 1 1 300px;
+}
+
+.roster-recruitment .alert {
+  width: 100%;
+}
+
+.roster-departure {
+  padding-block-start: var(--cgp-space-3);
+  border-top: 1px solid var(--cgp-line);
+}
+
+.invite-preview {
+  justify-content: start;
+  overflow-wrap: anywhere;
+}
+
+.roster-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--cgp-space-2);
+}
+
+.roster-copy label {
+  display: grid;
+  gap: var(--cgp-space-2);
+  font-size: var(--cgp-text-sm);
+  font-weight: 600;
+}
+
+.roster-copy small {
+  grid-column: 1 / -1;
+}
+
+@media (max-width: 480px) {
+  .roster-copy {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .team-profile .button,
+  .teams-page .button {
+    min-height: 44px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .roster-group .icon-button {
+    width: 44px;
+    height: 44px;
+  }
+}

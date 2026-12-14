@@ -1,3 +1,4 @@
+import type { RosterPosition, TeamInvitation } from "./roster";
 import type {
   ModeratedTeam,
   TeamAlertRecord,
@@ -88,6 +89,7 @@ export interface PlayerResponse {
 }
 
 export interface PlayerTeamsResponse {
+  nextCursor: string | null;
   teams: {
     id: string;
     name: string;
@@ -95,6 +97,8 @@ export interface PlayerTeamsResponse {
     game: Game | null;
     iconPixels: string | null;
     role: "captain" | "member";
+    position: RosterPosition;
+    hidden?: boolean;
     joinedAt: string;
   }[];
 }
@@ -257,6 +261,10 @@ export const teamGames = ["cs2", "valorant"] as const;
 export type Game = (typeof teamGames)[number];
 
 export interface TeamSummary {
+  starterPlaces: number;
+  substitutePlaces: number;
+  recruiting: boolean;
+  locked: boolean;
   id: string;
   name: string;
   tag: string;
@@ -271,6 +279,7 @@ export interface TeamSummary {
 }
 
 export interface TeamMember {
+  position: RosterPosition;
   id: string;
   username: string;
   role: "captain" | "member";
@@ -280,7 +289,8 @@ export interface TeamMember {
 export interface TeamHandoverOffer {
   id: string;
   teamId: string;
-  teamName: string;
+  teamName: string | null;
+  game?: Game | null;
 }
 
 export interface TeamHandoverPage {
@@ -294,6 +304,15 @@ export interface PendingTeamHandover {
 }
 
 export interface TeamDetails extends TeamSummary {
+  captainOptions?: {
+    settingsRevision: number;
+    canChangeGame: boolean;
+    canMoveToStarter: boolean;
+    canMoveToSubstitute: boolean;
+  };
+  invitation?: TeamInvitation;
+  recruitmentOpen: boolean;
+  archivedAt?: string;
   adminModeration?: Pick<ModeratedTeam, "statusRevision" | "openAlerts">;
   suspendedUntil?: string | null;
   handoverOffer?: PendingTeamHandover;

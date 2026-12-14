@@ -95,7 +95,7 @@ A full database restore to a point before 0007 can discard later writes, includi
 
 ## Releasing team moderation
 
-The Worker preceding team moderation serves team records to guests without checking approval status. For an authorized release from that version, pause traffic and drain in-flight requests before applying migrations 0008–0011. Migration 0008 marks existing teams approved. New submissions start pending. Publish the matching Worker and assets together, then verify that guests cannot browse teams and an unrelated signed-in account cannot find or open a pending team.
+The Worker preceding team moderation serves team records to guests without checking approval status. For an authorized release from that version, pause traffic and drain in-flight requests before applying migrations 0008–0011. Migration 0008 marks existing teams approved. New submissions start pending. Publish the matching Worker and assets together, then verify that guests cannot search the directory and an unrelated account cannot find or open a pending team.
 
 Once moderated submissions exist, use a rollback version that enforces the same visibility rules on search, directory and roster reads and records team decisions in the audit log. If no compatible version is available, keep traffic paused while repairing the Worker. Restoring an earlier database snapshot can discard submissions and moderation history written after that snapshot.
 
@@ -136,6 +136,16 @@ Hosted verification is pending. For an authorized release, apply `0034_timed_san
 Verify expiry, early lifting, session revocation and the administrator toolbar on a registered team. Check that the [FACEIT reservation deadlines](ACCOUNT_PRIVACY.md#backups-and-restoration) survive recovery. Keep the existing hourly cleanup schedule.
 
 Roll back only to a Worker that understands timed restrictions and the updated erasure trigger. Older versions can treat expired bans, team suspensions and FACEIT reservations as indefinite. If no compatible release is available, pause traffic and repair the current version.
+
+## Releasing team rosters and history
+
+For a separately authorized release, pause writes and take a recovery point before applying migrations 0035 through 0039 in order. Review existing unknown games, oversized rosters and duplicate memberships per game. The upgrade keeps those records. Confirm the captain and earliest members occupy starting positions, then reconcile any excess with the captains.
+
+Migration 0038 indexes team deletion decisions and stores corrections separately from lineup snapshots. Earlier draft databases did not record which fields changed. For entries with subsequent moderator edits, the upgrade freezes the approved or published archive identity and masks both fields when neither is available. Review those entries privately before reopening. Migration 0039 adds the captain settings revision. Release the matching Worker and assets together and reload open team editors.
+
+Verify guest visibility, hidden submissions, invitation expiry, roster locks, erasure and history in isolation first. On a database restore, follow the [recovery procedure](ACCOUNT_PRIVACY.md#backups-and-restoration), including revocation of all restored invitations.
+
+Once the new data is in use, avoid rolling back to a version that ignores membership limits, invitation revocation, tournament locks or erasure of archived identities. Keep traffic paused while repairing an incompatible release. Local validation does not establish hosted behavior.
 
 ## Hosted administrator access
 

@@ -1,4 +1,4 @@
-import type { Game, GamingProfile, Language } from "./contracts";
+import type { Game, GamingProfile, Language, TeamMember } from "./contracts";
 
 export const accountExportGrantSeconds = 3600;
 
@@ -24,8 +24,9 @@ export interface ExportLink {
 }
 
 export interface ExportMembership {
-  name: string;
-  tag: string;
+  position: TeamMember["position"];
+  name: string | null;
+  tag: string | null;
   game: Game | null;
   role: "captain" | "member";
   joinedAt: string;

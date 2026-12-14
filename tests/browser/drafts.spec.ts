@@ -2,6 +2,37 @@ import { expect, test } from "@playwright/test";
 import { inboxLink, register, registerUsingApi } from "./account-mail";
 import { sql } from "./database";
 
+test("keeps the latest guest team action and clears an abandoned invitation", async ({
+  page,
+}) => {
+  await page.goto("/teams");
+  await page
+    .locator(".section-toolbar")
+    .getByRole("button", { name: "Create team" })
+    .click();
+  const team = page.getByRole("dialog", { name: "Create team" });
+  await team.getByLabel(/^Team name/).fill("Abandoned Lineup");
+  await team.getByLabel(/^Tag/).fill("ALP");
+  await team.getByRole("button", { name: "Create team" }).click();
+  await expect(page).toHaveURL("/register?next=/teams");
+  const code = crypto.randomUUID();
+  await page.goto(`/teams#invite=${code}`);
+  const invite = page.getByRole("dialog", { name: "Join a team" });
+  await expect(invite.getByLabel("Invitation code or link")).toHaveValue(code);
+  await expect(page).toHaveURL("/teams");
+  await invite.getByRole("button", { name: "Sign in" }).click();
+  await expect(page).toHaveURL("/login?next=/teams");
+  const drafts = () =>
+    page.evaluate(() => [
+      sessionStorage.getItem("cgp.draft.team"),
+      sessionStorage.getItem("cgp.draft.invitation"),
+    ]);
+  expect(await drafts()).toEqual([null, JSON.stringify(code)]);
+  await page.goto("/teams");
+  await expect.poll(drafts).toEqual([null, null]);
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
 test("resumes a guest team draft after signup and a recruitment draft after sign-in", async ({
   page,
   context,

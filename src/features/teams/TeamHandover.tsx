@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type {
-  PendingTeamHandover,
   TeamDetails,
   TeamHandoverOffer,
   TeamHandoverPage,
@@ -10,13 +9,16 @@ import { useSession } from "../../app/contexts";
 import { Alert, useAction } from "../../components/ui";
 import { useLocale } from "../../i18n";
 import { json, RequestError } from "../../lib/api";
+import { gameLabels } from "../showcase/format";
 
 export function TeamHandover({
   team,
-  updateTeam,
+  refresh,
+  loading,
 }: {
   team: TeamDetails;
-  updateTeam: (team: TeamDetails | null) => void;
+  refresh: () => void;
+  loading: boolean;
 }) {
   const { account, request } = useSession();
   const { t } = useLocale();
@@ -24,6 +26,7 @@ export function TeamHandover({
   const [reason, setReason] = useState("");
   const offer = team.handoverOffer;
   const action = useAction();
+  const busy = action.busy || loading;
   const members = team.members.filter((member) => member.role === "member");
   if (
     !(account?.id === team.captainId || (account?.isAdmin && team.frozen)) ||
@@ -35,21 +38,10 @@ export function TeamHandover({
     return action.run(async () => {
       try {
         await change();
+        refresh();
       } catch (failure) {
         if (failure instanceof RequestError && failure.status === 409) {
-          try {
-            const result = await request<{ team: TeamDetails }>(
-              `/teams/${team.id}`,
-            );
-            updateTeam(result.team);
-          } catch (refreshError) {
-            if (
-              refreshError instanceof RequestError &&
-              refreshError.status === 404
-            )
-              updateTeam(null);
-            else throw refreshError;
-          }
+          refresh();
           throw new RequestError("HANDOVER_CHANGED", 409);
         }
         throw failure;
@@ -68,14 +60,13 @@ export function TeamHandover({
           </span>
           <button
             className="button button-secondary"
-            disabled={action.busy}
+            disabled={busy}
             onClick={() =>
               void changeOffer(async () => {
                 await request(
                   `/teams/${team.id}/handover/${offer.id}`,
                   json("DELETE"),
                 );
-                updateTeam({ ...team, handoverOffer: undefined });
               }, "handover.withdrawn")
             }
           >
@@ -89,7 +80,7 @@ export function TeamHandover({
           onSubmit={(event) => {
             event.preventDefault();
             void changeOffer(async () => {
-              const result = await request<{ offer: PendingTeamHandover }>(
+              await request(
                 `/teams/${team.id}/handover`,
                 json("POST", {
                   nomineeId,
@@ -97,7 +88,7 @@ export function TeamHandover({
                   ...(team.frozen ? { reason } : {}),
                 }),
               );
-              updateTeam({ ...team, handoverOffer: result.offer });
+              setNominee("");
               setReason("");
             }, "handover.sent");
           }}
@@ -106,6 +97,7 @@ export function TeamHandover({
             {t("handover.nominee")}
             <select
               required
+              disabled={busy}
               value={nomineeId}
               onChange={(event) => setNominee(event.target.value)}
             >
@@ -122,6 +114,7 @@ export function TeamHandover({
               {t("mod.field.reason")}
               <textarea
                 required
+                disabled={busy}
                 minLength={3}
                 maxLength={1000}
                 value={reason}
@@ -131,7 +124,7 @@ export function TeamHandover({
           )}
           <button
             className="button button-secondary"
-            disabled={!nomineeId || action.busy}
+            disabled={!nomineeId || busy}
           >
             {t("handover.offer")}
           </button>
@@ -219,7 +212,10 @@ export function TeamHandoverInbox() {
       )}
       {offers.map((offer) => (
         <div className="section-toolbar" key={offer.id}>
-          <span>{offer.teamName}</span>
+          <span>
+            {offer.teamName ?? t("lineups.hiddenTeam")}
+            {offer.game && ` · ${gameLabels[offer.game]}`}
+          </span>
           <button
             className="button"
             disabled={loading || action.busy}

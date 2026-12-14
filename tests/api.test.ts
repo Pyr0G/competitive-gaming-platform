@@ -1653,11 +1653,12 @@ describe("home posts and teams", () => {
     const team = ((await created.json()) as { team: TeamSummary }).team;
     await approveTeam(team.id);
     const visitors = ["192.0.2.1", "198.51.100.2"];
-    const publicPaths = [{ path: "/posts", key: "posts" }];
-    const privatePaths = [
-      { path: "/teams", key: "teams" },
+    const publicPaths = [
+      { path: "/posts", key: "posts" },
       { path: `/teams/${team.id}`, key: "teams:one" },
+      { path: `/players/${captain.account.id}/teams`, key: "player-teams" },
     ];
+    const privatePaths = [{ path: "/teams", key: "teams" }];
 
     async function count(key: string) {
       return (
@@ -1791,14 +1792,22 @@ describe("home posts and teams", () => {
 
   it("searches public teams by normalized name and tag through both search entry points", async () => {
     const captain = await register("NovaCaptain");
-    async function create(name: string, tag: string) {
-      const response = await request("/teams", "POST", { name, tag }, captain);
+    async function create(name: string, tag: string, owner = captain) {
+      const response = await request("/teams", "POST", { name, tag }, owner);
       expect(response.status).toBe(201);
       return ((await response.json()) as { team: TeamSummary }).team;
     }
     const named = await create("Łódź Nova", "LNV");
-    const tagged = await create("Cobalt Five", "NOVA");
-    const orion = await create("Orion Squad", "ORI");
+    const tagged = await create(
+      "Cobalt Five",
+      "NOVA",
+      await register("CobaltCaptain"),
+    );
+    const orion = await create(
+      "Orion Squad",
+      "ORI",
+      await register("OrionCaptain"),
+    );
     await approveTeam(named.id);
     await approveTeam(tagged.id);
     await approveTeam(orion.id);
@@ -1855,10 +1864,14 @@ describe("home posts and teams", () => {
       "game",
       "iconPixels",
       "id",
+      "locked",
       "memberCount",
       "moderationStatus",
       "name",
+      "recruiting",
+      "starterPlaces",
       "status",
+      "substitutePlaces",
       "tag",
     ]);
     expect(JSON.stringify(overview)).not.toContain(captain.account.email);

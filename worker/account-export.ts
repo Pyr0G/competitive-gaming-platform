@@ -120,7 +120,7 @@ accountExportRouter.post(
         .bind(owner, positions.linksAfter, session, tokenHash, pageSize + 1),
       db
         .prepare(
-          `SELECT row_id, name, tag, game, role, joinedAt FROM privacy_export_team_memberships
+          `SELECT row_id, name, tag, game, role, position, joinedAt FROM privacy_export_team_memberships
       WHERE owner_id = ? AND row_id > ? AND row_id <= (SELECT last_membership ${grantSql})
       ORDER BY row_id LIMIT ?`,
         )
@@ -164,11 +164,12 @@ accountExportRouter.post(
         }),
       ),
       teamMemberships: memberRows.map(
-        ({ name, tag, game, role, joinedAt }) => ({
+        ({ name, tag, game, role, position, joinedAt }) => ({
           name,
           tag,
           game,
           role,
+          position,
           joinedAt,
         }),
       ),
