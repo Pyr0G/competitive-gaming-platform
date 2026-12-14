@@ -129,6 +129,14 @@ Before publishing the matching Worker and assets, apply `0032_post_tags.sql` and
 
 For an authorized release, check a pre-existing article, the administrator queues and the next cleanup run. Keep demo mode off for a fresh production browser. Both migrations are additive, so an application rollback can leave the added columns and table in place.
 
+## Releasing timed moderation
+
+Hosted verification is pending. For an authorized release, apply `0034_timed_sanctions.sql` after 0033 and before publishing the matching Worker and assets. Existing bans and suspensions remain indefinite. Reload administrator tabs before making decisions.
+
+Verify expiry, early lifting, session revocation and the administrator toolbar on a registered team. Check that the [FACEIT reservation deadlines](ACCOUNT_PRIVACY.md#backups-and-restoration) survive recovery. Keep the existing hourly cleanup schedule.
+
+Roll back only to a Worker that understands timed restrictions and the updated erasure trigger. Older versions can treat expired bans, team suspensions and FACEIT reservations as indefinite. If no compatible release is available, pause traffic and repair the current version.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:
