@@ -5,7 +5,11 @@ export const matchIdPattern = /^[a-z0-9][a-z0-9~-]{1,79}$/;
 export const faceitMatchIdPattern = /^[A-Za-z0-9-]{6,64}$/;
 
 export type RegistrationStatus =
-  "registered" | "checked_in" | "waitlist" | "disqualified_noshow";
+  | "registered"
+  | "checked_in"
+  | "waitlist"
+  | "disqualified_noshow"
+  | "disqualified_ineligible";
 
 export type CheckInPhase = "scheduled" | "open" | "closed";
 
@@ -17,6 +21,9 @@ export interface CheckInTeam {
 }
 
 export interface CheckInWindow {
+  game: "cs2" | "valorant";
+  format: "single_elimination" | "round_robin";
+  eventStatus: "active" | "completed" | "cancelled";
   slots: number;
   opensAt: string;
   closesAt: string;
@@ -34,6 +41,7 @@ export interface Registration {
 }
 
 export interface CheckInResponse {
+  matchIds: string[];
   window: CheckInWindow | null;
   registrations: Registration[];
   captainTeams: CheckInTeam[];
@@ -91,6 +99,10 @@ export interface MatchLobby {
 }
 
 export interface LobbyResponse {
+  game: CheckInWindow["game"] | null;
+  format: CheckInWindow["format"] | null;
+  slots: number | null;
+  eventStatus: CheckInWindow["eventStatus"] | null;
   lobby: MatchLobby | null;
   viewerSide: LobbySide | null;
   eligibleTeams: CheckInTeam[];
@@ -101,6 +113,7 @@ export interface AdminDispute extends LobbyDispute {
 }
 
 export interface AdminDisputesResponse {
+  nextCursor: string | null;
   disputes: AdminDispute[];
 }
 
@@ -122,4 +135,11 @@ export function validSeriesScore(
     Math.max(scoreA, scoreB) === needed &&
     Math.min(scoreA, scoreB) < needed
   );
+}
+
+export function roundSize(slots: number, round: number) {
+  const rounds = Math.ceil(Math.log2(slots));
+  return Number.isInteger(round) && round > 0 && round <= rounds
+    ? 2 ** (rounds - round)
+    : 0;
 }

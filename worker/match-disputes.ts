@@ -6,7 +6,10 @@ import {
 } from "../shared/checkin";
 import {
   activeSessionSql,
+  ADMIN_PAGE_SIZE,
   adminActorSql,
+  adminCursor,
+  adminPage,
   assertCurrentAdmin,
   csrfGuard,
   fail,
@@ -21,12 +24,12 @@ import {
 import {
   disputeColumns,
   loadLobby,
+  loadLobbyViews,
   lobbyRow,
   matchParam,
   proofUrlSchema,
   requireCaptain,
-  toDispute,
-  verifyStatements,
+  resultBatch,
   type DisputeRow,
 } from "./match-lobby";
 
@@ -59,6 +62,7 @@ matchDisputeRoutes.post(
     const lobby = await lobbyRow(c.env.DB, matchId);
     if (!lobby) fail(404, "NOT_FOUND");
     if (lobby.status === "verified") fail(409, "LOBBY_LOCKED");
+    if (!lobby.team_a_id || !lobby.team_b_id) fail(409, "LOBBY_NOT_READY");
     const captain = await requireCaptain(c, matchId);
     const stamp = now();
     const [created] = await c.env.DB.batch([
@@ -66,7 +70,10 @@ matchDisputeRoutes.post(
         `INSERT INTO match_disputes (id, match_id, team_id, opened_by, reason, proof_screenshot_url, created_at)
          SELECT ?, ?, ?, users.id, ?, ?, ? ${activeSessionSql}
            AND EXISTS (SELECT 1 FROM match_lobbies l JOIN teams ON teams.id = ?
-             WHERE l.match_id = ? AND l.status <> 'verified' AND teams.captain_id = users.id
+             JOIN lineup_events e ON e.id = l.tournament_id
+             WHERE l.match_id = ? AND l.status = 'open' AND teams.captain_id = users.id
+               AND e.status = 'active' AND l.team_a_id = ? AND l.team_b_id = ?
+               AND (SELECT COUNT(*) FROM eligible_lineup_teams WHERE id IN (l.team_a_id, l.team_b_id)) = 2
                AND teams.id IN (l.team_a_id, l.team_b_id))
          ON CONFLICT DO NOTHING`,
       ).bind(
@@ -80,15 +87,16 @@ matchDisputeRoutes.post(
         c.get("session").token_hash,
         captain.team_id,
         matchId,
+        lobby.team_a_id,
+        lobby.team_b_id,
       ),
       c.env.DB.prepare(
         `UPDATE match_lobbies SET status = 'disputed', updated_at = ?
-         WHERE match_id = ? AND status = 'open' AND EXISTS (
-           SELECT 1 FROM match_disputes WHERE match_id = ? AND created_at = ? AND status = 'open')`,
-      ).bind(stamp, matchId, matchId, stamp),
+         WHERE match_id = ? AND status = 'open' AND changes() = 1`,
+      ).bind(stamp, matchId),
     ]);
     if (created.meta.changes !== 1) fail(409, "DISPUTE_OPEN");
-    return c.json({ lobby: await loadLobby(c.env.DB, matchId) }, 201);
+    return c.json({ lobby: await loadLobby(c, matchId) }, 201);
   },
 );
 
@@ -100,21 +108,26 @@ matchDisputeRoutes.get(
     const account = c.get("account");
     await throttle(c, `admin:disputes:${account.id}`, 60, 60);
     const status = c.req.query("status") === "resolved" ? "resolved" : "open";
+    const cursor = adminCursor(c.req.query("cursor"));
     const rows = await c.env.DB.prepare(
-      `SELECT ${disputeColumns} FROM match_disputes WHERE status = ?
-       ORDER BY created_at DESC, id DESC LIMIT 25`,
+      `SELECT ${disputeColumns} FROM match_disputes WHERE status = ?1
+         ${cursor ? "AND (created_at, id) < (?2, ?3)" : ""}
+         AND (?1 = 'resolved' OR EXISTS (
+           SELECT 1 FROM match_lobbies l JOIN lineup_events e ON e.id = l.tournament_id
+           WHERE l.match_id = match_disputes.match_id AND e.status = 'active'))
+       ORDER BY created_at DESC, id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}`,
     )
-      .bind(status)
+      .bind(status, ...(cursor ? [cursor.createdAt, cursor.id] : []))
       .all<DisputeRow>();
-    const disputes: AdminDisputesResponse["disputes"] = [];
-    for (const row of rows.results) {
-      const [lobby, raw] = await Promise.all([
-        loadLobby(c.env.DB, row.match_id),
-        lobbyRow(c.env.DB, row.match_id),
-      ]);
-      if (lobby && raw) disputes.push({ ...toDispute(row, raw), lobby });
-    }
-    const response: AdminDisputesResponse = { disputes };
+    const page = adminPage(rows.results);
+    const views = await loadLobbyViews(c, page.rows);
+    const response: AdminDisputesResponse = {
+      disputes: page.rows.flatMap((row) => {
+        const lobby = views.get(row.match_id)?.lobby;
+        return lobby?.dispute ? [{ ...lobby.dispute, lobby }] : [];
+      }),
+      nextCursor: page.nextCursor,
+    };
     return c.json(response);
   },
 );
@@ -143,11 +156,14 @@ matchDisputeRoutes.post(
     if (!validSeriesScore(lobby.best_of, body.scoreA, body.scoreB))
       fail(400, "INVALID_SCORE");
     const stamp = now();
-    const [resolved] = await c.env.DB.batch([
+    const [resolved] = await resultBatch(c.env.DB, [
       c.env.DB.prepare(
         `UPDATE match_disputes SET status = 'resolved', resolution_score_a = ?, resolution_score_b = ?,
            resolution_note = ?, resolved_by = ?, resolved_at = ?
-         WHERE id = ? AND status = 'open' AND EXISTS (${adminActorSql})`,
+         WHERE id = ? AND status = 'open' AND EXISTS (${adminActorSql})
+           AND EXISTS (SELECT 1 FROM match_lobbies l JOIN lineup_events e ON e.id = l.tournament_id
+             WHERE l.match_id = match_disputes.match_id AND l.status = 'disputed'
+               AND e.status = 'active' AND l.team_a_id = ? AND l.team_b_id = ? AND l.best_of = ?)`,
       ).bind(
         body.scoreA,
         body.scoreB,
@@ -157,24 +173,20 @@ matchDisputeRoutes.post(
         dispute.id,
         account.id,
         c.get("session").token_hash,
+        lobby.team_a_id,
+        lobby.team_b_id,
+        lobby.best_of,
       ),
-      ...verifyStatements(
-        c.env.DB,
-        lobby,
-        body.scoreA,
-        body.scoreB,
-        account.id,
-        stamp,
-        {
-          sql: "EXISTS (SELECT 1 FROM match_disputes WHERE id = ? AND resolved_at = ?)",
-          binds: [dispute.id, stamp],
-        },
-      ),
+      c.env.DB.prepare(
+        `UPDATE match_lobbies SET status = 'verified', score_a = ?1, score_b = ?2,
+           winner_team_id = IIF(?1 > ?2, team_a_id, team_b_id), verified_at = ?3, updated_at = ?3
+         WHERE match_id = ?4 AND status = 'disputed' AND changes() = 1`,
+      ).bind(body.scoreA, body.scoreB, stamp, dispute.match_id),
     ]);
     if (resolved.meta.changes !== 1) {
       await assertCurrentAdmin(c);
       fail(409, "DISPUTE_RESOLVED");
     }
-    return c.json({ lobby: await loadLobby(c.env.DB, dispute.match_id) });
+    return c.json({ lobby: await loadLobby(c, dispute.match_id) });
   },
 );

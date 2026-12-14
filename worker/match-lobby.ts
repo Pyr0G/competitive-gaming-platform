@@ -3,6 +3,7 @@ import { z } from "zod";
 import {
   faceitMatchIdPattern,
   matchIdPattern,
+  roundSize,
   tournamentIdPattern,
   validSeriesScore,
   type LobbyDispute,
@@ -37,7 +38,6 @@ export interface LobbyRow {
   status: MatchLobby["status"];
   score_a: number | null;
   score_b: number | null;
-  winner_team_id: string | null;
   verified_at: string | null;
   faceit_match_id: string | null;
   faceit_score_a: number | null;
@@ -50,6 +50,8 @@ export interface LobbyRow {
 }
 
 interface ReportRow {
+  match_id: string;
+  reporter_id: string | null;
   team_id: string;
   score_a: number;
   score_b: number;
@@ -60,6 +62,7 @@ interface ReportRow {
 export interface DisputeRow {
   id: string;
   match_id: string;
+  opened_by: string | null;
   team_id: string | null;
   reason: string;
   proof_screenshot_url: string | null;
@@ -71,7 +74,7 @@ export interface DisputeRow {
   resolved_at: string | null;
 }
 
-export const disputeColumns = `id, match_id, team_id, reason, proof_screenshot_url, status,
+export const disputeColumns = `id, match_id, team_id, opened_by, reason, proof_screenshot_url, status,
   resolution_score_a, resolution_score_b, resolution_note, created_at, resolved_at`;
 
 export const proofUrlSchema = z
@@ -97,7 +100,11 @@ function sideOf(row: LobbyRow, teamId: string | null): LobbySide | null {
   return teamId === row.team_b_id ? "b" : null;
 }
 
-export function toDispute(row: DisputeRow, lobby: LobbyRow): LobbyDispute {
+function toDispute(
+  row: DisputeRow,
+  lobby: LobbyRow,
+  admin: boolean,
+): LobbyDispute {
   return {
     id: row.id,
     side: sideOf(lobby, row.team_id),
@@ -106,7 +113,7 @@ export function toDispute(row: DisputeRow, lobby: LobbyRow): LobbyDispute {
     status: row.status,
     resolutionScoreA: row.resolution_score_a,
     resolutionScoreB: row.resolution_score_b,
-    resolutionNote: row.resolution_note,
+    resolutionNote: admin ? row.resolution_note : null,
     createdAt: row.created_at,
     resolvedAt: row.resolved_at,
   };
@@ -119,89 +126,193 @@ export async function lobbyRow(db: D1Database, matchId: string) {
     .first<LobbyRow>();
 }
 
-export async function loadLobby(
-  db: D1Database,
-  matchId: string,
-): Promise<MatchLobby | null> {
-  const [lobbies, teams, reports, disputes] = await db.batch<
-    LobbyRow | TeamRow | ReportRow | DisputeRow
-  >([
-    db.prepare("SELECT * FROM match_lobbies WHERE match_id = ?").bind(matchId),
+interface LobbyTeamRow extends TeamRow {
+  visible: number;
+  captain_id: string | null;
+}
+
+interface Viewer {
+  id: string;
+  is_admin: number;
+}
+
+interface LobbyViewRow extends LobbyRow {
+  event_status: LobbyResponse["eventStatus"];
+}
+
+export async function loadLobbyViews(
+  c: Context<AppEnv>,
+  target: string | DisputeRow[],
+) {
+  const views = new Map<
+    string,
+    { lobby: MatchLobby; viewerSide: LobbySide | null }
+  >();
+  const queue = Array.isArray(target) ? target : null;
+  const matchIds =
+    typeof target === "string" ? [target] : target.map((row) => row.match_id);
+  if (!matchIds.length) return views;
+  const db = c.env.DB;
+  const ids = matchIds.map(() => "?").join(", ");
+  const statements = [
     db
       .prepare(
-        `SELECT teams.id, teams.name, teams.tag, teams.icon_pixels FROM teams
+        `SELECT l.*, e.status AS event_status FROM match_lobbies l
+       JOIN lineup_events e ON e.id = l.tournament_id WHERE l.match_id IN (${ids})`,
+      )
+      .bind(...matchIds),
+    db
+      .prepare(
+        `SELECT DISTINCT teams.id, teams.name, teams.tag, teams.icon_pixels, teams.captain_id,
+           ${visibleTeamSql} AS visible FROM teams
          JOIN match_lobbies l ON teams.id IN (l.team_a_id, l.team_b_id)
-         WHERE l.match_id = ?`,
+         WHERE l.match_id IN (${ids})`,
       )
-      .bind(matchId),
-    db
-      .prepare(
-        "SELECT team_id, score_a, score_b, proof_screenshot_url, reported_at FROM match_reports WHERE match_id = ?",
-      )
-      .bind(matchId),
-    db
-      .prepare(
-        `SELECT ${disputeColumns} FROM match_disputes WHERE match_id = ?
-         ORDER BY status = 'open' DESC, created_at DESC LIMIT 1`,
-      )
-      .bind(matchId),
-  ]);
-  const row = lobbies.results[0] as LobbyRow | undefined;
-  if (!row) return null;
+      .bind(...matchIds),
+  ];
+  const viewer = c.get("account");
+  if (viewer) {
+    statements.push(
+      db
+        .prepare(`SELECT users.id, users.is_admin ${activeSessionSql}`)
+        .bind(viewer.id, c.get("session").token_hash),
+      db
+        .prepare(
+          `SELECT match_id, team_id, reporter_id, score_a, score_b, proof_screenshot_url, reported_at
+         FROM match_reports WHERE match_id IN (${ids})`,
+        )
+        .bind(...matchIds),
+    );
+    if (!queue)
+      statements.push(
+        db
+          .prepare(
+            `SELECT ${disputeColumns} FROM match_disputes WHERE match_id = ?
+         ORDER BY created_at DESC, id DESC LIMIT 1`,
+          )
+          .bind(matchIds[0]),
+      );
+  }
+  const [lobbies, teams, actors, reports, disputes] = await db.batch<
+    LobbyViewRow | LobbyTeamRow | ReportRow | Viewer | DisputeRow
+  >(statements);
+  const actor = actors?.results[0] as Viewer | undefined;
+  const admin = actor?.is_admin === 1;
+  if (queue && !admin) fail(403, "FORBIDDEN");
   const byId = new Map(
-    (teams.results as TeamRow[]).map((team) => [team.id, toTeam(team)]),
+    (teams.results as LobbyTeamRow[])
+      .filter((team) => admin || team.visible)
+      .map((team) => [team.id, team]),
   );
-  const dispute = disputes.results[0] as DisputeRow | undefined;
+  const evidence = queue ?? ((disputes?.results ?? []) as DisputeRow[]);
+  const submitted = (reports?.results ?? []) as ReportRow[];
+  for (const row of lobbies.results as LobbyViewRow[]) {
+    const teamA = byId.get(row.team_a_id ?? "");
+    const teamB = byId.get(row.team_b_id ?? "");
+    const captain = row.event_status === "active" ? actor?.id : null;
+    const viewerSide =
+      captain && teamA?.captain_id === captain
+        ? "a"
+        : captain && teamB?.captain_id === captain
+          ? "b"
+          : null;
+    const lobby = toLobby(
+      row,
+      teamA,
+      teamB,
+      submitted.filter((report) => report.match_id === row.match_id),
+      evidence.find((item) => item.match_id === row.match_id),
+      admin,
+      viewerSide ? actor?.id : undefined,
+    );
+    views.set(row.match_id, { lobby, viewerSide });
+  }
+  return views;
+}
+
+export async function loadLobby(c: Context<AppEnv>, matchId: string) {
+  return (await loadLobbyViews(c, matchId)).get(matchId)?.lobby ?? null;
+}
+
+function toLobby(
+  row: LobbyRow,
+  teamA: TeamRow | undefined,
+  teamB: TeamRow | undefined,
+  reports: ReportRow[],
+  dispute: DisputeRow | undefined,
+  admin: boolean,
+  captainId: string | undefined,
+): MatchLobby {
+  const participant = admin || Boolean(captainId);
+  const automated =
+    dispute?.reason === "score_mismatch" &&
+    !dispute.team_id &&
+    !dispute.proof_screenshot_url;
+  const live = row.faceit_source === "live";
   return {
     matchId: row.match_id,
     tournamentId: row.tournament_id,
-    teamA: (row.team_a_id && byId.get(row.team_a_id)) || null,
-    teamB: (row.team_b_id && byId.get(row.team_b_id)) || null,
+    teamA: teamA ? toTeam(teamA) : null,
+    teamB: teamB ? toTeam(teamB) : null,
     bestOf: row.best_of,
     status: row.status,
     scoreA: row.score_a,
     scoreB: row.score_b,
-    winner: sideOf(row, row.winner_team_id),
+    winner:
+      row.status === "verified" && row.score_a !== null && row.score_b !== null
+        ? row.score_a > row.score_b
+          ? "a"
+          : "b"
+        : null,
     verifiedAt: row.verified_at,
-    faceit: row.faceit_match_id
-      ? {
-          matchId: row.faceit_match_id,
-          scoreA: row.faceit_score_a,
-          scoreB: row.faceit_score_b,
-          state: row.faceit_state,
-          source: row.faceit_source,
-          syncedAt: row.faceit_synced_at,
-        }
-      : null,
+    faceit:
+      participant && row.faceit_match_id
+        ? {
+            matchId: row.faceit_match_id,
+            scoreA: live ? row.faceit_score_a : null,
+            scoreB: live ? row.faceit_score_b : null,
+            state: live ? row.faceit_state : null,
+            source: live ? "live" : null,
+            syncedAt: live ? row.faceit_synced_at : null,
+          }
+        : null,
     nextMatchId: row.next_match_id,
-    reports: (reports.results as ReportRow[]).flatMap((report) => {
-      const side = sideOf(row, report.team_id);
-      return side
-        ? [
-            {
-              side,
-              scoreA: report.score_a,
-              scoreB: report.score_b,
-              proofUrl: postBannerUrl(report.proof_screenshot_url) ?? null,
-              reportedAt: report.reported_at,
-            },
-          ]
-        : [];
-    }),
-    dispute: dispute ? toDispute(dispute, row) : null,
+    reports: participant
+      ? reports.flatMap((report) => {
+          const side = sideOf(row, report.team_id);
+          return side
+            ? [
+                {
+                  side,
+                  scoreA: report.score_a,
+                  scoreB: report.score_b,
+                  proofUrl:
+                    admin || report.reporter_id === captainId
+                      ? (postBannerUrl(report.proof_screenshot_url) ?? null)
+                      : null,
+                  reportedAt: report.reported_at,
+                },
+              ]
+            : [];
+        })
+      : [],
+    dispute:
+      dispute &&
+      (admin || (captainId && (automated || dispute.opened_by === captainId)))
+        ? toDispute(dispute, row, admin)
+        : null,
   };
 }
 
-export async function captainSides(
-  db: D1Database,
-  matchId: string,
-  userId: string,
-) {
+async function captainSides(db: D1Database, matchId: string, userId: string) {
   const result = await db
     .prepare(
       `SELECT teams.id AS team_id,
          CASE WHEN teams.id = l.team_a_id THEN 'a' ELSE 'b' END AS side
        FROM match_lobbies l JOIN teams ON teams.id IN (l.team_a_id, l.team_b_id)
+       JOIN lineup_events e ON e.id = l.tournament_id AND e.status = 'active'
+       JOIN eligible_lineup_teams t ON t.id = teams.id AND t.game = e.game
+       JOIN lineup_entries p ON p.team_id = teams.id AND p.event_id = e.id
        WHERE l.match_id = ? AND teams.captain_id = ?`,
     )
     .bind(matchId, userId)
@@ -216,60 +327,55 @@ export async function requireCaptain(c: Context<AppEnv>, matchId: string) {
   return sides[0];
 }
 
-export function verifyStatements(
+interface Draw {
+  game: string;
+  slots: number;
+  format: NonNullable<LobbyResponse["format"]>;
+}
+
+function bracketPath(tournament: string, matchId: string, draw: Draw) {
+  const match = /^([a-z0-9-]+)~r([1-9]\d?)~m([1-9]\d?)$/.exec(matchId);
+  if (!match || match[1] !== tournament) fail(400, "INVALID_INPUT");
+  const round = Number(match[2]);
+  const position = Number(match[3]);
+  const path = [matchId];
+  if (draw.format === "round_robin") {
+    if (
+      round > draw.slots + (draw.slots % 2) - 1 ||
+      position > Math.floor(draw.slots / 2)
+    )
+      fail(400, "INVALID_INPUT");
+  } else {
+    if (position > roundSize(draw.slots, round)) fail(400, "INVALID_INPUT");
+    for (let r = round + 1; roundSize(draw.slots, r); r++) {
+      path.push(
+        `${tournament}~r${r}~m${Math.ceil(position / 2 ** (r - round))}`,
+      );
+    }
+  }
+  return path.map((id, i) => ({
+    id,
+    next: path[i + 1] ?? null,
+    slot: path[i + 1] ? (Math.ceil(position / 2 ** i) % 2 ? "a" : "b") : null,
+  }));
+}
+
+export async function resultBatch(
   db: D1Database,
-  lobby: LobbyRow,
-  scoreA: number,
-  scoreB: number,
-  actorId: string,
-  stamp: string,
-  guard: { sql: string; binds: unknown[] },
+  statements: D1PreparedStatement[],
 ) {
-  const statements = [
-    db
-      .prepare(
-        `UPDATE match_lobbies SET status = 'verified', score_a = ?, score_b = ?,
-           winner_team_id = CASE WHEN ? > ? THEN team_a_id ELSE team_b_id END,
-           verified_at = ?, updated_at = ?
-         WHERE match_id = ? AND status <> 'verified'
-           AND team_a_id IS NOT NULL AND team_b_id IS NOT NULL AND ${guard.sql}`,
+  try {
+    return await db.batch(statements);
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      /Unavailable bracket slot|Lobby cannot be verified|Invalid lineup result/.test(
+        error.message,
       )
-      .bind(
-        scoreA,
-        scoreB,
-        scoreA,
-        scoreB,
-        stamp,
-        stamp,
-        lobby.match_id,
-        ...guard.binds,
-      ),
-  ];
-  if (lobby.next_match_id && lobby.next_slot)
-    statements.push(
-      db
-        .prepare(
-          `INSERT INTO match_lobbies (match_id, tournament_id, team_a_id, team_b_id, best_of, created_by)
-           SELECT ?1, l.tournament_id,
-             CASE WHEN ?2 = 'a' THEN l.winner_team_id END,
-             CASE WHEN ?2 = 'b' THEN l.winner_team_id END,
-             l.best_of, ?3
-           FROM match_lobbies l WHERE l.match_id = ?4 AND l.verified_at = ?5
-           ON CONFLICT (match_id) DO UPDATE SET
-             team_a_id = CASE WHEN ?2 = 'a' THEN excluded.team_a_id ELSE match_lobbies.team_a_id END,
-             team_b_id = CASE WHEN ?2 = 'b' THEN excluded.team_b_id ELSE match_lobbies.team_b_id END,
-             updated_at = ?5
-           WHERE match_lobbies.status = 'open'`,
-        )
-        .bind(
-          lobby.next_match_id,
-          lobby.next_slot,
-          actorId,
-          lobby.match_id,
-          stamp,
-        ),
-    );
-  return statements;
+    )
+      fail(409, "LOBBY_LOCKED");
+    throw error;
+  }
 }
 
 async function respond(
@@ -279,16 +385,30 @@ async function respond(
 ): Promise<Response> {
   const db = c.env.DB;
   const viewer = c.get("account");
-  const lobby = await loadLobby(db, matchId);
-  const sides = viewer ? await captainSides(db, matchId, viewer.id) : [];
+  const view = (await loadLobbyViews(c, matchId)).get(matchId);
+  const lobby = view?.lobby ?? null;
   const tournamentId = lobby?.tournamentId ?? tournament;
+  const event = tournamentId
+    ? await db
+        .prepare(
+          `SELECT c.slots, c.game, c.format, COALESCE(e.status, 'active') AS eventStatus
+           FROM tournament_checkins c LEFT JOIN lineup_events e ON e.id = c.tournament_id
+           WHERE c.tournament_id = ?`,
+        )
+        .bind(tournamentId)
+        .first<
+          Pick<LobbyResponse, "game" | "format" | "slots" | "eventStatus">
+        >()
+    : null;
   let eligibleTeams: LobbyResponse["eligibleTeams"] = [];
-  if (viewer?.isAdmin && tournamentId) {
+  if (viewer?.isAdmin && tournamentId && event?.eventStatus === "active") {
     const result = await db
       .prepare(
         `SELECT teams.id, teams.name, teams.tag, teams.icon_pixels
-         FROM tournament_registrations r JOIN teams ON teams.id = r.team_id
-         WHERE r.tournament_id = ? AND r.status = 'checked_in' AND ${visibleTeamSql}
+         FROM lineup_entries p JOIN teams ON teams.id = p.team_id
+         JOIN lineup_events e ON e.id = p.event_id AND e.status = 'active'
+         JOIN eligible_lineup_teams t ON t.id = teams.id AND t.game = e.game
+         WHERE p.event_id = ?
          ORDER BY teams.name_key LIMIT 64`,
       )
       .bind(tournamentId)
@@ -297,7 +417,11 @@ async function respond(
   }
   const response: LobbyResponse = {
     lobby,
-    viewerSide: sides.length === 1 ? sides[0].side : null,
+    game: event?.game ?? null,
+    format: event?.format ?? null,
+    slots: event?.slots ?? null,
+    eventStatus: event?.eventStatus ?? null,
+    viewerSide: view?.viewerSide ?? null,
     eligibleTeams,
   };
   return c.json(response);
@@ -355,66 +479,86 @@ matchLobbyRoutes.put(
     const account = c.get("account");
     await throttle(c, `admin:lobby:${account.id}`, 60, 3600);
     const body = await readJson(c, lobbyBody);
-    if (body.nextMatchId === matchId) fail(400, "INVALID_INPUT");
-    const teams = [body.teamAId, body.teamBId].filter(
-      (id): id is string => id !== null,
-    );
-    if (teams.length) {
-      const checked = await c.env.DB.prepare(
-        `SELECT COUNT(*) AS count, COUNT(DISTINCT teams.captain_id) AS captains
-         FROM tournament_registrations r JOIN teams ON teams.id = r.team_id
-         WHERE r.tournament_id = ? AND r.status = 'checked_in' AND ${visibleTeamSql}
-           AND r.team_id IN (${teams.map(() => "?").join(", ")})`,
+    const db = c.env.DB;
+    const draw = await db
+      .prepare(
+        `SELECT c.slots, c.format, c.game FROM tournament_checkins c JOIN lineup_events e ON e.id = c.tournament_id
+       WHERE c.tournament_id = ? AND c.finalized_at IS NOT NULL AND e.status = 'active'`,
       )
-        .bind(body.tournamentId, ...teams)
-        .first<{ count: number; captains: number }>();
-      if (checked?.count !== teams.length) fail(409, "TEAM_NOT_CHECKED_IN");
-      if (checked.captains !== teams.length) fail(409, "LOBBY_SAME_CAPTAIN");
-    }
+      .bind(body.tournamentId)
+      .first<Draw>();
+    if (!draw) fail(409, "TEAM_NOT_CHECKED_IN");
+    if (body.faceitMatchId && draw.game !== "cs2") fail(400, "INVALID_INPUT");
+    const [current, ...later] = bracketPath(body.tournamentId, matchId, draw);
+    if (
+      body.nextMatchId &&
+      (body.nextMatchId !== current.next || body.nextSlot !== current.slot)
+    )
+      fail(400, "INVALID_INPUT");
+    const count = Number(!!body.teamAId) + Number(!!body.teamBId);
+    const path = JSON.stringify([current, ...later]);
     const stamp = now();
-    const [saved] = await c.env.DB.batch([
-      c.env.DB.prepare(
-        `INSERT INTO match_lobbies (match_id, tournament_id, team_a_id, team_b_id, best_of,
+    const [saved] = await db.batch([
+      db
+        .prepare(
+          `INSERT INTO match_lobbies (match_id, tournament_id, team_a_id, team_b_id, best_of,
            faceit_match_id, next_match_id, next_slot, created_by, created_at, updated_at)
-         SELECT ?, ?, ?, ?, ?, ?, ?, ?, users.id, ?, ? ${activeSessionSql} AND users.is_admin = 1
-         ON CONFLICT (match_id) DO UPDATE SET tournament_id = excluded.tournament_id,
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, users.id, ?9, ?9 ${activeSessionSql} AND users.is_admin = 1
+           AND EXISTS (SELECT 1 FROM lineup_events WHERE id = ?2 AND status = 'active')
+           AND (SELECT COUNT(DISTINCT teams.captain_id) FROM lineup_entries le
+             JOIN eligible_lineup_teams t ON t.id = le.team_id JOIN teams ON teams.id = t.id
+             WHERE le.event_id = ?2 AND le.team_id IN (?3, ?4)) = ?12
+           AND NOT EXISTS (SELECT 1 FROM match_lobbies feeder
+             WHERE feeder.next_match_id = ?1
+               AND feeder.winner_team_id IS NOT CASE feeder.next_slot WHEN 'a' THEN ?3 ELSE ?4 END)
+           AND NOT EXISTS (SELECT 1 FROM json_each(?13) step
+             JOIN match_lobbies dest ON dest.match_id = json_extract(step.value, '$.next')
+             WHERE dest.tournament_id <> ?2 OR dest.status <> 'open'
+               OR CASE json_extract(step.value, '$.slot')
+                 WHEN 'a' THEN dest.team_a_id ELSE dest.team_b_id END IS NOT NULL)
+           AND NOT EXISTS (SELECT 1 FROM match_lobbies other WHERE other.tournament_id = ?2
+             AND other.match_id <> ?1 AND (other.match_id GLOB ?14 OR ?15 = 'single_elimination')
+             AND ((other.team_a_id IN (?3,?4) AND other.winner_team_id IS NOT other.team_a_id)
+               OR (other.team_b_id IN (?3,?4) AND other.winner_team_id IS NOT other.team_b_id)
+               OR (other.match_id GLOB ?14 AND other.winner_team_id IN (?3,?4))))
+         ON CONFLICT (match_id) DO UPDATE SET
            team_a_id = excluded.team_a_id, team_b_id = excluded.team_b_id,
            best_of = excluded.best_of, faceit_match_id = excluded.faceit_match_id,
-           faceit_score_a = CASE WHEN match_lobbies.faceit_match_id IS excluded.faceit_match_id
-             THEN match_lobbies.faceit_score_a END,
-           faceit_score_b = CASE WHEN match_lobbies.faceit_match_id IS excluded.faceit_match_id
-             THEN match_lobbies.faceit_score_b END,
-           faceit_state = CASE WHEN match_lobbies.faceit_match_id IS excluded.faceit_match_id
-             THEN match_lobbies.faceit_state END,
-           faceit_source = CASE WHEN match_lobbies.faceit_match_id IS excluded.faceit_match_id
-             THEN match_lobbies.faceit_source END,
-           faceit_synced_at = CASE WHEN match_lobbies.faceit_match_id IS excluded.faceit_match_id
-             THEN match_lobbies.faceit_synced_at END,
-           next_match_id = excluded.next_match_id, next_slot = excluded.next_slot,
-           updated_at = excluded.updated_at
-         WHERE match_lobbies.status = 'open'`,
-      ).bind(
-        matchId,
-        body.tournamentId,
-        body.teamAId,
-        body.teamBId,
-        body.bestOf,
-        body.faceitMatchId,
-        body.nextMatchId,
-        body.nextSlot,
-        stamp,
-        stamp,
-        account.id,
-        c.get("session").token_hash,
-      ),
-      c.env.DB.prepare(
-        `DELETE FROM match_reports WHERE match_id = ? AND EXISTS (
-           SELECT 1 FROM match_lobbies WHERE match_id = ? AND updated_at = ? AND status = 'open')`,
-      ).bind(matchId, matchId, stamp),
+           faceit_score_a = NULL, faceit_score_b = NULL, faceit_state = NULL,
+           faceit_source = NULL, faceit_synced_at = NULL, updated_at = excluded.updated_at
+         WHERE match_lobbies.status = 'open' AND match_lobbies.tournament_id = excluded.tournament_id RETURNING match_id`,
+        )
+        .bind(
+          matchId,
+          body.tournamentId,
+          body.teamAId,
+          body.teamBId,
+          body.bestOf,
+          body.faceitMatchId,
+          current.next,
+          current.slot,
+          stamp,
+          account.id,
+          c.get("session").token_hash,
+          count,
+          path,
+          matchId.split("~m")[0] + "~m*",
+          draw.format,
+        ),
+      db
+        .prepare(
+          `INSERT INTO match_lobbies (match_id, tournament_id, best_of, next_match_id, next_slot, created_by)
+         SELECT json_extract(value, '$.id'), ?, ?, json_extract(value, '$.next'),
+           json_extract(value, '$.slot'), ? FROM json_each(?) WHERE key > 0 AND changes() = 1
+         ON CONFLICT (match_id) DO NOTHING`,
+        )
+        .bind(body.tournamentId, body.bestOf, account.id, path),
     ]);
-    if (saved.meta.changes !== 1) {
+    if (!saved.results.length) {
       await assertCurrentAdmin(c);
-      fail(409, "LOBBY_LOCKED");
+      const existing = await lobbyRow(db, matchId);
+      if (existing && existing.status !== "open") fail(409, "LOBBY_LOCKED");
+      fail(409, "TEAM_NOT_CHECKED_IN");
     }
     return respond(c, matchId);
   },
@@ -437,66 +581,66 @@ matchLobbyRoutes.post(
       fail(400, "INVALID_SCORE");
     const captain = await requireCaptain(c, matchId);
     const stamp = now();
-    const saved = await c.env.DB.prepare(
-      `INSERT INTO match_reports (match_id, team_id, reporter_id, score_a, score_b, proof_screenshot_url, reported_at)
-       SELECT ?, ?, users.id, ?, ?, ?, ? ${activeSessionSql}
-         AND EXISTS (SELECT 1 FROM match_lobbies l JOIN teams ON teams.id = ?
-           WHERE l.match_id = ? AND l.status = 'open' AND teams.captain_id = users.id
-             AND teams.id IN (l.team_a_id, l.team_b_id))
-       ON CONFLICT (match_id, team_id) DO UPDATE SET reporter_id = excluded.reporter_id,
-         score_a = excluded.score_a, score_b = excluded.score_b,
-         proof_screenshot_url = excluded.proof_screenshot_url, reported_at = excluded.reported_at`,
-    )
-      .bind(
-        matchId,
-        captain.team_id,
-        body.scoreA,
-        body.scoreB,
-        body.proofUrl ?? null,
-        stamp,
-        account.id,
-        c.get("session").token_hash,
-        captain.team_id,
-        matchId,
-      )
-      .run();
+    const db = c.env.DB;
+    const [saved] = await resultBatch(db, [
+      db
+        .prepare(
+          `INSERT INTO match_reports (match_id, team_id, reporter_id, score_a, score_b, proof_screenshot_url, reported_at)
+         SELECT ?1, ?2, users.id, ?3, ?4, ?5, ?6 ${activeSessionSql}
+           AND EXISTS (SELECT 1 FROM match_lobbies l JOIN teams ON teams.id = ?2
+             JOIN lineup_events e ON e.id = l.tournament_id
+             WHERE l.match_id = ?1 AND l.status = 'open' AND teams.captain_id = users.id
+               AND teams.id IN (l.team_a_id, l.team_b_id) AND e.status = 'active'
+               AND l.team_a_id = ?9 AND l.team_b_id = ?10 AND l.best_of = ?11
+               AND (SELECT COUNT(*) FROM eligible_lineup_teams WHERE id IN (?9, ?10)) = 2)
+           AND NOT EXISTS (SELECT 1 FROM match_disputes WHERE match_id = ?1 AND status = 'open')
+         ON CONFLICT (match_id, team_id) DO UPDATE SET reporter_id = excluded.reporter_id,
+           score_a = excluded.score_a, score_b = excluded.score_b,
+           proof_screenshot_url = excluded.proof_screenshot_url, reported_at = excluded.reported_at`,
+        )
+        .bind(
+          matchId,
+          captain.team_id,
+          body.scoreA,
+          body.scoreB,
+          body.proofUrl ?? null,
+          stamp,
+          account.id,
+          c.get("session").token_hash,
+          lobby.team_a_id,
+          lobby.team_b_id,
+          lobby.best_of,
+        ),
+      db
+        .prepare(
+          `UPDATE match_lobbies SET
+           status = CASE WHEN agreed THEN 'verified' ELSE 'disputed' END,
+           score_a = CASE WHEN agreed THEN ?2 END, score_b = CASE WHEN agreed THEN ?3 END,
+           winner_team_id = CASE WHEN agreed THEN IIF(?2 > ?3, team_a_id, team_b_id) END,
+           verified_at = CASE WHEN agreed THEN ?4 END, updated_at = ?4
+         FROM (SELECT score_a = ?2 AND score_b = ?3 AS agreed FROM match_reports
+           WHERE match_id = ?1 AND team_id = ?5) opponent
+         WHERE match_id = ?1 AND status = 'open' AND changes() = 1
+           AND NOT EXISTS (SELECT 1 FROM match_disputes WHERE match_id = ?1 AND status = 'open')`,
+        )
+        .bind(
+          matchId,
+          body.scoreA,
+          body.scoreB,
+          stamp,
+          captain.team_id === lobby.team_a_id
+            ? lobby.team_b_id
+            : lobby.team_a_id,
+        ),
+      db
+        .prepare(
+          `INSERT INTO match_disputes (id, match_id, reason)
+         SELECT ?, match_id, 'score_mismatch' FROM match_lobbies
+         WHERE match_id = ? AND status = 'disputed' AND changes() = 1`,
+        )
+        .bind(newId(), matchId),
+    ]);
     if (saved.meta.changes !== 1) fail(409, "LOBBY_LOCKED");
-    const reports = await c.env.DB.prepare(
-      "SELECT score_a, score_b FROM match_reports WHERE match_id = ? AND team_id IN (?, ?)",
-    )
-      .bind(matchId, lobby.team_a_id, lobby.team_b_id)
-      .all<{ score_a: number; score_b: number }>();
-    if (reports.results.length === 2) {
-      const [first, second] = reports.results;
-      if (first.score_a === second.score_a && first.score_b === second.score_b)
-        await c.env.DB.batch(
-          verifyStatements(
-            c.env.DB,
-            lobby,
-            first.score_a,
-            first.score_b,
-            account.id,
-            stamp,
-            {
-              sql: `(SELECT COUNT(*) FROM match_reports
-                WHERE match_id = ? AND score_a = ? AND score_b = ?) = 2`,
-              binds: [matchId, first.score_a, first.score_b],
-            },
-          ),
-        );
-      else
-        await c.env.DB.batch([
-          c.env.DB.prepare(
-            "UPDATE match_lobbies SET status = 'disputed', updated_at = ? WHERE match_id = ? AND status = 'open'",
-          ).bind(stamp, matchId),
-          c.env.DB.prepare(
-            `INSERT INTO match_disputes (id, match_id, reason)
-             SELECT ?, ?, 'score_mismatch'
-             WHERE EXISTS (SELECT 1 FROM match_lobbies WHERE match_id = ? AND status = 'disputed')
-             ON CONFLICT DO NOTHING`,
-          ).bind(newId(), matchId, matchId),
-        ]);
-    }
     return respond(c, matchId);
   },
 );
@@ -509,7 +653,12 @@ matchLobbyRoutes.post(
     const matchId = matchParam(c);
     const account = c.get("account");
     await throttle(c, `lobby:sync:${account.id}`, 20, 600);
-    const lobby = await lobbyRow(c.env.DB, matchId);
+    const lobby = await c.env.DB.prepare(
+      `SELECT l.* FROM match_lobbies l JOIN lineup_events e ON e.id = l.tournament_id
+       WHERE l.match_id = ? AND e.status = 'active' AND e.game = 'cs2'`,
+    )
+      .bind(matchId)
+      .first<LobbyRow>();
     if (!lobby) fail(404, "NOT_FOUND");
     if (!account.isAdmin) await requireCaptain(c, matchId);
     if (!lobby.faceit_match_id) fail(409, "LOBBY_NO_FACEIT_MATCH");
@@ -517,12 +666,18 @@ matchLobbyRoutes.post(
       c.env,
       lobby.faceit_match_id,
       lobby.best_of,
-      true,
     );
-    await c.env.DB.prepare(
+    const updated = await c.env.DB.prepare(
       `UPDATE match_lobbies SET faceit_score_a = ?, faceit_score_b = ?, faceit_state = ?,
          faceit_source = ?, faceit_synced_at = ?
-       WHERE match_id = ? AND faceit_match_id = ? AND EXISTS (SELECT 1 ${activeSessionSql})`,
+       WHERE match_id = ? AND faceit_match_id = ? AND best_of = ?
+         AND team_a_id IS ? AND team_b_id IS ?
+         AND EXISTS (SELECT 1 FROM lineup_events WHERE id = match_lobbies.tournament_id AND status = 'active')
+         AND EXISTS (SELECT 1 ${activeSessionSql}
+           AND (users.is_admin = 1 OR EXISTS (
+             SELECT 1 FROM teams JOIN eligible_lineup_teams t ON t.id = teams.id
+             WHERE teams.id IN (match_lobbies.team_a_id, match_lobbies.team_b_id)
+               AND teams.captain_id = users.id)))`,
     )
       .bind(
         result.data.scoreA,
@@ -532,10 +687,14 @@ matchLobbyRoutes.post(
         result.fetchedAt,
         matchId,
         lobby.faceit_match_id,
+        lobby.best_of,
+        lobby.team_a_id,
+        lobby.team_b_id,
         account.id,
         c.get("session").token_hash,
       )
       .run();
+    if (!updated.meta.changes) fail(409, "LOBBY_LOCKED");
     return respond(c, matchId);
   },
 );

@@ -1,128 +1,26 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import {
-  createExecutionContext,
-  waitOnExecutionContext,
-} from "cloudflare:test";
 import { env } from "cloudflare:workers";
-import app from "../worker/index";
-import type { TeamSummary } from "../shared/contracts";
 import {
   validSeriesScore,
   type AdminDisputesResponse,
-  type CheckInResponse,
   type LobbyResponse,
   type MatchLobby,
 } from "../shared/checkin";
-import { origin, register, type Client } from "./client";
-
-const tournament = "night-cup";
-const match = "night-cup~r1~m1";
-const nextMatch = "night-cup~r2~m1";
-
-async function call(
-  path: string,
-  client?: Client,
-  method = "GET",
-  body?: unknown,
-  extra: Record<string, string> = {},
-) {
-  const headers = new Headers({ Origin: origin });
-  if (client) {
-    headers.set("Cookie", client.cookie);
-    headers.set("X-CSRF-Token", client.csrf);
-  }
-  if (body !== undefined) headers.set("Content-Type", "application/json");
-  const ctx = createExecutionContext();
-  const response = await app.fetch(
-    new Request(`${origin}/api${path}`, {
-      method,
-      headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
-    }),
-    { ...env, ...extra },
-    ctx,
-  );
-  await waitOnExecutionContext(ctx);
-  return response;
-}
-
-async function admin(username: string) {
-  const client = await register(username);
-  await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
-    .bind(client.account.id)
-    .run();
-  return client;
-}
-
-async function captain(staff: Client, username: string, tag: string) {
-  const client = await register(username);
-  const created = await call("/teams", client, "POST", {
-    name: `${username} Squad`,
-    tag,
-  });
-  const team = ((await created.json()) as { team: TeamSummary }).team;
-  const { id, name, game, iconPixels, captainId } = team;
-  const approved = await call(`/admin/teams/${id}/approve`, staff, "POST", {
-    name,
-    tag: team.tag,
-    game,
-    iconPixels,
-    captainId,
-  });
-  expect(approved.status).toBe(200);
-  return { client, team };
-}
-
-async function state(response: Response) {
-  return (await response.json()) as CheckInResponse;
-}
-
-function statusOf(result: CheckInResponse, teamId: string) {
-  return result.registrations.find((item) => item.team.id === teamId);
-}
-
-async function openWindow(staff: Client, slots: number, opensAt?: string) {
-  return call(`/admin/tournaments/${tournament}/checkin`, staff, "PUT", {
-    slots,
-    ...(opensAt ? { opensAt } : {}),
-  });
-}
-
-async function registerTeam(
-  entry: Awaited<ReturnType<typeof captain>>,
-  path = "registrations",
-) {
-  return call(`/tournaments/${tournament}/${path}`, entry.client, "POST", {
-    teamId: entry.team.id,
-  });
-}
-
-async function lobby(response: Response) {
-  return ((await response.json()) as LobbyResponse).lobby as MatchLobby;
-}
-
-async function readyLobby(body: object = {}) {
-  const staff = await admin("LobbyAdmin");
-  const alpha = await captain(staff, "Alpha", "ALP");
-  const bravo = await captain(staff, "Bravo", "BRV");
-  await openWindow(staff, 8);
-  for (const entry of [alpha, bravo]) {
-    await registerTeam(entry);
-    await registerTeam(entry, "check-in");
-  }
-  const created = await call(`/admin/matches/${match}/lobby`, staff, "PUT", {
-    tournamentId: tournament,
-    teamAId: alpha.team.id,
-    teamBId: bravo.team.id,
-    bestOf: 3,
-    faceitMatchId: null,
-    nextMatchId: nextMatch,
-    nextSlot: "a",
-    ...body,
-  });
-  expect(created.status).toBe(200);
-  return { staff, alpha, bravo };
-}
+import { register } from "./client";
+import {
+  admin,
+  call,
+  captain,
+  lobby,
+  match,
+  nextMatch,
+  openWindow,
+  readyLobby,
+  registerTeam,
+  state,
+  statusOf,
+  tournament,
+} from "./checkin-fixtures";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -427,21 +325,16 @@ describe("match lobby", () => {
     });
   });
 
-  it("syncs a FACEIT result from the sandbox and from the live API", async () => {
+  it("requires a live provider to sync a FACEIT score", async () => {
     const { alpha, bravo } = await readyLobby({
       faceitMatchId: "1-demo-match",
     });
-    const sandbox = await lobby(
-      await call(`/matches/${match}/lobby/sync`, alpha.client, "POST"),
+    const unavailable = await call(
+      `/matches/${match}/lobby/sync`,
+      alpha.client,
+      "POST",
     );
-    expect(sandbox.faceit).toMatchObject({
-      matchId: "1-demo-match",
-      state: "finished",
-      source: "sandbox",
-    });
-    expect(
-      validSeriesScore(3, sandbox.faceit!.scoreA!, sandbox.faceit!.scoreB!),
-    ).toBe(true);
+    expect(unavailable.status).toBe(503);
 
     vi.stubGlobal(
       "fetch",
