@@ -9,9 +9,11 @@ import type {
   TeamsResponse,
 } from "../shared/contracts";
 import { teamHandoverRouter } from "./team-handover";
+import { openAlertsSql, statusRevisionSql } from "./moderation-shared";
 import { validTeamIcon } from "../shared/team-icon";
 import {
   activeSessionSql,
+  adminActorSql,
   csrfGuard,
   decodeCursor,
   encodeCursor,
@@ -32,6 +34,7 @@ interface TeamRow {
   game: Game | null;
   status: "pending" | "approved" | "rejected";
   moderation_status: TeamSummary["moderationStatus"];
+  suspended_until: string | null;
   icon_pixels: string | null;
   captain_id: string | null;
   frozen: number;
@@ -81,12 +84,12 @@ const teamSql = (
   includeBannedCaptain = false,
 ) => `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels,
   COALESCE(team_moderation.status, 'active') AS moderation_status,
+  team_moderation.suspended_until,
   teams.captain_id IS NULL AS frozen, captain.id AS captain_id, captain.username AS captain_username,
-  (SELECT COUNT(*) FROM team_members JOIN users AS roster_user ON roster_user.id = team_members.user_id
-   WHERE team_members.team_id = teams.id AND roster_user.banned_at IS NULL) AS member_count, teams.created_at
-  FROM teams LEFT JOIN users AS captain ON captain.id = teams.captain_id
-    ${includeBannedCaptain ? "" : "AND captain.banned_at IS NULL"}
-  LEFT JOIN team_moderation ON team_moderation.team_id = teams.id`;
+  (SELECT COUNT(*) FROM team_members JOIN unbanned_users AS roster_user ON roster_user.id = team_members.user_id
+   WHERE team_members.team_id = teams.id) AS member_count, teams.created_at
+  FROM teams LEFT JOIN ${includeBannedCaptain ? "users" : "unbanned_users"} AS captain ON captain.id = teams.captain_id
+  LEFT JOIN current_team_moderation AS team_moderation ON team_moderation.team_id = teams.id`;
 
 const publishedTeamSql =
   "teams.status = 'approved' AND COALESCE(team_moderation.status, 'active') <> 'suspended'";
@@ -189,30 +192,51 @@ teamsRouter.get("/teams/:id", async (c) => {
   await throttle(c, `teams:one:${account.id}`, 60, 60);
   const parsed = z.uuid().safeParse(c.req.param("id"));
   if (!parsed.success) fail(404, "NOT_FOUND");
-  const [teamResult, memberResult, offerResult] = await c.env.DB.batch<
-    TeamRow | MemberRow | PendingTeamHandover
-  >([
+  const tokenHash = c.get("session").token_hash;
+  const queries = [
     c.env.DB.prepare(
       `${teamSql()} WHERE teams.id = ? AND ${canViewTeamSql}`,
     ).bind(parsed.data, account.id, Number(account.isAdmin)),
     c.env.DB.prepare(
       `SELECT users.id, users.username, team_members.role, team_members.joined_at
-       FROM team_members INNER JOIN users ON users.id = team_members.user_id
-       WHERE team_members.team_id = ? AND users.banned_at IS NULL
+       FROM team_members INNER JOIN unbanned_users AS users ON users.id = team_members.user_id
+       WHERE team_members.team_id = ?
        ORDER BY CASE team_members.role WHEN 'captain' THEN 0 ELSE 1 END, users.username_key`,
     ).bind(parsed.data),
     c.env.DB.prepare(
       `SELECT offers.offer_id AS id, offers.nominee_id AS nomineeId FROM team_handover_offers offers
        JOIN teams ON teams.id = offers.team_id WHERE teams.id = ?
        AND EXISTS (SELECT 1 ${activeSessionSql} AND (teams.captain_id = users.id OR (teams.captain_id IS NULL AND users.is_admin = 1)))`,
-    ).bind(parsed.data, account.id, c.get("session").token_hash),
-  ]);
+    ).bind(parsed.data, account.id, tokenHash),
+  ];
+  if (account.isAdmin) {
+    queries.push(
+      c.env.DB.prepare(
+        `SELECT ${statusRevisionSql} AS statusRevision, ${openAlertsSql} AS openAlerts
+         FROM teams WHERE id = ? AND EXISTS (${adminActorSql})`,
+      ).bind(parsed.data, account.id, tokenHash),
+    );
+  }
+  const [teamResult, memberResult, offerResult, adminResult] =
+    await c.env.DB.batch<
+      | TeamRow
+      | MemberRow
+      | PendingTeamHandover
+      | NonNullable<TeamDetails["adminModeration"]>
+    >(queries);
   const team = teamResult.results[0] as TeamRow | undefined;
   if (!team) fail(404, "NOT_FOUND");
+  const adminModeration = adminResult
+    ?.results[0] as TeamDetails["adminModeration"];
+  if (account.isAdmin && !adminModeration) fail(403, "FORBIDDEN");
   const response: { team: TeamDetails } = {
     team: {
       ...toTeam(team),
       frozen: Boolean(team.frozen),
+      ...(team.moderation_status === "suspended"
+        ? { suspendedUntil: team.suspended_until }
+        : {}),
+      ...(adminModeration ? { adminModeration } : {}),
       ...(offerResult.results.length
         ? { handoverOffer: offerResult.results[0] as PendingTeamHandover }
         : {}),

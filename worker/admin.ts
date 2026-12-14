@@ -7,6 +7,8 @@ import type {
   ReportEvidence,
 } from "../shared/contracts";
 import { validReviewMessage } from "../shared/review-message";
+import { sanctionHours } from "../shared/moderation";
+import { sanctionExpiry } from "./sanctions";
 import { reviewNotice } from "../shared/review-notice";
 import {
   ADMIN_PAGE_SIZE,
@@ -32,7 +34,9 @@ interface AdminUserRow {
   bio: string;
   created_at: string;
   is_admin: number;
+  ban_revision: number;
   banned_at: string | null;
+  banned_until: string | null;
   ban_reason: string | null;
 }
 
@@ -60,6 +64,7 @@ interface ActionRow {
   team_exists: number;
   action: AdminAction["action"];
   reason: string | null;
+  expires_at: string | null;
   created_at: string;
 }
 
@@ -74,6 +79,16 @@ const idSchema = z.string().uuid();
 const reasonSchema = z
   .object({ reason: z.string().trim().min(3).max(1000) })
   .strict();
+const revision = z.int().nonnegative();
+const banSchema = reasonSchema.extend({
+  expectedRevision: revision.default(0),
+  durationHours: z.literal(sanctionHours).optional(),
+});
+const unbanSchema = reasonSchema.extend({ expectedRevision: revision });
+const banRevisionSql = `COALESCE((
+  SELECT id FROM admin_actions WHERE target_user_id = users.id AND action IN ('ban', 'unban')
+  ORDER BY id DESC LIMIT 1
+), 0)`;
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -88,7 +103,9 @@ function toUser(row: AdminUserRow): AdminUser {
     bio: row.bio,
     createdAt: row.created_at,
     isAdmin: Boolean(row.is_admin),
+    banRevision: row.ban_revision,
     bannedAt: row.banned_at,
+    bannedUntil: row.banned_until,
     banReason: row.ban_reason,
   };
 }
@@ -105,7 +122,10 @@ adminRouter.get("/admin/users", async (c) => {
   await throttle(c, `admin-read:${c.get("account").id}`, 120, 60);
   const { results } = await c.env.DB.prepare(
     `
-    SELECT id, username, bio, created_at, is_admin, banned_at, ban_reason FROM users
+    SELECT id, username, bio, created_at, is_admin, current_ban AS banned_at,
+      ${banRevisionSql} AS ban_revision,
+      CASE WHEN current_ban IS NOT NULL THEN banned_until END AS banned_until,
+      CASE WHEN current_ban IS NOT NULL THEN ban_reason END AS ban_reason FROM user_access AS users
     WHERE deleted_at IS NULL AND (?1 = '' OR instr(username_key, ?1) > 0)
       AND (?2 = '' OR created_at < ?2 OR (created_at = ?2 AND id < ?3))
     ORDER BY created_at DESC, id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
@@ -119,32 +139,40 @@ adminRouter.get("/admin/users", async (c) => {
 
 async function moderate(c: Context<AppEnv>, action: "ban" | "unban") {
   const targetId = parse(idSchema, c.req.param("id"));
-  const { reason } = await readJson(c, reasonSchema);
+  const body =
+    action === "ban"
+      ? { action, ...(await readJson(c, banSchema)) }
+      : { action, ...(await readJson(c, unbanSchema)) };
+  const { reason } = body;
   const actorId = c.get("account").id;
   if (actorId === targetId) fail(403, "FORBIDDEN");
   await throttle(c, `admin-write:${actorId}`, 30, 60);
   const timestamp = now();
+  const expiresAt =
+    body.action === "ban"
+      ? sanctionExpiry(timestamp, body.durationHours)
+      : null;
+  const eligible = action === "ban" ? "unbanned_users" : "banned_users";
   const [result] = await c.env.DB.batch([
     c.env.DB.prepare(
-      `
-      UPDATE users SET banned_at = ?1, ban_reason = ?2
-      WHERE id = ?3 AND deleted_at IS NULL AND id <> ?4 AND is_admin = 0 AND banned_at IS ${action === "ban" ? "NULL" : "NOT NULL"}
-        AND EXISTS (${adminActorSql})
-    `,
+      `UPDATE users SET banned_at = ?1, ban_reason = ?2, banned_until = ?3
+       WHERE id = ?4 AND is_admin = 0 AND EXISTS (SELECT 1 FROM ${eligible} WHERE id = ?4)
+         AND ${banRevisionSql} = ?5 AND EXISTS (${adminActorSql})`,
     ).bind(
       action === "ban" ? timestamp : null,
       action === "ban" ? reason : null,
+      expiresAt,
       targetId,
-      actorId,
+      body.expectedRevision,
       actorId,
       c.get("session").token_hash,
     ),
     c.env.DB.prepare(
       `
-      INSERT INTO admin_actions(actor_id, target_user_id, action, reason, created_at)
-      SELECT ?1, ?2, ?3, ?4, ?5 WHERE changes() > 0
+      INSERT INTO admin_actions(actor_id, target_user_id, action, reason, created_at, expires_at)
+      SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE changes() > 0
     `,
-    ).bind(actorId, targetId, action, reason, timestamp),
+    ).bind(actorId, targetId, action, reason, timestamp, expiresAt),
     c.env.DB.prepare(
       "DELETE FROM sessions WHERE user_id = ?1 AND changes() > 0",
     ).bind(targetId),
@@ -181,14 +209,13 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
   const db = c.env.DB;
   const target = await db
     .prepare(
-      "SELECT username, language, locale, banned_at, is_admin FROM users WHERE id = ? AND deleted_at IS NULL",
+      "SELECT username, language, locale, is_admin FROM unbanned_users WHERE id = ?",
     )
     .bind(targetId)
     .first<{
       username: string;
       language: "en" | "pl";
       locale: string;
-      banned_at: string | null;
       is_admin: number;
     }>();
   const timestamp = now();
@@ -201,9 +228,9 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
     db
       .prepare(
         `INSERT INTO player_reviews (id, actor_id, target_user_id, meeting_at, message, created_at, request_id)
-       SELECT ?, ?, target.id, ?, ?, ?, ? FROM users AS target
+       SELECT ?, ?, target.id, ?, ?, ?, ? FROM unbanned_users AS target
        WHERE target.id = ? AND target.username = ?
-         AND target.banned_at IS NULL AND target.deleted_at IS NULL AND target.is_admin = 0
+         AND target.is_admin = 0
          AND EXISTS (SELECT 1 ${activeSessionSql} AND users.is_admin = 1)
          AND NOT EXISTS (
            SELECT 1 FROM blocks
@@ -257,7 +284,7 @@ adminRouter.post("/admin/users/:id/review", csrfGuard, async (c) => {
   ]);
   const saved = savedRequest.results[0] as ReviewRow | undefined;
   if (!saved) {
-    if (!target || target.banned_at || target.is_admin) fail(404, "NOT_FOUND");
+    if (!target || target.is_admin) fail(404, "NOT_FOUND");
     fail(403, "UNAVAILABLE");
   }
   if (
@@ -355,7 +382,7 @@ adminRouter.get("/admin/actions", async (c) => {
   const { results } = await c.env.DB.prepare(
     `
     SELECT a.id, actor.username AS actor_username, target.username AS target_username,
-      a.team_id, a.team_name, a.team_tag, teams.id IS NOT NULL AS team_exists, a.action, a.reason, a.created_at
+      a.team_id, a.team_name, a.team_tag, teams.id IS NOT NULL AS team_exists, a.action, a.reason, a.created_at, a.expires_at
     FROM admin_actions a
     JOIN retained_player_names actor ON actor.id = a.actor_id
     LEFT JOIN retained_player_names target ON target.id = a.target_user_id
@@ -382,6 +409,7 @@ adminRouter.get("/admin/actions", async (c) => {
         : null,
     action: row.action,
     reason: row.reason,
+    expiresAt: row.expires_at,
     createdAt: row.created_at,
   }));
   return c.json({

@@ -92,13 +92,13 @@ async function conversation(
   const row = await db
     .prepare(
       `
-    SELECT c.id, c.user_low, c.user_high, u.banned_at AS other_banned_at, u.deleted_at AS other_deleted_at,
+    SELECT c.id, c.user_low, c.user_high, u.current_ban AS other_banned_at, u.deleted_at AS other_deleted_at,
       EXISTS(SELECT 1 FROM blocks WHERE blocker_id = ?1 AND blocked_id = u.id) AS blocked_by_me,
       EXISTS(SELECT 1 FROM blocks WHERE blocker_id = u.id AND blocked_id = ?1) AS blocked_by_other
     FROM conversations c
-    JOIN users u ON u.id = CASE WHEN c.user_low = ?1 THEN c.user_high ELSE c.user_low END
+    JOIN user_access u ON u.id = CASE WHEN c.user_low = ?1 THEN c.user_high ELSE c.user_low END
     WHERE c.id = ?2 AND (c.user_low = ?1 OR c.user_high = ?1)
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?1)
   `,
     )
     .bind(userId, id)
@@ -205,8 +205,8 @@ socialRouter.post("/conversations", requireAuth, csrfGuard, async (c) => {
     `
     INSERT INTO conversations(id, user_low, user_high)
     SELECT ?1, ?2, ?3
-    WHERE EXISTS(SELECT 1 FROM users WHERE id = ?4 AND banned_at IS NULL AND deleted_at IS NULL)
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?5 AND banned_at IS NULL AND deleted_at IS NULL)
+    WHERE EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?4)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?5)
       AND NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id = ?4 AND blocked_id = ?5) OR (blocker_id = ?5 AND blocked_id = ?4))
     ON CONFLICT(user_low, user_high) DO NOTHING
   `,
@@ -248,7 +248,7 @@ socialRouter.get("/sync", requireAuth, async (c) => {
       SELECT conversation_id FROM recent UNION SELECT ?2
     )
     SELECT c.id, CASE WHEN u.deleted_at IS NULL THEN u.id ELSE c.id END AS player_id, u.username, u.bio,
-      u.created_at AS player_created_at, u.banned_at, u.deleted_at,
+      u.created_at AS player_created_at, u.current_ban AS banned_at, u.deleted_at,
       EXISTS(SELECT 1 FROM blocks WHERE blocker_id = ?1 AND blocked_id = u.id) AS blocked_by_me,
       EXISTS(SELECT 1 FROM blocks WHERE blocker_id = u.id AND blocked_id = ?1) AS blocked_by_other,
       r.unread_count,
@@ -257,11 +257,11 @@ socialRouter.get("/sync", requireAuth, async (c) => {
     FROM included i
     CROSS JOIN conversation_reads r
     JOIN conversations c ON c.id = r.conversation_id
-    JOIN users u ON u.id = CASE WHEN c.user_low = ?1 THEN c.user_high ELSE c.user_low END
+    JOIN user_access u ON u.id = CASE WHEN c.user_low = ?1 THEN c.user_high ELSE c.user_low END
     LEFT JOIN privacy_chat_messages m ON m.id = r.latest_message_id
     WHERE r.user_id = ?1 AND r.conversation_id = i.conversation_id
       AND (c.user_low = ?1 OR c.user_high = ?1)
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?1)
     ORDER BY r.latest_message_id DESC, c.id DESC
   `,
   ).bind(userId, conversationId ?? "");
@@ -281,7 +281,7 @@ socialRouter.get("/sync", requireAuth, async (c) => {
        CROSS JOIN conversation_reads r ON r.user_id = a.user_id AND r.conversation_id = c.id
        WHERE a.pending_revisions = 1
      ) AS chat_privacy_revision, ${knownAlert === undefined ? "NULL" : `(${newestPending})`} AS team_alert_id
-     FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL`,
+     FROM unbanned_users AS users WHERE id = ?1`,
   ).bind(userId);
   type InboxState = {
     count: number;
@@ -391,9 +391,9 @@ socialRouter.post(
       `
     INSERT INTO messages(conversation_id, sender_id, body, client_id)
     SELECT c.id, ?1, ?2, ?3 FROM conversations c
-    JOIN users other ON other.id = CASE WHEN c.user_low = ?1 THEN c.user_high ELSE c.user_low END
-    WHERE c.id = ?4 AND (c.user_low = ?1 OR c.user_high = ?1) AND other.banned_at IS NULL AND other.deleted_at IS NULL
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
+    JOIN unbanned_users other ON other.id = CASE WHEN c.user_low = ?1 THEN c.user_high ELSE c.user_low END
+    WHERE c.id = ?4 AND (c.user_low = ?1 OR c.user_high = ?1)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?1)
       AND NOT EXISTS(SELECT 1 FROM blocks WHERE (blocker_id = ?1 AND blocked_id = other.id) OR (blocker_id = other.id AND blocked_id = ?1))
     ON CONFLICT(conversation_id, sender_id, client_id) DO NOTHING
   `,
@@ -404,7 +404,7 @@ socialRouter.post(
       `
     SELECT id, conversation_id, sender_id, body, client_id, redacted, created_at FROM messages
     WHERE conversation_id = ?1 AND sender_id = ?2 AND client_id = ?3
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?2 AND banned_at IS NULL AND deleted_at IS NULL)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?2)
   `,
     )
       .bind(id, userId, clientId)
@@ -433,7 +433,7 @@ socialRouter.post(
     SELECT ?1, c.id, m.id FROM conversations c
     JOIN messages m ON m.conversation_id = c.id AND m.id = ?2
     WHERE c.id = ?3 AND (c.user_low = ?1 OR c.user_high = ?1)
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?1)
     ON CONFLICT(user_id, conversation_id) DO UPDATE
       SET last_message_id = MAX(conversation_reads.last_message_id, excluded.last_message_id)
   `,
@@ -454,7 +454,7 @@ socialRouter.put("/blocks/:playerId", requireAuth, csrfGuard, async (c) => {
     `
     INSERT INTO blocks(blocker_id, blocked_id)
     SELECT ?1, id FROM users WHERE id = ?2 AND deleted_at IS NULL
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?1)
     ON CONFLICT(blocker_id, blocked_id) DO UPDATE SET blocked_id = excluded.blocked_id
   `,
   )
@@ -472,7 +472,7 @@ socialRouter.delete("/blocks/:playerId", requireAuth, csrfGuard, async (c) => {
   await c.env.DB.prepare(
     `
     DELETE FROM blocks WHERE blocker_id = ?1 AND blocked_id = ?2
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?1)
   `,
   )
     .bind(userId, playerId)
@@ -532,7 +532,7 @@ socialRouter.post("/reports", requireAuth, csrfGuard, async (c) => {
     SELECT ?1, ?2, m.sender_id, m.conversation_id, m.id, ?3, ?4 FROM privacy_chat_messages m
     JOIN conversations c ON c.id = m.conversation_id
     WHERE m.id = ?5 AND (c.user_low = ?2 OR c.user_high = ?2) AND m.sender_id <> ?2 AND m.redacted = 0
-      AND EXISTS(SELECT 1 FROM users WHERE id = ?2 AND banned_at IS NULL AND deleted_at IS NULL)
+      AND EXISTS(SELECT 1 FROM unbanned_users WHERE id = ?2)
     ON CONFLICT(reporter_id, message_id) DO NOTHING
   `,
   )

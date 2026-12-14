@@ -6,6 +6,16 @@
   color: var(--cgp-text-mute);
 }
 
+.mod-expiry {
+  display: block;
+  color: var(--cgp-text-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+td .mod-expiry {
+  margin-block-start: 4px;
+}
+
 .mod-reason {
   display: block;
   max-width: 220px;

@@ -60,8 +60,8 @@ const demoPosts = [
   },
 ] as const;
 
-const sessionSql = `FROM users JOIN sessions ON sessions.user_id = users.id
-  WHERE users.id = ? AND sessions.token_hash = ? AND users.banned_at IS NULL
+const sessionSql = `FROM unbanned_users AS users JOIN sessions ON sessions.user_id = users.id
+  WHERE users.id = ? AND sessions.token_hash = ?
   AND sessions.expires_at > ?`;
 const adminSql = `${sessionSql} AND users.is_admin = 1`;
 

@@ -1,6 +1,8 @@
-import type { TeamStatus as TeamModerationStatus } from "./moderation";
-
-import type { TeamAlertRecord } from "./moderation";
+import type {
+  ModeratedTeam,
+  TeamAlertRecord,
+  TeamStatus as TeamModerationStatus,
+} from "./moderation";
 
 export type Language = "en" | "pl";
 
@@ -156,7 +158,9 @@ export interface SearchResponse {
 
 export interface AdminUser extends Player {
   isAdmin: boolean;
+  banRevision: number;
   bannedAt: string | null;
+  bannedUntil: string | null;
   banReason: string | null;
 }
 
@@ -195,6 +199,7 @@ export interface AdminAction {
     | "approve_team"
     | "reject_team";
   reason: string | null;
+  expiresAt: string | null;
   createdAt: string;
 }
 
@@ -289,6 +294,8 @@ export interface PendingTeamHandover {
 }
 
 export interface TeamDetails extends TeamSummary {
+  adminModeration?: Pick<ModeratedTeam, "statusRevision" | "openAlerts">;
+  suspendedUntil?: string | null;
   handoverOffer?: PendingTeamHandover;
   frozen: boolean;
   members: TeamMember[];

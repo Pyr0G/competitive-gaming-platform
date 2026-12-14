@@ -179,7 +179,7 @@ async function issueSession(
   const insertIndex = statements.length;
   statements.push(
     c.env.DB.prepare(
-      "INSERT INTO sessions (token_hash, csrf_token, user_id, expires_at) SELECT ?, ?, id, ? FROM users WHERE id = ? AND password_hash = ? AND banned_at IS NULL AND deleted_at IS NULL AND ? IN (username_key, email_key)",
+      "INSERT INTO sessions (token_hash, csrf_token, user_id, expires_at) SELECT ?, ?, id, ? FROM unbanned_users WHERE id = ? AND password_hash = ? AND ? IN (username_key, email_key)",
     ).bind(
       tokenHash,
       csrfToken,
@@ -211,7 +211,7 @@ async function issueSession(
     fail(400, "INVALID_EMAIL_TOKEN");
   if (results[insertIndex].meta.changes !== 1) fail(401, "INVALID_CREDENTIALS");
   const user = await c.env.DB.prepare(
-    "SELECT * FROM users WHERE id = ? AND banned_at IS NULL AND deleted_at IS NULL",
+    "SELECT * FROM unbanned_users WHERE id = ?",
   )
     .bind(userId)
     .first<UserRow>();
@@ -279,17 +279,17 @@ authRouter.post("/auth/login", async (c) => {
   const key = body.identifier.normalize("NFKC").toLowerCase();
   await throttle(c, `login:identifier:${key}`, 10, 900);
   const user = await c.env.DB.prepare(
-    "SELECT * FROM users WHERE deleted_at IS NULL AND (username_key = ? OR email_key = ?) LIMIT 1",
+    "SELECT id, password_hash, current_ban FROM user_access WHERE deleted_at IS NULL AND (username_key = ? OR email_key = ?) LIMIT 1",
   )
     .bind(key, key)
-    .first<UserRow>();
+    .first<{ id: string; password_hash: string; current_ban: string | null }>();
   const valid = await verifyPassword(
     c,
     body.password,
     user?.password_hash ?? dummyPasswordHash,
   );
   if (!user || !valid) fail(401, "INVALID_CREDENTIALS");
-  if (user.banned_at) fail(403, "ACCOUNT_BANNED");
+  if (user.current_ban) fail(403, "ACCOUNT_BANNED");
   return c.json(await issueSession(c, user.id, user.password_hash, key));
 });
 
@@ -330,7 +330,7 @@ authRouter.patch("/account", requireAuth, csrfGuard, async (c) => {
     throw error;
   }
   const updated = await c.env.DB.prepare(
-    "SELECT * FROM users WHERE id = ? AND banned_at IS NULL AND deleted_at IS NULL",
+    "SELECT * FROM unbanned_users WHERE id = ?",
   )
     .bind(account.id)
     .first<UserRow>();
@@ -390,7 +390,7 @@ authRouter.post("/account/password", requireAuth, csrfGuard, async (c) => {
   await throttle(c, `account:password:${account.id}`, 10, 3600);
   const body = await readJson(c, changePasswordSchema);
   const user = await c.env.DB.prepare(
-    "SELECT * FROM users WHERE id = ? AND banned_at IS NULL AND deleted_at IS NULL",
+    "SELECT * FROM unbanned_users WHERE id = ?",
   )
     .bind(account.id)
     .first<UserRow>();
@@ -427,7 +427,7 @@ authRouter.get("/players/:id", async (c) => {
   const parsed = z.uuid().safeParse(c.req.param("id"));
   if (!parsed.success) fail(404, "NOT_FOUND");
   const player = await c.env.DB.prepare(
-    "SELECT id, username, bio, created_at, game_role, availability, spoken_languages FROM users WHERE id = ? AND banned_at IS NULL AND deleted_at IS NULL",
+    "SELECT id, username, bio, created_at, game_role, availability, spoken_languages FROM unbanned_users WHERE id = ?",
   )
     .bind(parsed.data)
     .first<

@@ -44,6 +44,13 @@ export async function purgeExpiredPrivacyData(db: D1Database) {
       .bind(batchSize),
     db
       .prepare(
+        `UPDATE faceit_privacy_reservations SET sanction_user_id = NULL, sanction_until = NULL
+        WHERE player_id IN (SELECT player_id FROM faceit_privacy_reservations
+          WHERE sanction_until <= strftime('%Y-%m-%dT%H:%M:%fZ','now') LIMIT ?)`,
+      )
+      .bind(batchSize),
+    db
+      .prepare(
         `DELETE FROM faceit_privacy_reservations WHERE player_id IN (
         SELECT player_id FROM faceit_privacy_reservations
         WHERE sanction_user_id IS NULL AND expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now') LIMIT ?

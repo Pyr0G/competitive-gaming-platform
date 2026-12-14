@@ -1,7 +1,7 @@
 import { json, type Request } from "../../lib/api";
 import type {
   AlertTemplate,
-  ModeratedTeam,
+  TeamActionTarget,
   TeamStatus,
 } from "../../../shared/moderation";
 
@@ -14,9 +14,10 @@ export function teamListPath(query: string, status: TeamStatus | "all") {
 
 export function changeTeamStatus(
   request: Request,
-  team: ModeratedTeam,
+  team: TeamActionTarget,
   status: TeamStatus,
   reason: string,
+  durationHours?: number,
 ) {
   return request<unknown>(
     `/admin/teams/${team.id}/status`,
@@ -25,6 +26,7 @@ export function changeTeamStatus(
       expectedStatus: team.status,
       expectedRevision: team.statusRevision,
       reason,
+      durationHours,
     }),
   );
 }
