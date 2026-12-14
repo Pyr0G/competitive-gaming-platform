@@ -106,7 +106,7 @@ D1 holds users and their gaming profiles, home posts, teams and memberships, ses
 
 The administrator dashboard counts approved teams with no moderation restrictions as active. Its pending count excludes submissions without a captain. Both totals open the corresponding filtered list. The post editor previews local artwork as the administrator types. Loading an external banner requires a separate action for each edited URL. Saving publishes the URL.
 
-`worker/integrations.ts` provides cache helpers for future FACEIT, Steam and Riot requests. The dashboard reports whether each server-side key is configured. It does not check provider availability. Existing FACEIT account linking uses its own client and cache.
+`worker/integrations.ts` caches FACEIT, Steam and Riot profile lookups for [linked game accounts](GAME_ACCOUNTS.md). Migration 0040 stores links and enforces a single verified owner per provider account and source. Manual synchronization requires a fresh lookup. Steam verification checks the current profile directly, and live FACEIT verification checks ownership in the same D1 write. The dashboard reports whether each server-side key is configured. It does not check provider availability. Existing FACEIT account linking uses its own client and cache.
 
 Without a key the helper returns labeled sandbox data without reading or writing D1. With a key it caches validated responses in `integration_cache` (migration 0033). A provider failure delays automatic retries for five minutes and preserves the original timestamp of any previous live result. With no live result, the helper caches a labeled fallback for five minutes. Scheduled maintenance removes up to 500 rows that expired more than seven days ago per run.
 
