@@ -46,7 +46,7 @@ Accepted identifiers are FACEIT nicknames, Steam profile links (`https://steamco
 
 ## Storage
 
-Migration `0034_player_game_accounts.sql` adds `player_game_accounts`. It stores the provider, game, lookup identifier, provider account ID, display name, ELO, skill level, rank, playtime, verification state, data source and timestamps. A partial unique index allows one verified owner per provider account. A trigger removes a player's game accounts when the account is erased, and rows are removed with the user record. Game accounts are not yet included in the personal data download.
+Migration `0040_player_game_accounts.sql` adds `player_game_accounts`. It stores the provider, game, lookup identifier, provider account ID, display name, ELO, skill level, rank, playtime, verification state, data source and timestamps. A partial unique index allows one verified owner per provider account. A trigger removes a player's game accounts when the account is erased, and rows are removed with the user record. Game accounts are not yet included in the personal data download.
 
 ## Recruitment
 
