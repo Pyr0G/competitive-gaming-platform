@@ -445,7 +445,15 @@ export function TeamPage() {
           account.isAdmin &&
           team.adminModeration && (
             <StoredTeamAdminRail
-              team={team.adminModeration}
+              team={{
+                id: team.id,
+                name: team.name,
+                tag: team.tag,
+                captainId: team.captainId,
+                status: team.moderationStatus,
+                suspendedUntil: team.suspendedUntil ?? null,
+                ...team.adminModeration,
+              }}
               refresh={refresh}
               loading={loading}
             />

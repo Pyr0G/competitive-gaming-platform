@@ -76,6 +76,9 @@ export const statusRevisionSql = `COALESCE((
   ORDER BY id DESC LIMIT 1
 ), 0)`;
 
+export const openAlertsSql = `(SELECT COUNT(*) FROM team_alerts
+  WHERE team_alerts.team_id = teams.id AND team_alerts.acknowledged_at IS NULL)`;
+
 export const moderatedTeamSql = `SELECT teams.id, teams.name, teams.tag,
   captain.id AS captain_id, captain.username AS captain_username,
   (SELECT COUNT(*) FROM team_members WHERE team_members.team_id = teams.id) AS member_count,
@@ -84,8 +87,7 @@ export const moderatedTeamSql = `SELECT teams.id, teams.name, teams.tag,
   ${statusRevisionSql} AS status_revision,
   team_moderation.reason AS status_reason,
   team_moderation.suspended_until,
-  (SELECT COUNT(*) FROM team_alerts
-    WHERE team_alerts.team_id = teams.id AND team_alerts.acknowledged_at IS NULL) AS open_alerts
+  ${openAlertsSql} AS open_alerts
   FROM teams
   LEFT JOIN users AS captain ON captain.id = teams.captain_id
   LEFT JOIN current_team_moderation AS team_moderation ON team_moderation.team_id = teams.id`;

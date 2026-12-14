@@ -4,7 +4,10 @@ import { Search } from "lucide-react";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { Alert, Loading } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
-import { teamStatuses, type ModeratedTeam } from "../../../shared/moderation";
+import {
+  teamStatuses,
+  type TeamActionTarget,
+} from "../../../shared/moderation";
 import { teamListPath } from "./api";
 import { useModerationList } from "./useModerationList";
 import { PageControls } from "./PageControls";
@@ -27,7 +30,7 @@ export function TeamsTab({
   const { rows: teams, loading, error } = page;
   const [dialog, setDialog] = useState<{
     kind: DialogKind;
-    team: ModeratedTeam;
+    team: TeamActionTarget;
   } | null>(null);
   function search(event: FormEvent) {
     event.preventDefault();
@@ -39,7 +42,7 @@ export function TeamsTab({
     notify(message);
     page.reset();
   }
-  const open = (kind: DialogKind, team: ModeratedTeam) =>
+  const open = (kind: DialogKind, team: TeamActionTarget) =>
     setDialog({ kind, team });
   return (
     <>

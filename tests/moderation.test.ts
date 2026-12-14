@@ -2,7 +2,11 @@ import { applyD1Migrations, reset } from "cloudflare:test";
 import { Hono } from "hono";
 import { describe, expect, it } from "vitest";
 import { env } from "cloudflare:workers";
-import type { AdminAction, TeamSummary } from "../shared/contracts";
+import type {
+  AdminAction,
+  TeamDetails,
+  TeamSummary,
+} from "../shared/contracts";
 import type {
   BannedUsersResponse,
   ModeratedTeamsResponse,
@@ -267,11 +271,11 @@ describe("team status", () => {
     });
     const profile = `/teams/${team.id}`;
     expect((await request(profile, "GET", undefined, viewer)).status).toBe(404);
-    expect(await read(profile)).toMatchObject({
-      team: {
-        adminModeration: suspended,
-        suspendedUntil: suspended.suspendedUntil,
-      },
+    const adminView = await read<{ team: TeamDetails }>(profile);
+    expect(adminView.team.suspendedUntil).toBe(suspended.suspendedUntil);
+    expect(adminView.team.adminModeration).toEqual({
+      statusRevision: suspended.statusRevision,
+      openAlerts: suspended.openAlerts,
     });
     const captainView = await read(profile, captain);
     expect(captainView).toMatchObject({

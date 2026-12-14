@@ -6,7 +6,7 @@ import {
   alertDeadlineHours,
   alertTemplates,
   type AlertTemplate,
-  type ModeratedTeam,
+  type TeamActionTarget,
   type TeamStatus,
 } from "../../../shared/moderation";
 import { changeTeamStatus, deleteTeam, editTeam, sendTeamAlert } from "./api";
@@ -26,7 +26,7 @@ export type DialogKind =
   | "delete";
 
 interface DialogProps {
-  team: ModeratedTeam;
+  team: TeamActionTarget;
   close: () => void;
   done: (message: MessageKey) => void;
   refresh: () => void;

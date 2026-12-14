@@ -24,19 +24,22 @@ export const moderationActions = [
 ] as const;
 export type ModerationActionName = (typeof moderationActions)[number];
 
-export interface ModeratedTeam {
+export interface TeamActionTarget {
   id: string;
   name: string;
   tag: string;
   captainId: string | null;
+  status: TeamStatus;
+  statusRevision: number;
+  suspendedUntil: string | null;
+  openAlerts: number;
+}
+
+export interface ModeratedTeam extends TeamActionTarget {
   captainUsername: string | null;
   memberCount: number;
   createdAt: string;
-  status: TeamStatus;
-  statusRevision: number;
   statusReason: string | null;
-  suspendedUntil: string | null;
-  openAlerts: number;
 }
 
 export interface TeamAlertRecord {

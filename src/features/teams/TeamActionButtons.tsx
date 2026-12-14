@@ -7,7 +7,7 @@ import {
   Send,
   Trash2,
 } from "lucide-react";
-import type { ModeratedTeam } from "../../../shared/moderation";
+import type { TeamActionTarget } from "../../../shared/moderation";
 import { useLocale } from "../../i18n";
 import type { DialogKind } from "../moderation/TeamDialogs";
 
@@ -28,8 +28,8 @@ export function TeamActionButtons({
   labels = false,
   disabled = false,
 }: {
-  team: ModeratedTeam;
-  open: (kind: DialogKind, team: ModeratedTeam) => void;
+  team: TeamActionTarget;
+  open: (kind: DialogKind, team: TeamActionTarget) => void;
   labels?: boolean;
   disabled?: boolean;
 }) {

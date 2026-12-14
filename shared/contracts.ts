@@ -293,7 +293,7 @@ export interface PendingTeamHandover {
 }
 
 export interface TeamDetails extends TeamSummary {
-  adminModeration?: ModeratedTeam;
+  adminModeration?: Pick<ModeratedTeam, "statusRevision" | "openAlerts">;
   suspendedUntil?: string | null;
   handoverOffer?: PendingTeamHandover;
   frozen: boolean;

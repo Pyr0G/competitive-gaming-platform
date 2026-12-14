@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { ShieldAlert } from "lucide-react";
-import type { ModeratedTeam } from "../../../shared/moderation";
+import type { TeamActionTarget } from "../../../shared/moderation";
 import { showFlash } from "../../components/Flash";
 import { useLocale, type MessageKey } from "../../i18n";
 import { TeamDialog, type DialogKind } from "../moderation/TeamDialogs";
@@ -12,7 +12,7 @@ export function StoredTeamAdminRail({
   refresh,
   loading,
 }: {
-  team: ModeratedTeam;
+  team: TeamActionTarget;
   refresh: () => void;
   loading: boolean;
 }) {
@@ -20,7 +20,7 @@ export function StoredTeamAdminRail({
   const navigate = useNavigate();
   const [dialog, setDialog] = useState<{
     kind: DialogKind;
-    team: ModeratedTeam;
+    team: TeamActionTarget;
   } | null>(null);
 
   function finish(message: MessageKey) {

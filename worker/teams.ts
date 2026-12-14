@@ -9,11 +9,7 @@ import type {
   TeamsResponse,
 } from "../shared/contracts";
 import { teamHandoverRouter } from "./team-handover";
-import {
-  moderatedTeamSql,
-  toModeratedTeam,
-  type ModeratedTeamRow,
-} from "./moderation-shared";
+import { openAlertsSql, statusRevisionSql } from "./moderation-shared";
 import { validTeamIcon } from "../shared/team-icon";
 import {
   activeSessionSql,
@@ -216,18 +212,23 @@ teamsRouter.get("/teams/:id", async (c) => {
   if (account.isAdmin) {
     queries.push(
       c.env.DB.prepare(
-        `${moderatedTeamSql} WHERE teams.id = ? AND EXISTS (${adminActorSql})`,
+        `SELECT ${statusRevisionSql} AS statusRevision, ${openAlertsSql} AS openAlerts
+         FROM teams WHERE id = ? AND EXISTS (${adminActorSql})`,
       ).bind(parsed.data, account.id, tokenHash),
     );
   }
   const [teamResult, memberResult, offerResult, adminResult] =
     await c.env.DB.batch<
-      TeamRow | MemberRow | PendingTeamHandover | ModeratedTeamRow
+      | TeamRow
+      | MemberRow
+      | PendingTeamHandover
+      | NonNullable<TeamDetails["adminModeration"]>
     >(queries);
   const team = teamResult.results[0] as TeamRow | undefined;
   if (!team) fail(404, "NOT_FOUND");
-  const moderation = adminResult?.results[0] as ModeratedTeamRow | undefined;
-  if (account.isAdmin && !moderation) fail(403, "FORBIDDEN");
+  const adminModeration = adminResult
+    ?.results[0] as TeamDetails["adminModeration"];
+  if (account.isAdmin && !adminModeration) fail(403, "FORBIDDEN");
   const response: { team: TeamDetails } = {
     team: {
       ...toTeam(team),
@@ -235,7 +236,7 @@ teamsRouter.get("/teams/:id", async (c) => {
       ...(team.moderation_status === "suspended"
         ? { suspendedUntil: team.suspended_until }
         : {}),
-      ...(moderation ? { adminModeration: toModeratedTeam(moderation) } : {}),
+      ...(adminModeration ? { adminModeration } : {}),
       ...(offerResult.results.length
         ? { handoverOffer: offerResult.results[0] as PendingTeamHandover }
         : {}),
