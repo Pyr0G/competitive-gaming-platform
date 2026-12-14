@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { Activity, PlugZap, ShieldCheck } from "lucide-react";
 import type { AdminOverviewResponse } from "../../../shared/contracts";
 import { useSession } from "../../app/contexts";
@@ -22,7 +22,7 @@ const kpis: {
   label: MessageKey;
   icon: IconName;
   tone: IconTone;
-  tab: AdminTab;
+  tab: AdminTab | "activeTeams";
 }[] = [
   {
     key: "players",
@@ -50,7 +50,7 @@ const kpis: {
     label: "command.activeTeams",
     icon: "crown",
     tone: "green",
-    tab: "teams",
+    tab: "activeTeams",
   },
   {
     key: "posts",
@@ -78,6 +78,7 @@ export function CommandCenter({
   open: (tab: AdminTab) => void;
 }) {
   const { t, number } = useLocale();
+  const navigate = useNavigate();
   const { request } = useSession();
   const [overview, setOverview] = useState<AdminOverviewResponse | null>(null);
   const [error, setError] = useState("");
@@ -138,7 +139,11 @@ export function CommandCenter({
             type="button"
             key={item.key}
             className={`command-kpi tone-${item.tone}`}
-            onClick={() => open(item.tab)}
+            onClick={() =>
+              item.tab === "activeTeams"
+                ? navigate("/admin/moderation?status=active")
+                : open(item.tab)
+            }
           >
             <EsportsIcon name={item.icon} tone={item.tone} size={40} />
             <span>

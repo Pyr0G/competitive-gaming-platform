@@ -80,6 +80,7 @@ export function AdminPage() {
     body: string;
     bannerUrl: string;
     originalBannerUrl?: string;
+    previewBannerUrl?: string;
     tag: PostTag;
     cover: PostCover;
   } | null>(null);
@@ -204,6 +205,14 @@ export function AdminPage() {
             cover: "hex",
           },
     );
+  }
+  function changeBanner(value: string) {
+    if (postEditor)
+      setPostEditor({
+        ...postEditor,
+        bannerUrl: value,
+        previewBannerUrl: undefined,
+      });
   }
   function submitPost(event: FormEvent) {
     event.preventDefault();
@@ -719,12 +728,7 @@ export function AdminPage() {
                 placeholder="https://"
                 aria-invalid={invalidBanner}
                 value={postEditor.bannerUrl}
-                onChange={(event) =>
-                  setPostEditor({
-                    ...postEditor,
-                    bannerUrl: event.target.value,
-                  })
-                }
+                onChange={(event) => changeBanner(event.target.value)}
               />
               <small>{t("admin.postBannerHelp")}</small>
             </label>
@@ -737,15 +741,30 @@ export function AdminPage() {
                       : "admin.postBannerInvalid",
                   )}
                 </p>
-                <button
-                  type="button"
-                  className="button button-secondary button-small"
-                  onClick={() =>
-                    setPostEditor({ ...postEditor, bannerUrl: "" })
-                  }
-                >
-                  {t("admin.postBannerClear")}
-                </button>
+                <div className="button-row">
+                  {bannerUrl && (
+                    <button
+                      type="button"
+                      className="button button-secondary button-small"
+                      disabled={Boolean(postEditor.previewBannerUrl)}
+                      onClick={() =>
+                        setPostEditor({
+                          ...postEditor,
+                          previewBannerUrl: bannerUrl,
+                        })
+                      }
+                    >
+                      {t("admin.postBannerPreview")}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="button button-secondary button-small"
+                    onClick={() => changeBanner("")}
+                  >
+                    {t("admin.postBannerClear")}
+                  </button>
+                </div>
               </div>
             ) : null}
             <PostPreview
@@ -753,7 +772,7 @@ export function AdminPage() {
               body={postEditor.body}
               tag={postEditor.tag}
               cover={postEditor.cover}
-              bannerUrl={bannerUrl ?? null}
+              bannerUrl={postEditor.previewBannerUrl ?? null}
             />
             <Alert code={action.error} />
             <div className="button-row">

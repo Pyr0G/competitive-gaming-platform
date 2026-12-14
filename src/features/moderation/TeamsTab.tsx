@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import {
   Ban,
   Eye,
@@ -13,11 +13,7 @@ import {
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { Alert, Loading } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
-import {
-  teamStatuses,
-  type ModeratedTeam,
-  type TeamStatus,
-} from "../../../shared/moderation";
+import { teamStatuses, type ModeratedTeam } from "../../../shared/moderation";
 import { teamListPath } from "./api";
 import { useModerationList } from "./useModerationList";
 import { PageControls } from "./PageControls";
@@ -30,8 +26,6 @@ import {
   type DialogKind,
 } from "./TeamDialogs";
 
-type Filter = TeamStatus | "all";
-
 export function TeamsTab({
   notify,
 }: {
@@ -40,7 +34,9 @@ export function TeamsTab({
   const { t } = useLocale();
   const [draft, setDraft] = useState("");
   const [query, setQuery] = useState("");
-  const [status, setStatus] = useState<Filter>("all");
+  const [params, setParams] = useSearchParams();
+  const status =
+    teamStatuses.find((item) => item === params.get("status")) ?? "all";
   const page = useModerationList(teamListPath(query, status), "teams");
   const { rows: teams, loading, error } = page;
   const [dialog, setDialog] = useState<{
@@ -79,7 +75,9 @@ export function TeamsTab({
               className={`chip${status === item ? " is-active" : ""}`}
               aria-pressed={status === item}
               onClick={() => {
-                setStatus(item);
+                setParams(item === "all" ? {} : { status: item }, {
+                  replace: true,
+                });
                 page.reset();
               }}
             >

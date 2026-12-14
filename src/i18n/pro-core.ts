@@ -66,8 +66,8 @@ export const proCoreEn = {
   "command.help":
     "Live counts from CGP storage. Select a card to open the matching queue.",
   "command.integrations": "Game data integrations",
-  "command.mode.live": "Live API",
-  "command.mode.sandbox": "Sandbox data",
+  "command.mode.live": "API key configured",
+  "command.mode.sandbox": "No API key",
   "command.players": "Players",
   "command.openReports": "Open reports",
   "command.pendingTeams": "Teams awaiting review",
@@ -169,8 +169,8 @@ export const proCorePl: Record<keyof typeof proCoreEn, string> = {
   "command.help":
     "Bieżące liczby z bazy CGP. Wybierz kartę, aby otworzyć odpowiednią kolejkę.",
   "command.integrations": "Integracje danych gier",
-  "command.mode.live": "API na żywo",
-  "command.mode.sandbox": "Dane testowe",
+  "command.mode.live": "Klucz API ustawiony",
+  "command.mode.sandbox": "Brak klucza API",
   "command.players": "Gracze",
   "command.openReports": "Otwarte zgłoszenia",
   "command.pendingTeams": "Drużyny do weryfikacji",
