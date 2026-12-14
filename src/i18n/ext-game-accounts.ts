@@ -1,6 +1,6 @@
 export const extGameAccountsEn = {
   "gameAccounts.intro":
-    "Link FACEIT, Steam and Riot ID to show verified ranks on your player card and fill in listing levels automatically.",
+    "Link game accounts to show verified profiles and available stats on your player card. Supported ranks can also fill in your listing level.",
   "gameAccounts.provider.faceit": "FACEIT",
   "gameAccounts.provider.steam": "Steam",
   "gameAccounts.provider.riot": "Riot ID",
@@ -34,7 +34,9 @@ export const extGameAccountsEn = {
   "gameAccounts.help.faceit":
     "Connect FACEIT below with this same account, then press Verify.",
   "gameAccounts.help.steam":
-    "Add {code} to your Steam profile name, then press Verify. You can remove it afterwards.",
+    "Unlink Steam and link it again to confirm ownership and review the current storage countries.",
+  "gameAccounts.help.sandboxRelink":
+    "To use live data, unlink this sandbox account and link your real account.",
   "gameAccounts.help.riot":
     "Riot does not offer an ownership check here, so this account stays unverified.",
   "gameAccounts.help.sandbox":
@@ -61,20 +63,28 @@ export const extGameAccountsEn = {
     "Another player has already verified this account.",
   "error.game_account_faceit_link_required":
     "Connect the same FACEIT account below first.",
-  "error.game_account_code_missing":
-    "The verification code is not in your Steam profile name yet.",
   "error.game_account_verification_unavailable":
     "This provider cannot verify ownership yet.",
   "error.game_account_changed":
     "This connection changed. Reload the page and check the linked account.",
   "error.game_account_relink_required":
-    "To use live data, unlink this sandbox account and link your real account.",
+    "Reload the page and review the current linking details. If the account is still linked, unlink it before trying again.",
+  "steam.disclosure":
+    "Sign in on Steam via OpenID. CGP stores your SteamID64, name, public CS2 hours, verification status, consent scope and timestamps in Cloudflare D1. Your name, available hours and last sync time are public until you unlink Steam or delete your CGP account.",
+  "steam.consent":
+    "I own this Steam account. I ask CGP to fetch my data from Valve and consent to storage and public display as described.",
+  "steam.start": "Link via Steam",
+  "steam.linked": "Steam account linked.",
+  "steam.cancelled": "Steam linking was cancelled.",
+  "steam.invalid": "CGP could not confirm the Steam link. Please try again.",
+  "steam.taken": "This Steam account is already linked to another player.",
+  "steam.unavailable": "Steam linking is unavailable. Please try again later.",
 };
 
 export const extGameAccountsPl: Record<keyof typeof extGameAccountsEn, string> =
   {
     "gameAccounts.intro":
-      "Połącz FACEIT, Steam i Riot ID, aby pokazać zweryfikowane rangi na karcie gracza i automatycznie uzupełniać poziom w ogłoszeniach.",
+      "Połącz konta gier, aby pokazać zweryfikowane profile i dostępne statystyki na karcie gracza. Na podstawie obsługiwanych rang CGP może też uzupełnić poziom w ogłoszeniu.",
     "gameAccounts.provider.faceit": "FACEIT",
     "gameAccounts.provider.steam": "Steam",
     "gameAccounts.provider.riot": "Riot ID",
@@ -109,7 +119,9 @@ export const extGameAccountsPl: Record<keyof typeof extGameAccountsEn, string> =
     "gameAccounts.help.faceit":
       "Połącz poniżej FACEIT z tym samym kontem, a potem kliknij Zweryfikuj.",
     "gameAccounts.help.steam":
-      "Dodaj {code} do nazwy profilu Steam i kliknij Zweryfikuj. Potem możesz go usunąć.",
+      "Odłącz Steam i połącz konto ponownie, aby potwierdzić jego własność i sprawdzić aktualną listę krajów przechowywania danych.",
+    "gameAccounts.help.sandboxRelink":
+      "Aby używać rzeczywistych danych, odłącz konto testowe i połącz swoje prawdziwe konto.",
     "gameAccounts.help.riot":
       "Riot nie udostępnia tu sprawdzenia właściciela, więc to konto pozostaje niezweryfikowane.",
     "gameAccounts.help.sandbox":
@@ -135,12 +147,22 @@ export const extGameAccountsPl: Record<keyof typeof extGameAccountsEn, string> =
     "error.game_account_taken": "Inny gracz już zweryfikował to konto.",
     "error.game_account_faceit_link_required":
       "Najpierw połącz poniżej to samo konto FACEIT.",
-    "error.game_account_code_missing":
-      "Kodu weryfikacyjnego nie ma jeszcze w nazwie profilu Steam.",
     "error.game_account_verification_unavailable":
       "Ten dostawca nie pozwala jeszcze zweryfikować właściciela.",
     "error.game_account_changed":
       "Połączenie uległo zmianie. Odśwież stronę i sprawdź połączone konto.",
     "error.game_account_relink_required":
-      "Aby używać rzeczywistych danych, odłącz konto testowe i połącz swoje prawdziwe konto.",
+      "Odśwież stronę i sprawdź aktualne warunki łączenia kont. Jeśli konto jest nadal połączone, odłącz je przed kolejną próbą.",
+    "steam.disclosure":
+      "Zaloguj się w serwisie Steam przez OpenID. CGP zapisze w bazie Cloudflare D1 Twój SteamID64, nazwę, publiczną liczbę godzin w CS2, stan weryfikacji, zakres zgody oraz daty i godziny tych operacji. Nazwa, dostępna liczba godzin i czas ostatniej synchronizacji będą publiczne do odłączenia Steam lub usunięcia konta CGP.",
+    "steam.consent":
+      "To moje konto Steam. Proszę CGP o pobranie danych od Valve i wyrażam zgodę na ich zapisanie oraz publiczne wyświetlenie na opisanych zasadach.",
+    "steam.start": "Połącz przez Steam",
+    "steam.linked": "Połączono konto Steam.",
+    "steam.cancelled": "Anulowano łączenie konta Steam.",
+    "steam.invalid":
+      "Nie udało się potwierdzić połączenia ze Steam. Spróbuj ponownie.",
+    "steam.taken": "To konto Steam jest już połączone z kontem innego gracza.",
+    "steam.unavailable":
+      "Łączenie ze Steam jest niedostępne. Spróbuj ponownie później.",
   };

@@ -7,7 +7,7 @@ import type {
   RiotRegion,
 } from "../shared/game-accounts";
 import type { Game } from "../shared/contracts";
-import { activeSessionSql, newId, now, sha256 } from "./core";
+import { activeSessionSql, newId, now } from "./core";
 import type { ProviderProfile } from "./game-account-providers";
 
 export interface GameAccountRow {
@@ -28,15 +28,11 @@ export interface GameAccountRow {
   synced_at: string;
   verified_at: string | null;
   created_at: string;
+  steam_policy: string | null;
 }
 
 const columns = `id, user_id, provider, game, lookup, region, external_id, display_name, elo,
-  skill_level, rank_label, play_hours, verification, source, synced_at, verified_at, created_at`;
-
-export async function verificationCode(linkId: string) {
-  const digest = await sha256(`cgp-game-account:${linkId}`);
-  return `CGP-${digest.slice(0, 12).toUpperCase()}`;
-}
+  skill_level, rank_label, play_hours, verification, source, synced_at, verified_at, created_at, steam_policy`;
 
 export function toPublic(row: GameAccountRow): PublicGameAccount {
   return {
@@ -53,13 +49,27 @@ export function toPublic(row: GameAccountRow): PublicGameAccount {
   };
 }
 
-export async function toOwn(row: GameAccountRow): Promise<OwnGameAccount> {
+export function requiresSteamRelink(
+  row: GameAccountRow,
+  policy: string | null,
+) {
+  return (
+    row.provider === "steam" &&
+    row.source === "live" &&
+    (!policy || row.steam_policy !== policy || row.verification !== "verified")
+  );
+}
+
+export function toOwn(
+  row: GameAccountRow,
+  policy: string | null,
+): OwnGameAccount {
   return {
     ...toPublic(row),
     lookup: row.lookup,
     region: row.region,
     externalId: row.external_id,
-    verificationCode: await verificationCode(row.id),
+    ...(requiresSteamRelink(row, policy) ? { steamRelinkRequired: true } : {}),
     verifiedAt: row.verified_at,
     linkedAt: row.created_at,
   };
@@ -159,7 +169,7 @@ export function saveAccount(db: D1Database, input: SaveAccount) {
          region = excluded.region, external_id = excluded.external_id, display_name = excluded.display_name,
          elo = excluded.elo, skill_level = excluded.skill_level, rank_label = excluded.rank_label,
          play_hours = excluded.play_hours, verification = excluded.verification, source = excluded.source,
-         synced_at = excluded.synced_at, verified_at = excluded.verified_at,
+         synced_at = excluded.synced_at, verified_at = excluded.verified_at, steam_policy = NULL,
          created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
        RETURNING ${columns}`,
     )
@@ -223,7 +233,7 @@ export function markVerified(
     .prepare(
       `UPDATE player_game_accounts SET verification = 'verified', verified_at = ?
        WHERE id = ? AND external_id = ? AND source = ? AND verification = 'pending'
-         AND (source = 'sandbox' OR provider = 'steam' OR
+         AND (source = 'sandbox' OR
            (provider = 'faceit' AND EXISTS (
              SELECT 1 FROM faceit_links WHERE user_id = player_game_accounts.user_id
                AND player_id = player_game_accounts.external_id AND unlinked_at IS NULL

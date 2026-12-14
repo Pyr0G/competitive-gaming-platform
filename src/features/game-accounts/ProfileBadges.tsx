@@ -5,6 +5,7 @@ import {
 } from "../../../shared/game-accounts";
 import { useLocale } from "../../i18n";
 import { usePlayerGameAccounts } from "./api";
+import { SteamPrivacyLink } from "./SteamPrivacy";
 
 function Metric({ account }: { account: PublicGameAccount }) {
   const { t, number } = useLocale();
@@ -28,7 +29,7 @@ export function VerifiedAccountBadges({
   playerId: string;
   faceitNickname: string | null;
 }) {
-  const { t } = useLocale();
+  const { t, date } = useLocale();
   const accounts = usePlayerGameAccounts(playerId).filter(
     (account) =>
       account.provider !== "faceit" ||
@@ -61,6 +62,19 @@ export function VerifiedAccountBadges({
           <span className="game-account-badge-metric">
             <Metric account={account} />
           </span>
+          {account.provider === "steam" && account.source === "live" && (
+            <>
+              <time dateTime={account.syncedAt}>
+                {t("gameAccounts.synced", {
+                  date: date(account.syncedAt, {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  }),
+                })}
+              </time>
+              <SteamPrivacyLink />
+            </>
+          )}
           {account.source === "sandbox" && (
             <span className="game-account-badge-sandbox">
               {t("gameAccounts.badgeSandbox")}

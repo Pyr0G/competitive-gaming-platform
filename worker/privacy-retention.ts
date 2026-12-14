@@ -32,6 +32,13 @@ export async function purgeExpiredPrivacyData(db: D1Database) {
   let pending = [
     db
       .prepare(
+        `DELETE FROM steam_link_requests WHERE user_id IN (
+        SELECT user_id FROM steam_link_requests WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ','now') LIMIT ?
+      )`,
+      )
+      .bind(batchSize),
+    db
+      .prepare(
         "DELETE FROM reports WHERE id IN (SELECT id FROM expired_reports LIMIT ?)",
       )
       .bind(batchSize),

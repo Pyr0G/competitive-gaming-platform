@@ -218,6 +218,38 @@
   justify-self: start;
 }
 
+.steam-link {
+  display: grid;
+  gap: var(--cgp-space-3);
+  color: var(--cgp-text-soft);
+  font-size: var(--cgp-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.steam-link label {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--cgp-space-2);
+  color: var(--cgp-text);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.steam-link input {
+  flex: 0 0 18px;
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--provider);
+}
+
+.steam-link .text-link,
+.game-account-badge.is-steam .text-link {
+  color: var(--provider);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .game-account-linked .button-row {
   flex-wrap: wrap;
   justify-content: flex-start;

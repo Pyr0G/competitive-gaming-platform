@@ -17,11 +17,7 @@ import {
   throttle,
   type AppEnv,
 } from "./core";
-import {
-  lookupProfile,
-  normalizeIdentifier,
-  verifySteam,
-} from "./game-account-providers";
+import { lookupProfile, normalizeIdentifier } from "./game-account-providers";
 import {
   findOwn,
   listOwn,
@@ -32,12 +28,14 @@ import {
   syncAccount,
   toOwn,
   toPublic,
-  verificationCode,
+  requiresSteamRelink,
   verifiedByOther,
   writeState,
   type GameAccountRow,
 } from "./game-account-store";
 import { providerMode } from "./integrations";
+import { steamCountries, steamPolicy } from "./steam-link";
+import { fetchSteamProfile } from "./steam-profile";
 
 const linkSchema = z
   .object({
@@ -71,6 +69,8 @@ async function stored(
     if (row.source === "live") fail(503, "SERVICE_UNAVAILABLE");
     fail(409, "GAME_ACCOUNT_RELINK_REQUIRED");
   }
+  if (requiresSteamRelink(row, steamPolicy(steamCountries(c.env))))
+    fail(409, "GAME_ACCOUNT_RELINK_REQUIRED");
   return row;
 }
 
@@ -85,8 +85,10 @@ async function writeFailed(
   fail(409, "GAME_ACCOUNT_CHANGED");
 }
 
-async function respond(c: Context<AppEnv>, row: GameAccountRow) {
-  const response: GameAccountResponse = { account: await toOwn(row) };
+function respond(c: Context<AppEnv>, row: GameAccountRow) {
+  const response: GameAccountResponse = {
+    account: toOwn(row, steamPolicy(steamCountries(c.env))),
+  };
   return c.json(response);
 }
 
@@ -100,8 +102,11 @@ gameAccountsRouter.get("/account/game-accounts", requireAuth, async (c) => {
   const { id } = owner(c);
   await throttle(c, `game-accounts:own:${id}`, 120, 60);
   const result = await listOwn(c.env.DB, id);
+  const countries = steamCountries(c.env);
+  const policy = steamPolicy(countries);
   const response: OwnGameAccountsResponse = {
-    accounts: await Promise.all(result.results.map(toOwn)),
+    steamCountries: countries,
+    accounts: result.results.map((row) => toOwn(row, policy)),
     modes: {
       faceit: providerMode(c.env, "faceit"),
       steam: providerMode(c.env, "steam"),
@@ -119,6 +124,8 @@ gameAccountsRouter.post(
     const { id, session } = owner(c);
     await throttle(c, `game-accounts:link:${id}`, 20, 3600);
     const body = await readJson(c, linkSchema);
+    if (body.provider === "steam" && providerMode(c.env, "steam") === "live")
+      fail(409, "GAME_ACCOUNT_RELINK_REQUIRED");
     const identifier = normalizeIdentifier(body.provider, body.identifier);
     if (!identifier) fail(400, "INVALID_INPUT");
     const region = body.provider === "riot" ? (body.region ?? "europe") : null;
@@ -151,7 +158,7 @@ gameAccountsRouter.post(
         fetchedAt: result.fetchedAt,
       });
       if (!row) fail(401, "UNAUTHENTICATED");
-      const response: GameAccountResponse = { account: await toOwn(row) };
+      const response: GameAccountResponse = { account: toOwn(row, null) };
       return c.json(response, 201);
     } catch (error) {
       if (uniqueViolation(error)) fail(409, "GAME_ACCOUNT_TAKEN");
@@ -170,17 +177,8 @@ gameAccountsRouter.post(
     await throttle(c, `game-accounts:verify:${id}`, 20, 600);
     const row = await stored(c, provider);
     if (row.verification === "verified") return respond(c, row);
-    if (row.source === "live") {
-      if (provider === "riot")
-        fail(409, "GAME_ACCOUNT_VERIFICATION_UNAVAILABLE");
-      if (provider === "steam")
-        await verifySteam(
-          c.env,
-          row.lookup,
-          row.external_id,
-          await verificationCode(row.id),
-        );
-    }
+    if (row.source === "live" && row.provider !== "faceit")
+      fail(409, "GAME_ACCOUNT_VERIFICATION_UNAVAILABLE");
     if (
       await verifiedByOther(c.env.DB, id, provider, row.external_id, row.source)
     )
@@ -205,11 +203,14 @@ gameAccountsRouter.post(
     const provider = routeProvider(c);
     await throttle(c, `game-accounts:sync:${id}`, 30, 3600);
     const row = await stored(c, provider);
-    const result = await lookupProfile(
-      c.env,
-      { provider, identifier: row.lookup, region: row.region },
-      true,
-    );
+    const result =
+      provider === "steam" && row.source === "live"
+        ? await fetchSteamProfile(c.env, row.external_id)
+        : await lookupProfile(
+            c.env,
+            { provider, identifier: row.lookup, region: row.region },
+            true,
+          );
     if (result.source !== row.source) fail(503, "SERVICE_UNAVAILABLE");
     if (result.data.externalId !== row.external_id)
       fail(409, "GAME_ACCOUNT_CHANGED");
@@ -249,8 +250,11 @@ gameAccountsRouter.get("/players/:id/game-accounts", async (c) => {
     60,
   );
   const result = await listVerified(c.env.DB, parsed.data);
+  const policy = steamPolicy(steamCountries(c.env));
   const response: PlayerGameAccountsResponse = {
-    accounts: result.results.map(toPublic),
+    accounts: result.results
+      .filter((row) => !requiresSteamRelink(row, policy))
+      .map(toPublic),
   };
   return c.json(response);
 });

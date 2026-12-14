@@ -17,6 +17,7 @@ import type { AppEnv } from "./core";
 import { demoRouter } from "./demo";
 import { checkinRouter } from "./ext-checkin";
 import { gameAccountsRouter } from "./ext-game-accounts";
+import { steamRouter } from "./steam-link";
 import { faceitRouter } from "./faceit";
 import { purgeIntegrationCache } from "./integrations";
 import { moderationRouter } from "./moderation";
@@ -79,6 +80,7 @@ app.route("/api", teamsRouter);
 app.route("/api", adminOverviewRouter);
 app.route("/api", adminRouter);
 app.route("/api", gameAccountsRouter);
+app.route("/api", steamRouter);
 app.route("/api", checkinRouter);
 app.route("/api", demoRouter);
 

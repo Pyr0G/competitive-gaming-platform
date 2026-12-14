@@ -1,4 +1,5 @@
 import type { Game, GamingProfile, Language, TeamMember } from "./contracts";
+import type { OwnGameAccount, PublicGameAccount } from "./game-accounts";
 
 export const accountExportGrantSeconds = 3600;
 
@@ -23,6 +24,12 @@ export interface ExportLink {
   unlinkedAt: string | null;
 }
 
+export type ExportGameAccount = PublicGameAccount &
+  Pick<
+    OwnGameAccount,
+    "lookup" | "region" | "externalId" | "verifiedAt" | "linkedAt"
+  >;
+
 export interface ExportMembership {
   position: TeamMember["position"];
   name: string | null;
@@ -41,6 +48,7 @@ export interface ExportMessage {
 export interface ExportPage {
   version: 1;
   account: ExportAccount;
+  gameAccounts?: ExportGameAccount[];
   faceitLinks: ExportLink[];
   teamMemberships: ExportMembership[];
   messages: ExportMessage[];

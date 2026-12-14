@@ -2,9 +2,9 @@
 
 ## Export and deletion
 
-Players can open **Your account** to download a JSON file or permanently delete their account. Each action requires the current password and an active session. Deletion also requires a separate confirmation. The download includes account and gaming preferences, FACEIT link details, current team memberships with roster positions and messages the player wrote. Messages have per-export conversation labels. Received messages, participant identifiers, private reports, moderation notices and sign-in secrets are excluded.
+Players can open **Your account** to download a JSON file or permanently delete their account. Each action requires the current password and an active session. Deletion also requires a separate confirmation. The download includes account and gaming preferences, FACEIT link details, linked game accounts, current team memberships with roster positions and messages the player wrote. Messages have per-export conversation labels. Received messages, participant identifiers, private reports, moderation notices and sign-in secrets are excluded.
 
-Deletion immediately revokes sessions and outstanding account challenges and removes login credentials, contact details, the public profile and cached FACEIT data. Other participants can still read their own ordinary messages in a closed conversation. Chat displays a deletion notice for the departing player's messages and for moderation notices involving that player. The hourly cleanup erases the underlying text in bounded batches and resumes unfinished work on later runs. Previously downloaded files and copies that participants have made themselves are outside CGP's control.
+Deletion immediately revokes sessions and outstanding account challenges and removes login credentials, contact details, the public profile, linked game accounts and cached FACEIT data. Other participants can still read their own ordinary messages in a closed conversation. Chat displays a deletion notice for the departing player's messages and for moderation notices involving that player. The hourly cleanup erases the underlying text in bounded batches and resumes unfinished work on later runs. Previously downloaded files and copies that participants have made themselves are outside CGP's control.
 
 CGP keeps a stripped account record for the 30-day recovery window. After that window, scheduled cleanup removes the record once its last reference is gone. For example, an existing conversation, article byline, moderation decision or active FACEIT sanction can still require the account ID.
 
@@ -15,6 +15,12 @@ Linking checks both deadlines immediately. Hourly cleanup clears expired sanctio
 Membership ends when an account is deleted. A captain can offer the role to a current member on the team profile. The nominee accepts or declines under **Teams → Captaincy offers**. The captain can withdraw a pending offer. Acceptance completes the transfer. Deleting the only member disbands the team. If members remain without a captain, the roster and its usual visibility are preserved. Team management pauses until a moderator opens the team from the moderation center, records a reason, offers the role to a remaining member and that player accepts. A moderator can withdraw a pending offer while the team has no captain.
 
 [Team archives and tournament lineups](TEAMS.md#closure-and-tournament-history) retain team identities, roles, positions and results. Account erasure clears player and FACEIT references from those records. During an active CS2 event, `lineup_faceit_reservations` holds only the event and FACEIT player IDs to prevent duplicate participation. Completion or cancellation removes those reservations. They do not affect ordinary account linking. The public history omits erased and banned players. An active tournament lock remains in force after erasure. Deletion also clears account IDs on windows, registrations, lobbies, reports and dispute decisions. Scores, dispute text, notes and evidence links remain attached to their matches. Keep personal details out of evidence. Substitutions during an event are planned. The Guide uses separate examples.
+
+## Steam accounts
+
+The public [Steam disclosure](GAME_ACCOUNTS.md#steam-privacy-and-authorization) is available at `/privacy#steam`. The current storage countries must be confirmed before live linking. The SteamID64, display name, available CS2 hours, verification, accepted policy version and countries, and timestamps are stored on the owner's link. A ten-minute request stores a digest of a random state and is tied to the session. Completion clears the request. The hourly cleanup removes expired requests in bounded batches.
+
+Only a verified link with the current disclosure can appear publicly. Unlinking removes the active link and stops publication. Before restoring a backup, reconcile Steam unlinks and erasures since the restore point. Remove obsolete Steam links, pending requests and cached Steam data before reopening the service. Preserve only the minimal recovery record needed during the backup window.
 
 ## Requests without an active account
 
@@ -29,7 +35,7 @@ UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now')
 WHERE id = ?1 AND deleted_at IS NULL;
 ```
 
-For a verified export, query the following projections with a bound owner ID. They include the player's own data. Keep the four result sets in a JSON file delivered through the verified private channel. The conversation label below is meaningful only inside this file. For a broader access request, review additional personal data individually and redact third-party information before delivery.
+For a verified export, query the following projections with a bound owner ID. They include the player's own data. Keep the five result sets in a JSON file delivered through the verified private channel. The conversation label below is meaningful only inside this file. For a broader access request, review additional personal data individually and redact third-party information before delivery.
 
 ```sql
 SELECT username, email, email_verified_at, bio, created_at, language, locale,
@@ -38,6 +44,12 @@ FROM privacy_export_accounts WHERE owner_id = ?1;
 
 SELECT playerId, nickname, level, linkedAt, unlinkedAt
 FROM privacy_export_faceit_links WHERE owner_id = ?1 ORDER BY row_id;
+
+SELECT provider, game, lookup, region, external_id AS externalId,
+       display_name AS displayName, elo, skill_level AS skillLevel,
+       rank_label AS rankLabel, play_hours AS playHours, verification, source,
+       synced_at AS syncedAt, verified_at AS verifiedAt, created_at AS linkedAt
+FROM player_game_accounts WHERE user_id = ?1 ORDER BY provider LIMIT 3;
 
 SELECT name, tag, game, role, joinedAt
 FROM privacy_export_team_memberships WHERE owner_id = ?1 ORDER BY row_id;
@@ -70,7 +82,7 @@ Keep a restricted recovery record independent of the database being restored. Re
 
 Restore into isolation and apply the current migrations. Reconcile roster changes and accepted captain handovers that preceded each deletion, then replay each account erasure by immutable ID with its original UTC time. The erasure trigger derives FACEIT reservations from the restored link history, which can differ from the links held at deletion. After every erasure has run, replace the reconstructed reservation set with the authoritative set of current sanctions and unexpired cooldowns. Restore both original deadlines independently and preserve any indefinite sanctions. Remove reservations absent from that set. Reconcile any conflicting restored FACEIT ownership before reopening.
 
-Reconcile active events and their identity reservations, subsequent team handovers, case closures and holds, remove fulfilled intake rows, then run the scheduled cleanup in isolation to resume message scrubbing and purge expired data. Revoke restored sessions, pending email and FACEIT challenges and export grants.
+Reconcile active events and their identity reservations, subsequent team handovers, case closures and holds, remove fulfilled intake rows, then run the scheduled cleanup in isolation to resume message scrubbing and purge expired data. Revoke restored sessions, pending email, Steam and FACEIT challenges and export grants.
 
 On every restore, clear all team invitations by running [the invitation revocation script](revoke-restored-invitations.sql) in isolation once migration 0035 is in place. A snapshot can make a redeemed, replaced or revoked code usable again. Confirm that `SELECT COUNT(*) FROM team_invitations;` returns zero. In a recovery rehearsal with synthetic accounts, verify that a pre-restore code fails both preview and redemption and that a captain can issue a fresh invitation. Keep codes out of logs and recovery records.
 

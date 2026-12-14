@@ -6,7 +6,7 @@ import {
   type RiotRegion,
 } from "../shared/game-accounts";
 import type { Game } from "../shared/contracts";
-import { fail, type Bindings } from "./core";
+import { fail, now, type Bindings } from "./core";
 import {
   cachedProvider,
   hashSeed,
@@ -42,7 +42,7 @@ const profileSchema = z.object({
   playHours: z.number().int().min(0).max(200000).nullable(),
 });
 
-const displayName = z
+export const providerDisplayName = z
   .string()
   .trim()
   .min(1)
@@ -51,7 +51,7 @@ const displayName = z
 
 const faceitPlayer = z.object({
   player_id: z.string().min(1).max(128),
-  nickname: displayName,
+  nickname: providerDisplayName,
   games: z
     .object({
       cs2: z
@@ -62,31 +62,6 @@ const faceitPlayer = z.object({
         .nullish(),
     })
     .nullish(),
-});
-
-const steamVanity = z.object({
-  response: z.object({ success: z.literal(1), steamid: z.string() }),
-});
-
-const steamSummaries = z.object({
-  response: z.object({
-    players: z
-      .array(z.object({ steamid: z.string(), personaname: displayName }))
-      .min(1),
-  }),
-});
-
-const steamGames = z.object({
-  response: z.object({
-    games: z
-      .array(
-        z.object({
-          appid: z.number(),
-          playtime_forever: z.number().int().min(0),
-        }),
-      )
-      .optional(),
-  }),
 });
 
 const riotAccount = z.object({
@@ -188,81 +163,6 @@ async function liveFaceit(identifier: string, key: string) {
   };
 }
 
-function steamUrl(path: string, key: string, params: Record<string, string>) {
-  const url = new URL(`https://api.steampowered.com/${path}`);
-  url.search = new URLSearchParams({ key, ...params }).toString();
-  return url.href;
-}
-
-async function steamPlayer(identifier: string, key: string) {
-  let steamId = identifier;
-  if (!steamIdPattern.test(identifier)) {
-    const vanity = steamVanity.parse(
-      await providerJson(
-        steamUrl("ISteamUser/ResolveVanityURL/v1/", key, {
-          vanityurl: identifier,
-        }),
-      ),
-    );
-    steamId = vanity.response.steamid;
-  }
-  if (!steamIdPattern.test(steamId)) throw new Error("Invalid Steam ID");
-  const summaries = steamSummaries.parse(
-    await providerJson(
-      steamUrl("ISteamUser/GetPlayerSummaries/v2/", key, { steamids: steamId }),
-    ),
-  );
-  const player = summaries.response.players[0];
-  if (player.steamid !== steamId) throw new Error("Steam identity mismatch");
-  return player;
-}
-
-export async function verifySteam(
-  env: Bindings,
-  identifier: string,
-  externalId: string,
-  code: string,
-) {
-  const key = providerKey(env, "steam");
-  if (!key) fail(503, "SERVICE_UNAVAILABLE");
-  const player = await steamPlayer(identifier, key).catch(() => null);
-  if (!player) fail(503, "SERVICE_UNAVAILABLE");
-  if (player.steamid !== externalId) fail(409, "GAME_ACCOUNT_CHANGED");
-  if (!player.personaname.toUpperCase().includes(code))
-    fail(409, "GAME_ACCOUNT_CODE_MISSING");
-}
-
-async function liveSteam(identifier: string, key: string, refresh: boolean) {
-  const player = await steamPlayer(identifier, key);
-  let playHours: number | null = null;
-  try {
-    const games = steamGames.parse(
-      await providerJson(
-        steamUrl("IPlayerService/GetOwnedGames/v1/", key, {
-          steamid: player.steamid,
-          include_played_free_games: "1",
-          "appids_filter[0]": "730",
-        }),
-      ),
-    );
-    const cs2 = games.response.games?.find((game) => game.appid === 730);
-    if (cs2)
-      playHours = Math.min(200000, Math.round(cs2.playtime_forever / 60));
-  } catch (error) {
-    if (refresh) throw error;
-  }
-  return {
-    externalId: player.steamid,
-    displayName:
-      player.personaname.replace(/CGP-[0-9A-F]{12}/gi, "").trim() || "Steam",
-    game: "cs2" as const,
-    elo: null,
-    skillLevel: null,
-    rankLabel: null,
-    playHours,
-  };
-}
-
 async function liveRiot(identifier: string, region: RiotRegion, key: string) {
   const [gameName, tagLine] = identifier.split("#");
   const account = riotAccount.parse(
@@ -282,11 +182,19 @@ async function liveRiot(identifier: string, region: RiotRegion, key: string) {
   };
 }
 
-export function lookupProfile(
+export async function lookupProfile(
   env: Bindings,
   lookup: AccountLookup,
   refresh = false,
 ): Promise<ProviderResult<ProviderProfile>> {
+  if (lookup.provider === "steam") {
+    if (providerKey(env, "steam")) fail(503, "SERVICE_UNAVAILABLE");
+    return {
+      data: profileSchema.parse(sandboxProfile(lookup)),
+      source: "sandbox",
+      fetchedAt: now(),
+    };
+  }
   const region = lookup.region ?? "europe";
   return cachedProvider(env, {
     provider: lookup.provider,
@@ -298,8 +206,6 @@ export function lookupProfile(
     live: (key) =>
       lookup.provider === "faceit"
         ? liveFaceit(lookup.identifier, key)
-        : lookup.provider === "steam"
-          ? liveSteam(lookup.identifier, key, refresh)
-          : liveRiot(lookup.identifier, region, key),
+        : liveRiot(lookup.identifier, region, key),
   });
 }

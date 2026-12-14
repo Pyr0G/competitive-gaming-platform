@@ -20,6 +20,7 @@ export async function accountArchive(
     });
   let result = await page({ currentPassword });
   const account = JSON.stringify(result.account);
+  const gameAccounts = JSON.stringify(result.gameAccounts ?? []);
   const sections = {
     faceitLinks: [] as Blob[],
     teamMemberships: [] as Blob[],
@@ -39,6 +40,8 @@ export async function accountArchive(
     [
       '{"version":1,"account":',
       account,
+      ',"gameAccounts":',
+      gameAccounts,
       ',"faceitLinks":[',
       ...sections.faceitLinks,
       '],"teamMemberships":[',

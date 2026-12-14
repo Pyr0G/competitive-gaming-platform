@@ -43,6 +43,13 @@ export async function providerJson(
   url: string,
   init: RequestInit = {},
 ): Promise<unknown> {
+  return JSON.parse(await providerText(url, init));
+}
+
+export async function providerText(
+  url: string,
+  init: RequestInit,
+): Promise<string> {
   const response = await fetch(url, {
     ...init,
     redirect: "manual",
@@ -69,7 +76,7 @@ export async function providerJson(
   } finally {
     reader.releaseLock();
   }
-  return JSON.parse(Buffer.concat(chunks).toString("utf8"));
+  return Buffer.concat(chunks).toString("utf8");
 }
 
 export function hashSeed(value: string): number {
