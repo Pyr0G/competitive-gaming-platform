@@ -63,7 +63,7 @@ Each team in `GET /api/admin/teams` includes its `status`, `statusRevision` and 
 
 For a player ban or a team status change to `suspended`, send a `reason` and optionally a numeric `durationHours` of `1`, `24`, `168` or `720`. Omit the duration for an indefinite restriction. The server calculates the UTC deadline and records it as `expiresAt` in the relevant action log.
 
-To lift a ban, send the `reason` and copy the reviewed `bannedAt` and `bannedUntil` into `expectedBannedAt` and `expectedBannedUntil`. Use `null` for the end of an indefinite ban. A changed or expired ban returns HTTP 409. Refresh the user record before making another decision.
+For both bans and unbans, copy `banRevision` from the reviewed account in `GET /api/admin/users` into `expectedRevision` and include the `reason`. The revision starts at zero and changes with every recorded ban or unban. For a first ban, omitting the revision is equivalent to zero. Unbanning always requires a revision. A stale decision or an attempt to lift an expired ban returns HTTP 409. Refresh the account before making another decision.
 
 Alert history is ordered newest first. To retrieve older alerts, pass the response's `nextCursor` as the next request's `cursor`. A null cursor in the response marks the end of the history.
 
