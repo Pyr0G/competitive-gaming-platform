@@ -29,6 +29,8 @@ import {
 import { searchRouter } from "./search";
 import { socialRouter } from "./social";
 import { teamsRouter } from "./teams";
+import { lineupsRouter } from "./lineups";
+import { rosterRouter } from "./roster";
 
 export { PasswordHasher } from "./passwords";
 
@@ -71,6 +73,8 @@ app.route("/api", socialRouter);
 app.route("/api", postsRouter);
 app.route("/api", moderationRouter);
 app.route("/api", playerCardRouter);
+app.route("/api", lineupsRouter);
+app.route("/api", rosterRouter);
 app.route("/api", teamsRouter);
 app.route("/api", adminOverviewRouter);
 app.route("/api", adminRouter);

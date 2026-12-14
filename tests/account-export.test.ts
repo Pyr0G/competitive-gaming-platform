@@ -76,7 +76,14 @@ describe("account data export", () => {
       faceitLinks: [
         { playerId: "my-provider-id", nickname: "MyAlias", level: 7 },
       ],
-      teamMemberships: [{ name: "Example Team", game: "cs2", role: "captain" }],
+      teamMemberships: [
+        {
+          name: "Example Team",
+          game: "cs2",
+          role: "captain",
+          position: "starter",
+        },
+      ],
       messages: [
         {
           body: "Player-authored text",
@@ -110,6 +117,76 @@ describe("account data export", () => {
     expect(second.messages[0].conversation).not.toEqual(
       result.messages[0].conversation,
     );
+  });
+
+  it("keeps membership details but masks unpublished and suspended team identities for non-captains", async () => {
+    const captain = await register("ExportCaptain");
+    const member = await register("ExportMember");
+    const created = await request(
+      "/teams",
+      "POST",
+      { name: "Original Team", tag: "ORG", game: "cs2" },
+      captain,
+    );
+    const { team } = await created.json<{ team: { id: string } }>();
+    const joinedAt = "2026-01-02T03:04:05.000Z";
+    await env.DB.batch([
+      env.DB.prepare("UPDATE teams SET status = 'approved' WHERE id = ?").bind(
+        team.id,
+      ),
+      env.DB.prepare(
+        "INSERT INTO team_members(team_id,user_id,role,position,joined_at) VALUES (?,?,'member','substitute',?)",
+      ).bind(team.id, member.account.id, joinedAt),
+    ]);
+    const memberships = async (viewer = member) => {
+      const response = await request(endpoint, "POST", credentials, viewer);
+      expect(response.status).toBe(200);
+      return (await response.json<ExportPage>()).teamMemberships;
+    };
+    const hidden = {
+      name: null,
+      tag: null,
+      role: "member",
+      position: "substitute",
+      game: "cs2",
+      joinedAt,
+    };
+    const edited = { name: "Revised Team", tag: "REV" };
+    const change = await request(
+      `/teams/${team.id}/settings`,
+      "PATCH",
+      {
+        ...edited,
+        expectedName: "Original Team",
+        expectedTag: "ORG",
+        game: "cs2",
+      },
+      captain,
+    );
+    expect(change.status).toBe(200);
+    expect(await memberships()).toEqual([hidden]);
+    await env.DB.prepare("UPDATE teams SET status = 'rejected' WHERE id = ?")
+      .bind(team.id)
+      .run();
+    expect(await memberships()).toEqual([hidden]);
+    await env.DB.batch([
+      env.DB.prepare("UPDATE teams SET status = 'approved' WHERE id = ?").bind(
+        team.id,
+      ),
+      env.DB.prepare(
+        "INSERT INTO team_moderation(team_id,status,reason,updated_by) VALUES (?,'suspended','Synthetic suspension',?)",
+      ).bind(team.id, captain.account.id),
+    ]);
+    expect(await memberships()).toEqual([hidden]);
+    expect(await memberships(captain)).toMatchObject([
+      { ...edited, role: "captain" },
+    ]);
+    await env.DB.prepare(
+      "UPDATE team_moderation SET status = 'review' WHERE team_id = ?",
+    )
+      .bind(team.id)
+      .run();
+    expect(await memberships()).toEqual([{ ...hidden, ...edited }]);
   });
 
   it("bounds each page and rejects continuation outside its authenticated session", async () => {
