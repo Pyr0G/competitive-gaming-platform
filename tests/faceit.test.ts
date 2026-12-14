@@ -236,6 +236,52 @@ describe("FACEIT account linking", () => {
     expect(await reservation()).toBeNull();
   });
 
+  it.each(["before", "after"])(
+    "keeps the transfer cooldown when a timed ban expires %s account erasure",
+    async (when) => {
+      const mock = provider();
+      const owner = await register("CooldownOwner");
+      const replacement = await register("CooldownNext");
+      expect(await mock.link(owner)).toBe("linked");
+      const hour = 3600000;
+      const erasedAt = Date.now() - 2 * hour;
+      const until = erasedAt + (when === "before" ? -hour : hour);
+      const cooldown = new Date(erasedAt + 7 * 24 * hour).toISOString();
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE users SET banned_at = ?, banned_until = ? WHERE id = ?",
+        ).bind(
+          new Date(until - 24 * hour).toISOString(),
+          new Date(until).toISOString(),
+          owner.account.id,
+        ),
+        env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?").bind(
+          new Date(erasedAt).toISOString(),
+          owner.account.id,
+        ),
+      ]);
+      const reservation = () =>
+        env.DB.prepare(
+          "SELECT expires_at, sanction_user_id, sanction_until FROM faceit_privacy_reservations WHERE player_id = ?",
+        )
+          .bind(playerId)
+          .first();
+      expect(await reservation()).toEqual({
+        expires_at: cooldown,
+        sanction_user_id: when === "before" ? null : owner.account.id,
+        sanction_until:
+          when === "before" ? null : new Date(until).toISOString(),
+      });
+      await purgeExpiredPrivacyData(env.DB);
+      expect(await reservation()).toEqual({
+        expires_at: cooldown,
+        sanction_user_id: null,
+        sanction_until: null,
+      });
+      expect(await mock.link(replacement)).toBe("conflict");
+    },
+  );
+
   it.each([false, true])(
     "retains only the transfer or sanction reservation after account erasure (banned: %s)",
     async (banned) => {

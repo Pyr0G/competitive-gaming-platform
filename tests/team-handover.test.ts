@@ -124,6 +124,42 @@ it("requires a current offer to an active member and preserves the roster on acc
   ).toBe(member.account.id);
 });
 
+it("hides and blocks a handover until the offering captain's ban expires", async () => {
+  const captain = await register("TimedCaptain");
+  const member = await register("TimedMember");
+  const admin = await register("TimedModerator");
+  await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
+    .bind(admin.account.id)
+    .run();
+  const id = await createTeam(captain, "TIME");
+  await addMember(id, member);
+  expect((await offerTo(id, captain, member)).status).toBe(200);
+  const [offer] = await offers(member);
+  const ban = await request(
+    `/admin/users/${captain.account.id}/ban`,
+    "POST",
+    { reason: "Synthetic restriction", durationHours: 1 },
+    admin,
+  );
+  expect(ban.status).toBe(200);
+  expect(await offers(member)).toEqual([]);
+  expect((await decide(offer.id, member)).status).toBe(409);
+
+  await env.DB.prepare(
+    "UPDATE users SET banned_at = '2024-01-01T00:00:00.000Z', banned_until = '2024-01-01T01:00:00.000Z' WHERE id = ?",
+  )
+    .bind(captain.account.id)
+    .run();
+  expect(await offers(member)).toEqual([offer]);
+  expect((await decide(offer.id, member)).status).toBe(200);
+  expect(await offers(member)).toEqual([]);
+  expect(
+    await env.DB.prepare("SELECT captain_id FROM teams WHERE id = ?")
+      .bind(id)
+      .first("captain_id"),
+  ).toBe(member.account.id);
+});
+
 it("disbands solo teams, freezes shared teams and requires a moderator offer accepted by a remaining member", async () => {
   const captain = await register("DepartingCaptain");
   const member = await register("RemainingPlayer");
