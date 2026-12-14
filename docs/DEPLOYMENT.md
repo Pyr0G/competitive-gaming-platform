@@ -161,6 +161,16 @@ The unmerged tournament draft used the same number as the team roster migration.
 
 Verify [check-in and match behavior](CHECKIN_LOBBY.md) with demo mode off. Check guest visibility, evidence restrictions, a full dispute page, a multi-round draw and roster release. A rollback must retain roster locks, account erasure and result history protections. If those cannot be preserved, keep writes paused and repair the release.
 
+## Releasing Steam linking
+
+1. Confirm the application domain and dedicated key registration under the [Steam Web API terms](https://steamcommunity.com/dev/apiterms). Limit access to the Worker secret. Keep Steam identifiers, callback URLs, authorization responses, cookies and key values out of logs and third-party analytics. Check request and subrequest logging separately. Rotate the key if it was exposed.
+2. Confirm all storage countries for the live database, replicas, recovery copies and operator backups with the provider. [D1 location hints](https://developers.cloudflare.com/d1/configuration/data-location/) are preferences. A jurisdiction applies at database creation. Check [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/) and log retention independently. If the locations cannot be confirmed, leave live Steam off. Review any pre-existing records and arrange removal of data without an appropriate request before enabling the integration.
+3. For an authorized release from 0042, pause old Steam writes, apply `0043_steam_consent.sql` and deploy matching code and assets. The migration clears old Steam cache entries. Existing links remain in storage but live links without current consent are hidden from public profiles and cannot refresh. Do not roll back to the manual lookup flow with a live key.
+4. Configure `STEAM_STORAGE_COUNTRIES` on the Worker as a comma-separated list of verified two-letter country codes. This public disclosure does not constrain storage. Keep `STEAM_API_KEY` in Worker secrets. Confirm the displayed countries at `/privacy#steam` and in Settings. A configured key alone cannot enable new live links. A changed country list requires a fresh opt-in. Before moving data, obtain consent for the new locations or remove the affected data.
+5. With an authorized, consenting test account, check cancellation, sign-in at Steam, verified ownership, public display, hidden playtime, refresh, private download, unlink and deletion. Check that the Steam callback returns to Settings without exposing provider parameters. Follow [backup and recovery guidance](ACCOUNT_PRIVACY.md#steam-accounts) on restoration.
+
+Monitor usage across every deployment using the key. CGP's [shared request allowance](GAME_ACCOUNTS.md#steam-privacy-and-authorization) counts calls in one database. If a material violation is discovered, act promptly to correct it and notify Valve as required in section 2 of its terms. On termination, stop using the integration and remove retained Steam data, branding and links in accordance with section 11.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:
