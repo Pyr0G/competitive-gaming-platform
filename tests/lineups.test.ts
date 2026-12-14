@@ -159,8 +159,7 @@ it("reserves eligible lineups once and enforces locks across member, captain, in
       base + "/settings",
       "PATCH",
       {
-        expectedName: "Squad ONE",
-        expectedTag: "ONE",
+        expectedRevision: 0,
         name: "New Name",
         tag: "ONE",
       },

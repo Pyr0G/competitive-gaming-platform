@@ -48,6 +48,7 @@ interface TeamRow {
   moderation_status: TeamSummary["moderationStatus"];
   suspended_until: string | null;
   icon_pixels: string | null;
+  settings_revision: number;
   captain_id: string | null;
   frozen: number;
   captain_username: string | null;
@@ -79,8 +80,7 @@ const createSchema = z
   .strict();
 const reviewSchema = createSchema.extend({ captainId: z.uuid() });
 const settingsSchema = createSchema.extend({
-  expectedName: nameSchema,
-  expectedTag: tagSchema,
+  expectedRevision: z.int().nonnegative(),
 });
 const cursorSchema = z
   .object({ createdAt: z.string().datetime({ precision: 3 }), id: z.uuid() })
@@ -90,7 +90,7 @@ const lockedSql =
   "EXISTS (SELECT 1 FROM active_team_locks WHERE team_id = teams.id)";
 const teamSql = (
   includeBannedCaptain = false,
-) => `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels,
+) => `SELECT teams.id, teams.name, teams.tag, teams.game, teams.status, teams.icon_pixels, teams.settings_revision,
   COALESCE(team_moderation.status, 'active') AS moderation_status,
   team_moderation.suspended_until,
   teams.recruiting, capacity.starter_places, capacity.substitute_places, capacity.starter_space, capacity.substitute_space,
@@ -302,6 +302,7 @@ teamsRouter.get("/teams/:id", async (c) => {
       ...toTeam(team),
       ...(account?.id === team.captain_id && {
         captainOptions: {
+          settingsRevision: team.settings_revision,
           canChangeGame:
             team.game === null ||
             (team.status === "rejected" &&
@@ -399,7 +400,7 @@ async function submitEdits(c: Context<AppEnv>, mode: "settings" | "resubmit") {
     const result = await c.env.DB.prepare(
       `UPDATE teams SET name = ?, name_key = ?, tag = ?, tag_key = ?, game = COALESCE(?, game), icon_pixels = ?, status = 'pending'
        WHERE id = ? AND captain_id = ? AND status = ?
-         AND (?10 IS NULL OR (name = ?10 AND tag = ?11))
+         AND (?10 IS NULL OR settings_revision = ?10)
          AND NOT ${lockedSql}
          AND (status = 'rejected' OR NOT EXISTS (SELECT 1 FROM current_team_moderation WHERE team_id = teams.id AND status = 'suspended'))
          AND (?5 IS NULL OR game = ?5 OR (
@@ -424,8 +425,7 @@ async function submitEdits(c: Context<AppEnv>, mode: "settings" | "resubmit") {
         parsed.data,
         account.id,
         expected ? "approved" : "rejected",
-        expected?.expectedName ?? null,
-        expected?.expectedTag ?? null,
+        expected?.expectedRevision ?? null,
         account.id,
         c.get("session").token_hash,
       )

@@ -157,8 +157,7 @@ describe("account data export", () => {
       "PATCH",
       {
         ...edited,
-        expectedName: "Original Team",
-        expectedTag: "ORG",
+        expectedRevision: 0,
         game: "cs2",
       },
       captain,

@@ -5,6 +5,7 @@ import type {
   TeamDetails,
   TeamSummary,
 } from "../shared/contracts";
+import { teamIconSize } from "../shared/team-icon";
 import { login, register, request, type Client } from "./client";
 
 async function create(captain: Client, tag: string, game = "cs2") {
@@ -61,7 +62,7 @@ it("checks captain settings and stale edits, withdraws invitations and hides unr
   const captain = await register("SettingsFounder");
   const member = await register("SettingsPlayer");
   const other = await register("SettingsOther");
-  const { id, name, tag } = await create(captain, "SET");
+  const { id } = await create(captain, "SET");
   const base = `/teams/${id}`;
   const memberships = `/players/${member.account.id}/teams`;
   await env.DB.prepare(
@@ -79,8 +80,7 @@ it("checks captain settings and stale edits, withdraws invitations and hides unr
   const edits = {
     name: "Review this",
     tag: "EDIT",
-    expectedName: name,
-    expectedTag: tag,
+    expectedRevision: 0,
     game: "cs2",
   };
   const edit = (client: Client, patch = {}) =>
@@ -88,7 +88,7 @@ it("checks captain settings and stale edits, withdraws invitations and hides unr
   expect((await edit(member)).status).toBe(409);
   expect((await edit({ ...captain, csrf: "" })).status).toBe(403);
   expect((await edit(captain, { game: "valorant" })).status).toBe(409);
-  expect((await edit(captain, { expectedName: "Old name" })).status).toBe(409);
+  expect((await edit(captain, { expectedRevision: 1 })).status).toBe(409);
   expect((await edit(captain)).status).toBe(200);
   expect((await edit(captain)).status).toBe(409);
   expect((await request(base)).status).toBe(404);
@@ -129,6 +129,55 @@ it("checks captain settings and stale edits, withdraws invitations and hides unr
   expect(await (await request(base)).json()).toMatchObject({
     team: { id, name: edits.name, memberCount: 1 },
   });
+});
+
+it("rejects a stale rename after an icon-only change is approved and accepts a refreshed edit", async () => {
+  const captain = await register("IconCaptain");
+  const admin = await register("IconReviewer");
+  await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
+    .bind(admin.account.id)
+    .run();
+  const { id, name, tag, game, captainId } = await create(captain, "ART");
+  const base = `/teams/${id}`;
+  const details = async () => {
+    const response = await request(base, "GET", undefined, captain);
+    expect(response.status).toBe(200);
+    return (await response.json<{ team: TeamDetails }>()).team;
+  };
+  const edit = (body: object) =>
+    request(base + "/settings", "PATCH", body, captain);
+  const rename = (snapshot: TeamDetails) =>
+    edit({
+      name: "Renamed Club",
+      tag,
+      game,
+      iconPixels: snapshot.iconPixels,
+      expectedRevision: snapshot.captainOptions?.settingsRevision,
+    });
+  const original = await details();
+  const iconPixels = btoa("x".repeat(teamIconSize * teamIconSize * 4));
+  const artwork = { name, tag, game, iconPixels };
+  expect((await edit(artwork)).status).toBe(400);
+  expect(
+    (
+      await edit({
+        ...artwork,
+        expectedRevision: original.captainOptions?.settingsRevision,
+      })
+    ).status,
+  ).toBe(200);
+  const approval = await request(
+    `/admin/teams/${id}/approve`,
+    "POST",
+    { ...artwork, captainId },
+    admin,
+  );
+  expect(approval.status).toBe(200);
+  expect((await rename(original)).status).toBe(409);
+  const current = await details();
+  expect(current).toMatchObject({ ...artwork, status: "approved" });
+  expect((await rename(current)).status).toBe(200);
+  expect(await details()).toMatchObject({ name: "Renamed Club", iconPixels });
 });
 
 it("archives the final roster atomically, releases names and memberships, and erases historical player references", async () => {

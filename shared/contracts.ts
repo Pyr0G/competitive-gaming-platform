@@ -305,6 +305,7 @@ export interface PendingTeamHandover {
 
 export interface TeamDetails extends TeamSummary {
   captainOptions?: {
+    settingsRevision: number;
     canChangeGame: boolean;
     canMoveToStarter: boolean;
     canMoveToSubstitute: boolean;

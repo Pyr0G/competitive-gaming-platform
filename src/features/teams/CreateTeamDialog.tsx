@@ -91,7 +91,9 @@ export function CreateTeamDialog({
             tag,
             game,
             iconPixels,
-            ...(settings && { expectedName: team.name, expectedTag: team.tag }),
+            ...(settings && {
+              expectedRevision: team.captainOptions?.settingsRevision,
+            }),
           }),
           signal: controller.signal,
         },
