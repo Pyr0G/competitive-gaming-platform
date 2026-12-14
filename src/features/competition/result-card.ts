@@ -8,12 +8,10 @@ export type ResultCardData = {
   stage: string;
   date: string;
   badge: string;
-  verified: boolean;
   teamA: ResultCardSide;
   teamB: ResultCardSide;
   maps: { map: string; scoreA: number; scoreB: number; winner: "a" | "b" }[];
   footer: string;
-  note: string;
 };
 
 export const resultCardWidth = 1200;
@@ -195,42 +193,24 @@ function drawCrest(
 }
 
 function drawBadge(context: CanvasRenderingContext2D, data: ResultCardData) {
-  const color = data.verified ? "#2ee59d" : "#ffb020";
+  const color = "#ffb020";
   context.font = `700 20px ${heading}`;
   const text = data.badge.toUpperCase();
-  const width = context.measureText(text).width + 78;
+  const width = context.measureText(text).width + 40;
   const x = 1200 - 56 - width;
   context.save();
   context.beginPath();
   context.roundRect(x, 44, width, 48, 10);
-  context.fillStyle = data.verified ? "#2ee59d1f" : "#ffb0201f";
+  context.fillStyle = "#ffb0201f";
   context.fill();
   context.lineWidth = 2;
   context.strokeStyle = color;
   context.stroke();
-  context.translate(x + 20, 54);
-  context.beginPath();
-  context.moveTo(13, 0);
-  context.lineTo(26, 5);
-  context.lineTo(26, 14);
-  context.bezierCurveTo(26, 22, 20, 27, 13, 30);
-  context.bezierCurveTo(6, 27, 0, 22, 0, 14);
-  context.lineTo(0, 5);
-  context.closePath();
-  context.fillStyle = color;
-  context.fill();
-  context.beginPath();
-  context.moveTo(7, 15);
-  context.lineTo(11.5, 19.5);
-  context.lineTo(19.5, 10);
-  context.lineWidth = 3;
-  context.strokeStyle = "#05090f";
-  context.stroke();
-  context.restore();
   context.fillStyle = color;
   context.textAlign = "left";
   context.textBaseline = "middle";
-  context.fillText(text, x + 58, 69);
+  context.fillText(text, x + 20, 69);
+  context.restore();
 }
 
 function drawHeader(context: CanvasRenderingContext2D, data: ResultCardData) {
@@ -329,7 +309,6 @@ function drawFooter(context: CanvasRenderingContext2D, data: ResultCardData) {
   context.fillText("CGP", 56, 600);
   context.font = `600 17px ${body}`;
   context.fillStyle = "#8fa0b0";
-  context.fillText(fit(context, data.note, 420), 112, 599);
   context.textAlign = "right";
   context.fillText(fit(context, data.footer, 560), 1144, 599);
 }
