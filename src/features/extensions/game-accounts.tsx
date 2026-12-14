@@ -1,6 +1,6 @@
 export { GameAccountsSettings as GameAccountsPanel } from "../game-accounts/GameAccountsSettings";
 export { VerifiedAccountBadges } from "../game-accounts/ProfileBadges";
 export {
-  ListingRankAutofill,
+  useListingRankAutofill,
   useVerifiedListingFilter,
 } from "../game-accounts/ListingTools";

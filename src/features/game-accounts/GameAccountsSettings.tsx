@@ -20,11 +20,16 @@ import { useOwnGameAccounts } from "./api";
 type Store = ReturnType<typeof useOwnGameAccounts>;
 
 function helpKey(
-  provider: GameAccountProvider,
+  account: OwnGameAccount,
   mode: GameAccountSource,
-): MessageKey {
+): MessageKey | null {
+  if (account.source !== mode)
+    return account.source === "sandbox"
+      ? "error.game_account_relink_required"
+      : "gameAccounts.help.unavailable";
+  if (account.verification === "verified") return null;
   if (mode === "sandbox") return "gameAccounts.help.sandbox";
-  return `gameAccounts.help.${provider}`;
+  return `gameAccounts.help.${account.provider}`;
 }
 
 export function AccountStats({ account }: { account: OwnGameAccount }) {
@@ -133,6 +138,12 @@ function LinkedAccount({
   const { request, captureSession } = useSession();
   const action = useAction();
   const verified = account.verification === "verified";
+  const help = helpKey(account, mode);
+  const available = account.source === mode;
+  const canVerify =
+    available &&
+    !verified &&
+    (mode === "sandbox" || account.provider !== "riot");
   function call(path: string, method: string, message: MessageKey) {
     void action.run(async () => {
       const current = captureSession();
@@ -174,9 +185,9 @@ function LinkedAccount({
           }),
         })}
       </p>
-      {!verified && (
+      {help && (
         <p className="game-account-help">
-          {t(helpKey(account.provider, mode), {
+          {t(help, {
             code: account.verificationCode,
             provider: t(`gameAccounts.provider.${account.provider}`),
           })}
@@ -185,7 +196,7 @@ function LinkedAccount({
       <Alert code={action.error} />
       <Alert code={action.success} success />
       <div className="button-row">
-        {!verified && (
+        {canVerify && (
           <button
             type="button"
             className="button"
@@ -201,7 +212,7 @@ function LinkedAccount({
         <button
           type="button"
           className="button button-secondary"
-          disabled={action.busy}
+          disabled={!available || action.busy}
           onClick={() =>
             call(`${base}/sync`, "POST", "gameAccounts.syncedNotice")
           }
@@ -243,7 +254,7 @@ export function GameAccountsSettings() {
       <div className="game-account-grid">
         {gameAccountProviders.map((provider) => {
           const account = accounts.find((item) => item.provider === provider);
-          const mode = modes[provider];
+          const source = account?.source ?? modes[provider];
           return (
             <article
               key={provider}
@@ -260,12 +271,16 @@ export function GameAccountsSettings() {
                   </h3>
                   <small>{gameLabels[providerGames[provider]]}</small>
                 </div>
-                <span className={`game-account-mode is-${mode}`}>
-                  {t(`gameAccounts.mode.${mode}`)}
+                <span className={`game-account-mode is-${source}`}>
+                  {t(`gameAccounts.mode.${source}`)}
                 </span>
               </header>
               {account ? (
-                <LinkedAccount account={account} mode={mode} store={store} />
+                <LinkedAccount
+                  account={account}
+                  mode={modes[provider]}
+                  store={store}
+                />
               ) : (
                 <LinkForm provider={provider} store={store} />
               )}

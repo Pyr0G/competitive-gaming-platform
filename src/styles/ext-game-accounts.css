@@ -77,6 +77,7 @@
 
 .game-account-card header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--cgp-space-3);
 }
@@ -231,8 +232,11 @@
 .game-account-badge {
   --provider: var(--cgp-green);
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 4px 10px;
   border: 1px solid color-mix(in srgb, var(--provider) 45%, transparent);
   border-radius: var(--cgp-radius-pill);
@@ -274,10 +278,6 @@
   color: var(--cgp-amber);
   font-size: var(--cgp-text-xs);
   text-transform: uppercase;
-}
-
-.player-card-verified:has(.game-account-badges) > small.muted {
-  display: none;
 }
 
 .listing-autofill {

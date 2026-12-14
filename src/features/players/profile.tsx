@@ -1,7 +1,6 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
-  BadgeCheck,
   MessageCircle,
   Settings,
   ShieldBan,
@@ -247,15 +246,12 @@ export function ProfilePage() {
         </div>
         <div className="player-card-verified">
           <span className="player-card-label">{t("playerCard.verified")}</span>
-          <VerifiedAccountBadges playerId={player.id} />
-          {faceit?.nickname && faceit.status !== "unavailable" ? (
-            <span className="verified-chip">
-              <BadgeCheck size={15} aria-hidden="true" />
-              FACEIT · {faceit.nickname}
-            </span>
-          ) : (
-            <small className="muted">{t("playerCard.noVerified")}</small>
-          )}
+          <VerifiedAccountBadges
+            playerId={player.id}
+            faceitNickname={
+              faceit && faceit.status !== "unavailable" ? faceit.nickname : null
+            }
+          />
         </div>
         <dl className="player-card-stats">
           <div>

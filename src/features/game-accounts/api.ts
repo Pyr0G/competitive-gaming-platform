@@ -16,7 +16,7 @@ const order = (account: { provider: GameAccountProvider }) =>
 
 export function useOwnGameAccounts() {
   const { account, request } = useSession();
-  const key = account?.id ?? "";
+  const key = account ? `${account.id}:${account.faceit?.linkId ?? ""}` : "";
   const [state, setState] = useState<Loaded<OwnGameAccountsResponse>>({
     key: "",
     value: null,
@@ -37,39 +37,45 @@ export function useOwnGameAccounts() {
       });
     return () => controller.abort();
   }, [key, request]);
-  const replace = useCallback((next: OwnGameAccount) => {
-    setState((current) =>
-      current.value
-        ? {
-            ...current,
-            value: {
-              ...current.value,
-              accounts: [
-                ...current.value.accounts.filter(
-                  (item) => item.provider !== next.provider,
+  const replace = useCallback(
+    (next: OwnGameAccount) => {
+      setState((current) =>
+        current.value && current.key === key
+          ? {
+              ...current,
+              value: {
+                ...current.value,
+                accounts: [
+                  ...current.value.accounts.filter(
+                    (item) => item.provider !== next.provider,
+                  ),
+                  next,
+                ].sort((a, b) => order(a) - order(b)),
+              },
+            }
+          : current,
+      );
+    },
+    [key],
+  );
+  const remove = useCallback(
+    (provider: GameAccountProvider) => {
+      setState((current) =>
+        current.value && current.key === key
+          ? {
+              ...current,
+              value: {
+                ...current.value,
+                accounts: current.value.accounts.filter(
+                  (item) => item.provider !== provider,
                 ),
-                next,
-              ].sort((a, b) => order(a) - order(b)),
-            },
-          }
-        : current,
-    );
-  }, []);
-  const remove = useCallback((provider: GameAccountProvider) => {
-    setState((current) =>
-      current.value
-        ? {
-            ...current,
-            value: {
-              ...current.value,
-              accounts: current.value.accounts.filter(
-                (item) => item.provider !== provider,
-              ),
-            },
-          }
-        : current,
-    );
-  }, []);
+              },
+            }
+          : current,
+      );
+    },
+    [key],
+  );
   const current = key && state.key === key ? state : null;
   return {
     data: current?.value ?? null,

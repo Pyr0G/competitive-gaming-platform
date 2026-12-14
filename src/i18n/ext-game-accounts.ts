@@ -38,7 +38,9 @@ export const extGameAccountsEn = {
   "gameAccounts.help.riot":
     "Riot does not offer an ownership check here, so this account stays unverified.",
   "gameAccounts.help.sandbox":
-    "Sandbox mode: CGP uses deterministic sample stats and verifies without contacting {provider}.",
+    "CGP uses sample stats and simulates verification without contacting {provider}.",
+  "gameAccounts.help.unavailable":
+    "The live service is unavailable. Try again later or unlink this account.",
   "gameAccounts.verified": "Account verified.",
   "gameAccounts.syncedNotice": "Stats updated.",
   "gameAccounts.unlinked": "Account unlinked.",
@@ -51,6 +53,8 @@ export const extGameAccountsEn = {
   "gameAccounts.verifiedOnly": "Verified accounts only",
   "gameAccounts.autofill":
     "Level {level} filled in from your verified {provider} account.",
+  "gameAccounts.autofillSandbox":
+    "Sample level {level} filled in from the {provider} sandbox.",
   "error.game_account_not_found":
     "The provider did not confirm this account. Check the identifier.",
   "error.game_account_taken":
@@ -62,9 +66,9 @@ export const extGameAccountsEn = {
   "error.game_account_verification_unavailable":
     "This provider cannot verify ownership yet.",
   "error.game_account_changed":
-    "This identifier now points to a different account. Unlink it and link it again.",
-  "error.game_account_sync_required":
-    "This account still has sample data. Sync its stats, then verify it again.",
+    "This connection changed. Reload the page and check the linked account.",
+  "error.game_account_relink_required":
+    "To use live data, unlink this sandbox account and link your real account.",
 };
 
 export const extGameAccountsPl: Record<keyof typeof extGameAccountsEn, string> =
@@ -109,7 +113,9 @@ export const extGameAccountsPl: Record<keyof typeof extGameAccountsEn, string> =
     "gameAccounts.help.riot":
       "Riot nie udostępnia tu sprawdzenia właściciela, więc to konto pozostaje niezweryfikowane.",
     "gameAccounts.help.sandbox":
-      "Tryb sandbox: CGP używa deterministycznych przykładowych statystyk i weryfikuje bez łączenia z {provider}.",
+      "CGP używa przykładowych statystyk i symuluje weryfikację bez łączenia z {provider}.",
+    "gameAccounts.help.unavailable":
+      "Usługa jest niedostępna. Spróbuj ponownie później lub odłącz konto.",
     "gameAccounts.verified": "Konto zweryfikowane.",
     "gameAccounts.syncedNotice": "Statystyki zaktualizowane.",
     "gameAccounts.unlinked": "Konto odłączone.",
@@ -122,6 +128,8 @@ export const extGameAccountsPl: Record<keyof typeof extGameAccountsEn, string> =
     "gameAccounts.verifiedOnly": "Tylko zweryfikowane konta",
     "gameAccounts.autofill":
       "Poziom {level} uzupełniony ze zweryfikowanego konta {provider}.",
+    "gameAccounts.autofillSandbox":
+      "Wpisano przykładowy poziom {level} z trybu testowego {provider}.",
     "error.game_account_not_found":
       "Dostawca nie potwierdził tego konta. Sprawdź identyfikator.",
     "error.game_account_taken": "Inny gracz już zweryfikował to konto.",
@@ -132,7 +140,7 @@ export const extGameAccountsPl: Record<keyof typeof extGameAccountsEn, string> =
     "error.game_account_verification_unavailable":
       "Ten dostawca nie pozwala jeszcze zweryfikować właściciela.",
     "error.game_account_changed":
-      "Ten identyfikator wskazuje teraz inne konto. Odłącz je i połącz ponownie.",
-    "error.game_account_sync_required":
-      "To konto ma jeszcze przykładowe dane. Zsynchronizuj statystyki, a potem zweryfikuj je ponownie.",
+      "Połączenie uległo zmianie. Odśwież stronę i sprawdź połączone konto.",
+    "error.game_account_relink_required":
+      "Aby używać rzeczywistych danych, odłącz konto testowe i połącz swoje prawdziwe konto.",
   };

@@ -21,12 +21,33 @@ function Metric({ account }: { account: PublicGameAccount }) {
   return null;
 }
 
-export function VerifiedAccountBadges({ playerId }: { playerId: string }) {
+export function VerifiedAccountBadges({
+  playerId,
+  faceitNickname,
+}: {
+  playerId: string;
+  faceitNickname: string | null;
+}) {
   const { t } = useLocale();
-  const accounts = usePlayerGameAccounts(playerId);
-  if (!accounts.length) return null;
+  const accounts = usePlayerGameAccounts(playerId).filter(
+    (account) =>
+      account.provider !== "faceit" ||
+      account.source === "live" ||
+      !faceitNickname,
+  );
+  const showFaceit =
+    faceitNickname &&
+    !accounts.some((account) => account.provider === "faceit");
+  if (!accounts.length && !showFaceit)
+    return <small className="muted">{t("playerCard.noVerified")}</small>;
   return (
     <ul className="game-account-badges" aria-label={t("gameAccounts.badges")}>
+      {showFaceit && (
+        <li className="verified-chip">
+          <BadgeCheck size={15} aria-hidden="true" />
+          {t("gameAccounts.provider.faceit")} · {faceitNickname}
+        </li>
+      )}
       {accounts.map((account) => (
         <li
           key={account.provider}
