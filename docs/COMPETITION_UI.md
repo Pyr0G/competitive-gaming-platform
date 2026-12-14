@@ -1,8 +1,8 @@
 # Competition interface
 
-This page describes the tournament, match, ranking and recruitment views that are working in the local preview. All data is synthetic and generated in the browser. No tournament, match or ranking API exists yet.
+CGP shows [stored tournament check-ins and match lobbies](CHECKIN_LOBBY.md) with demo mode on or off. This page describes the separate browser-generated competition previews available in demo mode.
 
-## Views
+## Sample views
 
 - `/tournaments`: featured live event, status and game filters, tournament cards and an upcoming schedule.
 - `/tournaments/:id`: overview, interactive bracket or group table, participating teams and matches grouped by state.
@@ -12,7 +12,7 @@ This page describes the tournament, match, ranking and recruitment views that ar
 
 ## Deterministic engine
 
-The logic lives in `src/features/competition/` and has no network access.
+The sample calculations in `src/features/competition/` run locally. Tournament and match pages check the API for a stored record before displaying a sample.
 
 - `bracket.ts` builds a single-elimination bracket from a fixed draw or rating-based seeds. In round robin, each pair meets once and a team plays at most once per round. An odd field gives one team a bye each round.
 - The ticker, tournament pages and scoreboards use the same match IDs, opponents, scores and status. Match URLs use the form `tournamentId~rN~mM`.
@@ -33,4 +33,4 @@ The pack registers routes through `src/features/extensions/competition.tsx`, add
 
 ## Not implemented
 
-Real match reporting, registration processing, bracket editing and server-side rankings are future work.
+A full bracket editor and server-side rankings remain future work.
