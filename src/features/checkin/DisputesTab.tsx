@@ -22,9 +22,8 @@ function ResolveForm({
 }) {
   const { t } = useLocale();
   const mutation = useMutation<{ lobby: MatchLobby | null }>(done);
-  const faceit = dispute.lobby.faceit;
-  const [scoreA, setScoreA] = useState(String(faceit?.scoreA ?? ""));
-  const [scoreB, setScoreB] = useState(String(faceit?.scoreB ?? ""));
+  const [scoreA, setScoreA] = useState("");
+  const [scoreB, setScoreB] = useState("");
   const [note, setNote] = useState("");
   const max = winsNeeded(dispute.lobby.bestOf);
   function submit(event: FormEvent) {
@@ -130,16 +129,17 @@ function DisputeCard({
       </p>
       <ProofLink url={dispute.proofUrl} />
       <LobbyReports lobby={lobby} />
-      {lobby.faceit?.scoreA != null && lobby.faceit.scoreB != null && (
-        <p className="muted">
-          {t("lobby.faceitResult", {
-            a: lobby.faceit.scoreA,
-            b: lobby.faceit.scoreB,
-          })}
-          {lobby.faceit.source &&
-            ` · ${t(`lobby.source.${lobby.faceit.source}`)}`}
-        </p>
-      )}
+      {lobby.faceit?.source === "live" &&
+        lobby.faceit.scoreA != null &&
+        lobby.faceit.scoreB != null && (
+          <p className="muted">
+            {t("lobby.faceitResult", {
+              a: lobby.faceit.scoreA,
+              b: lobby.faceit.scoreB,
+            })}
+            {` · ${t("lobby.source.live")}`}
+          </p>
+        )}
       {dispute.status === "open" ? (
         <ResolveForm dispute={dispute} done={done} />
       ) : (
@@ -158,10 +158,13 @@ function DisputeCard({
 export function DisputesTab() {
   const { t } = useLocale();
   const [status, setStatus] = useState<"open" | "resolved">("open");
-  const resource = useAdminDisputes(status);
+  const [cursors, setCursors] = useState<string[]>([]);
+  const resource = useAdminDisputes(status, cursors.at(-1));
+  const next = resource.data?.nextCursor;
   const [notice, setNotice] = useState("");
   const done = () => {
     setNotice("disputes.resolvedNotice");
+    setCursors([]);
     resource.reload();
   };
   return (
@@ -175,6 +178,7 @@ export function DisputesTab() {
             aria-pressed={status === value}
             onClick={() => {
               setNotice("");
+              setCursors([]);
               setStatus(value);
             }}
           >
@@ -184,7 +188,12 @@ export function DisputesTab() {
       </div>
       <Alert code={notice} success />
       {resource.failed ? (
-        <p className="alert alert-error">{t("disputes.loadFailed")}</p>
+        <div role="alert">
+          <p className="alert alert-error">{t("disputes.loadFailed")}</p>
+          <button className="button button-secondary" onClick={resource.reload}>
+            {t("common.retry")}
+          </button>
+        </div>
       ) : !resource.data ? (
         <Loading />
       ) : resource.data.disputes.length ? (
@@ -200,6 +209,28 @@ export function DisputesTab() {
           title={t("disputes.slotTitle")}
           help={t("disputes.slotHelp")}
         />
+      )}
+      {(cursors.length > 0 || next) && (
+        <div className="button-row">
+          {cursors.length > 0 && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setCursors(cursors.slice(0, -1))}
+            >
+              {t("disputes.previous")}
+            </button>
+          )}
+          {next && (
+            <button
+              type="button"
+              className="button button-secondary"
+              onClick={() => setCursors([...cursors, next])}
+            >
+              {t("disputes.next")}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

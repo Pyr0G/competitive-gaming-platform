@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ImageDown } from "lucide-react";
+import { matchIdPattern, tournamentIdPattern } from "../../../shared/checkin";
+import { useSession } from "../../app/contexts";
 import { useDemoMode } from "../../lib/demo-mode";
-import { MatchLobbyPanel } from "../extensions/checkin";
+import { LoadState, MatchLobbyPanel, useLobby } from "../extensions/checkin";
 import { ResultCardDialog } from "./ResultCardDialog";
 import type { ResultCardData } from "./result-card";
 import { StatusBadge } from "../../components/art/StatusBadge";
@@ -76,6 +78,44 @@ export function MatchPage() {
   const match = demo ? resolveMatch(id) : null;
   const teamA = getTeam(match?.teamA ?? null);
   const teamB = getTeam(match?.teamB ?? null);
+  const { account } = useSession();
+  const [prefix] = id.split("~");
+  const event =
+    id.includes("~") && tournamentIdPattern.test(prefix) ? prefix : null;
+  const resource = useLobby(id, event);
+  if (matchIdPattern.test(id)) {
+    if (!resource.data)
+      return (
+        <div className="page-container section-page">
+          <LoadState {...resource} />
+        </div>
+      );
+    const tournamentId = resource.data.lobby?.tournamentId ?? event;
+    if (
+      tournamentId &&
+      (resource.data.lobby ||
+        (account?.isAdmin && resource.data.eventStatus === "active"))
+    ) {
+      return (
+        <div className="page-container section-page match-page">
+          <Link
+            className="text-button event-id"
+            to={`/tournaments/${tournamentId}`}
+          >
+            {tournamentId}
+          </Link>
+          <h1 className="event-id">{t("disputes.match", { id })}</h1>
+          <MatchLobbyPanel
+            key={id}
+            matchId={id}
+            tournamentId={tournamentId}
+            state={resource.data}
+            replace={resource.replace}
+          />
+        </div>
+      );
+    }
+  }
   if (!match || (match.teamA && !teamA) || (match.teamB && !teamB)) {
     return (
       <div className="page-container section-page">
@@ -145,7 +185,6 @@ export function MatchPage() {
           </button>
         </div>
       </header>
-      <MatchLobbyPanel matchId={match.id} />
       {maps.length > 0 && (
         <section className="panel">
           <h2 className="section-title">{t("cmp.mapResults")}</h2>

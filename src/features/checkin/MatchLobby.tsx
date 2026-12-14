@@ -19,9 +19,8 @@ import {
 import { useSession } from "../../app/contexts";
 import { Alert } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
-import { resolveMatch } from "../competition/matches";
 import { TeamMark } from "./CheckInPanel";
-import { nextBracketMatch, useLobby, useMutation } from "./api";
+import { useMutation } from "./api";
 
 export function ProofLink({ url }: { url: string | null }) {
   const { t } = useLocale();
@@ -105,8 +104,6 @@ function ReportForm({
 }) {
   const { t } = useLocale();
   const mutation = useMutation<LobbyResponse>(apply);
-  const finished =
-    lobby.faceit?.state === "finished" && lobby.faceit.scoreA !== null;
   const [scoreA, setScoreA] = useState("");
   const [scoreB, setScoreB] = useState("");
   const [proofUrl, setProofUrl] = useState("");
@@ -148,18 +145,6 @@ function ReportForm({
           />
         </label>
       </div>
-      {finished && (
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => {
-            setScoreA(String(lobby.faceit!.scoreA));
-            setScoreB(String(lobby.faceit!.scoreB));
-          }}
-        >
-          {t("lobby.useFaceit")}
-        </button>
-      )}
       <label>
         {t("lobby.proofUrl")}
         <input
@@ -259,13 +244,10 @@ function AdminSetup({
   const mutation = useMutation<LobbyResponse>(apply);
   const lobby = state.lobby;
   const teams = state.eligibleTeams;
-  const [teamA, setTeamA] = useState(lobby?.teamA?.id ?? teams[0]?.id ?? "");
-  const [teamB, setTeamB] = useState(lobby?.teamB?.id ?? teams[1]?.id ?? "");
-  const [bestOf, setBestOf] = useState(
-    String(lobby?.bestOf ?? resolveMatch(matchId)?.bestOf ?? 3),
-  );
+  const [teamA, setTeamA] = useState(lobby?.teamA?.id ?? "");
+  const [teamB, setTeamB] = useState(lobby?.teamB?.id ?? "");
+  const [bestOf, setBestOf] = useState(String(lobby?.bestOf ?? 3));
   const [faceitId, setFaceitId] = useState(lobby?.faceit?.matchId ?? "");
-  const next = nextBracketMatch(matchId, (id) => resolveMatch(id) !== null);
   if (!teams.length && !lobby)
     return <p className="muted lobby-admin-note">{t("lobby.admin.noTeams")}</p>;
   function save(event: FormEvent) {
@@ -279,8 +261,8 @@ function AdminSetup({
         teamBId: teamB || null,
         bestOf: Number(bestOf),
         faceitMatchId: faceitId.trim() || null,
-        nextMatchId: next?.id ?? null,
-        nextSlot: next?.slot ?? null,
+        nextMatchId: null,
+        nextSlot: null,
       },
       "lobby.saved",
     );
@@ -324,20 +306,26 @@ function AdminSetup({
             ))}
           </select>
         </label>
-        <label>
-          {t("lobby.admin.faceitId")}
-          <input
-            maxLength={64}
-            pattern="[A-Za-z0-9\-]{6,64}"
-            placeholder="1-00000000-0000-0000-0000-000000000000"
-            value={faceitId}
-            onChange={(event) => setFaceitId(event.target.value)}
-          />
-        </label>
+        {state.game === "cs2" && (
+          <label>
+            {t("lobby.admin.faceitId")}
+            <input
+              maxLength={64}
+              pattern="[A-Za-z0-9\-]{6,64}"
+              placeholder="1-00000000-0000-0000-0000-000000000000"
+              value={faceitId}
+              onChange={(event) => setFaceitId(event.target.value)}
+            />
+          </label>
+        )}
         <p className="muted">
-          {next
-            ? t("lobby.admin.next", { match: next.id })
-            : t("lobby.admin.noNext")}
+          {lobby?.nextMatchId
+            ? t("lobby.admin.next", { match: lobby.nextMatchId })
+            : t(
+                state.format === "round_robin"
+                  ? "lobby.admin.roundRobin"
+                  : "lobby.admin.elimination",
+              )}
         </p>
         <Alert code={mutation.error} />
         <Alert code={mutation.success} success />
@@ -349,20 +337,25 @@ function AdminSetup({
   );
 }
 
-export function MatchLobbyPanel({ matchId }: { matchId: string }) {
+export function MatchLobbyPanel({
+  matchId,
+  tournamentId,
+  state,
+  replace,
+}: {
+  matchId: string;
+  tournamentId: string;
+  state: LobbyResponse;
+  replace: (value: LobbyResponse) => void;
+}) {
   const { t, date } = useLocale();
   const { account } = useSession();
-  const tournamentId = resolveMatch(matchId)?.tournamentId ?? null;
-  const resource = useLobby(matchId, tournamentId);
-  const sync = useMutation<LobbyResponse>(resource.replace);
-  const state = resource.data;
-  if (!state) return null;
+  const sync = useMutation<LobbyResponse>(replace);
   const lobby = state.lobby;
   const isAdmin = Boolean(account?.isAdmin);
   const base = `/matches/${encodeURIComponent(matchId)}/lobby`;
-  const apply = (value: Lobby | null) =>
-    resource.replace({ ...state, lobby: value });
-  if (!lobby && !isAdmin) return null;
+  const apply = (value: Lobby | null) => replace({ ...state, lobby: value });
+  const active = state.eventStatus === "active";
   const captain = state.viewerSide !== null;
   const ready = Boolean(lobby?.teamA && lobby?.teamB);
   const winner =
@@ -377,7 +370,15 @@ export function MatchLobbyPanel({ matchId }: { matchId: string }) {
         <Swords size={22} aria-hidden="true" />
         <div>
           <h2 id="lobby-title">{t("lobby.title")}</h2>
-          <p className="muted">{t("lobby.subtitle")}</p>
+          <p className="muted">
+            {active
+              ? t("lobby.subtitle")
+              : t(
+                  state.eventStatus === "completed"
+                    ? "checkin.completed"
+                    : "checkin.cancelled",
+                )}
+          </p>
         </div>
         {lobby && (
           <span className={`lobby-status is-${lobby.status}`}>
@@ -414,7 +415,9 @@ export function MatchLobbyPanel({ matchId }: { matchId: string }) {
                 <code>{lobby.faceit.matchId}</code>
               </div>
               <strong>
-                {lobby.faceit.scoreA !== null && lobby.faceit.scoreB !== null
+                {lobby.faceit.source === "live" &&
+                lobby.faceit.scoreA !== null &&
+                lobby.faceit.scoreB !== null
                   ? t("lobby.faceitResult", {
                       a: lobby.faceit.scoreA,
                       b: lobby.faceit.scoreB,
@@ -431,7 +434,7 @@ export function MatchLobbyPanel({ matchId }: { matchId: string }) {
                   {t(`lobby.source.${lobby.faceit.source}`)}
                 </span>
               )}
-              {(captain || isAdmin) && (
+              {active && (captain || isAdmin) && (
                 <button
                   type="button"
                   className="button button-secondary"
@@ -447,7 +450,7 @@ export function MatchLobbyPanel({ matchId }: { matchId: string }) {
               <Alert code={sync.error} />
             </div>
           )}
-          {ready && <LobbyReports lobby={lobby} />}
+          {ready && (captain || isAdmin) && <LobbyReports lobby={lobby} />}
           {lobby.status === "verified" && (
             <div className="lobby-verified">
               <BadgeCheck size={18} aria-hidden="true" />
@@ -493,31 +496,28 @@ export function MatchLobbyPanel({ matchId }: { matchId: string }) {
               </div>
             </div>
           )}
-          {captain && ready && lobby.status === "open" && (
-            <ReportForm
-              key={lobby.reports.length}
-              lobby={lobby}
-              base={base}
-              apply={resource.replace}
-            />
-          )}
-          {captain &&
-            ready &&
-            lobby.status !== "verified" &&
-            lobby.dispute?.status !== "open" && (
+          {active && captain && ready && lobby.status === "open" && (
+            <>
+              <ReportForm
+                key={lobby.reports.length}
+                lobby={lobby}
+                base={base}
+                apply={replace}
+              />
               <DisputeForm base={base} apply={apply} />
-            )}
+            </>
+          )}
         </>
       ) : (
         <p className="muted">{t("lobby.notReady")}</p>
       )}
-      {isAdmin && tournamentId && (!lobby || lobby.status === "open") && (
+      {active && isAdmin && (!lobby || lobby.status === "open") && (
         <AdminSetup
           key={lobby?.matchId ?? "new"}
           matchId={matchId}
           tournamentId={tournamentId}
           state={state}
-          apply={resource.replace}
+          apply={replace}
         />
       )}
     </section>

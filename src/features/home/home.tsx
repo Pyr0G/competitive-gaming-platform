@@ -16,6 +16,7 @@ import {
 } from "../preview/store";
 import { EmptyState } from "../../components/EmptyState";
 import { MatchTicker } from "./MatchTicker";
+import { TournamentDirectory } from "../extensions/checkin";
 
 const shortcuts = [
   {
@@ -210,16 +211,7 @@ export function HomePage() {
             ))}
           </div>
         ) : (
-          <EmptyState
-            icon="trophy"
-            tone="red"
-            title={t("empty.tournaments")}
-            help={t("empty.tournamentsHelp")}
-            actions={[
-              { to: "/teams", label: t("empty.ctaTeam"), primary: true },
-              { to: "/guide", label: t("empty.ctaGuide") },
-            ]}
-          />
+          <TournamentDirectory compact />
         )}
       </section>
 

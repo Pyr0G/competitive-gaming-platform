@@ -1,7 +1,23 @@
 export const extCheckinEn = {
+  "checkin.events": "Active tournaments",
+  "checkin.round": "Round",
+  "checkin.match": "Match number",
+  "checkin.openLobby": "Open match lobby",
+  "checkin.admin.id": "Tournament ID",
+  "checkin.admin.idHelp":
+    "Use 2–48 lowercase letters, digits or hyphens. Start with a letter or digit.",
+  "checkin.admin.setup": "Set up tournament",
+  "checkin.format.single_elimination": "Single elimination",
+  "checkin.format.round_robin": "Round robin",
+  "checkin.end.completed": "Complete tournament",
+  "checkin.end.cancelled": "Cancel tournament",
+  "checkin.end.help":
+    "This releases the roster locks and prevents further results. Resolve all matches before completing the tournament. This action cannot be undone.",
+  "checkin.completed": "Tournament completed.",
+  "checkin.cancelled": "Tournament cancelled.",
   "checkin.title": "Check-in",
   "checkin.subtitle":
-    "Captains confirm their team in the 30 minutes before the start. Teams that miss check-in are replaced from the waitlist.",
+    "Captains can register an approved team with five starters. Registration locks the roster. Confirm your team during the 30-minute check-in to keep your place.",
   "checkin.phase.scheduled": "Scheduled",
   "checkin.phase.open": "Open",
   "checkin.phase.closed": "Closed",
@@ -18,6 +34,7 @@ export const extCheckinEn = {
   "checkin.status.checked_in": "Checked in",
   "checkin.status.waitlist": "Waitlist",
   "checkin.status.disqualified_noshow": "No-show",
+  "checkin.status.disqualified_ineligible": "Ineligible",
   "checkin.position": "#{position}",
   "checkin.mainList": "Bracket slots",
   "checkin.waitlist": "Waitlist",
@@ -43,7 +60,7 @@ export const extCheckinEn = {
     "Check-in closed. No-shows were replaced from the waitlist.",
   "lobby.title": "Match lobby",
   "lobby.subtitle":
-    "Both captains confirm the result. Matching reports verify the match and move the winner on.",
+    "Both captains confirm the result. Matching reports verify the match.",
   "lobby.notReady":
     "The lobby opens when the organizer assigns two checked-in teams.",
   "lobby.status.open": "Awaiting results",
@@ -68,7 +85,6 @@ export const extCheckinEn = {
   "lobby.proofUrl": "Screenshot link (optional)",
   "lobby.proofHelp": "A direct HTTPS link to an image.",
   "lobby.confirm": "Confirm result",
-  "lobby.useFaceit": "Use FACEIT result",
   "lobby.verifiedAt": "Verified {date}",
   "lobby.advances": "{team} advances to the next match.",
   "lobby.openNext": "Open next match",
@@ -85,7 +101,9 @@ export const extCheckinEn = {
   "lobby.admin.bo": "BO{count}",
   "lobby.admin.faceitId": "FACEIT match ID (optional)",
   "lobby.admin.next": "Winner advances to {match}.",
-  "lobby.admin.noNext": "Final match: the winner does not advance.",
+  "lobby.admin.roundRobin": "Round robin. Each match has its own pairing.",
+  "lobby.admin.elimination":
+    "The winner advances automatically until the final.",
   "lobby.admin.save": "Save lobby",
   "lobby.admin.noTeams":
     "No checked-in teams yet. Run check-in for this tournament first.",
@@ -98,6 +116,8 @@ export const extCheckinEn = {
     "Disputed results reported by team captains will appear here for review.",
   "disputes.filter.open": "Open",
   "disputes.filter.resolved": "Resolved",
+  "disputes.previous": "Previous page",
+  "disputes.next": "Next page",
   "disputes.match": "Match {id}",
   "disputes.raisedBy": "Raised by {team}",
   "disputes.system": "Raised automatically",
@@ -109,7 +129,7 @@ export const extCheckinEn = {
   "error.already_registered": "This team is already registered.",
   "error.already_checked_in": "This team has already checked in.",
   "error.team_not_eligible":
-    "Only the captain of an approved, active team can register it.",
+    "Choose an approved, active team for this game with five eligible starters.",
   "error.team_not_checked_in": "Both teams must be checked in first.",
   "error.lobby_locked": "This match result can no longer be changed here.",
   "error.lobby_not_ready": "Both teams must be assigned first.",
@@ -121,9 +141,25 @@ export const extCheckinEn = {
 };
 
 export const extCheckinPl: Record<keyof typeof extCheckinEn, string> = {
+  "checkin.events": "Aktywne turnieje",
+  "checkin.round": "Runda",
+  "checkin.match": "Numer meczu",
+  "checkin.openLobby": "Otwórz lobby meczu",
+  "checkin.admin.id": "Identyfikator turnieju",
+  "checkin.admin.idHelp":
+    "Użyj od 2 do 48 małych liter alfabetu łacińskiego, cyfr lub łączników. Zacznij od litery lub cyfry.",
+  "checkin.admin.setup": "Skonfiguruj turniej",
+  "checkin.format.single_elimination": "Pojedyncza eliminacja",
+  "checkin.format.round_robin": "Każdy z każdym",
+  "checkin.end.completed": "Zakończ turniej",
+  "checkin.end.cancelled": "Odwołaj turniej",
+  "checkin.end.help":
+    "Ta operacja odblokuje składy i uniemożliwi dodawanie wyników. Przed zakończeniem turnieju rozstrzygnij wszystkie mecze. Tej operacji nie można cofnąć.",
+  "checkin.completed": "Turniej zakończony.",
+  "checkin.cancelled": "Turniej odwołany.",
   "checkin.title": "Check-in",
   "checkin.subtitle":
-    "Kapitanowie potwierdzają drużynę w ciągu 30 minut przed startem. Drużyny bez check-inu są zastępowane z listy rezerwowej.",
+    "Kapitan może zgłosić zatwierdzoną drużynę z pięcioma podstawowymi zawodnikami. Zgłoszenie blokuje skład. Aby zachować miejsce, potwierdź obecność podczas 30-minutowego check-inu.",
   "checkin.phase.scheduled": "Zaplanowany",
   "checkin.phase.open": "Otwarty",
   "checkin.phase.closed": "Zamknięty",
@@ -140,6 +176,7 @@ export const extCheckinPl: Record<keyof typeof extCheckinEn, string> = {
   "checkin.status.checked_in": "Potwierdzona",
   "checkin.status.waitlist": "Rezerwa",
   "checkin.status.disqualified_noshow": "Nieobecna",
+  "checkin.status.disqualified_ineligible": "Nie spełnia wymagań",
   "checkin.position": "#{position}",
   "checkin.mainList": "Miejsca w drabince",
   "checkin.waitlist": "Lista rezerwowa",
@@ -165,7 +202,7 @@ export const extCheckinPl: Record<keyof typeof extCheckinEn, string> = {
     "Check-in zamknięty. Nieobecne drużyny zastąpiono z listy rezerwowej.",
   "lobby.title": "Lobby meczu",
   "lobby.subtitle":
-    "Obaj kapitanowie potwierdzają wynik. Zgodne zgłoszenia weryfikują mecz i przesuwają zwycięzcę dalej.",
+    "Obaj kapitanowie potwierdzają wynik. Zgodne zgłoszenia weryfikują mecz.",
   "lobby.notReady":
     "Lobby otworzy się, gdy organizator przypisze dwie drużyny po check-inie.",
   "lobby.status.open": "Czeka na wyniki",
@@ -190,7 +227,6 @@ export const extCheckinPl: Record<keyof typeof extCheckinEn, string> = {
   "lobby.proofUrl": "Link do zrzutu ekranu (opcjonalnie)",
   "lobby.proofHelp": "Bezpośredni link HTTPS do obrazu.",
   "lobby.confirm": "Potwierdź wynik",
-  "lobby.useFaceit": "Użyj wyniku FACEIT",
   "lobby.verifiedAt": "Zweryfikowano {date}",
   "lobby.advances": "{team} przechodzi do kolejnego meczu.",
   "lobby.openNext": "Otwórz kolejny mecz",
@@ -207,7 +243,9 @@ export const extCheckinPl: Record<keyof typeof extCheckinEn, string> = {
   "lobby.admin.bo": "BO{count}",
   "lobby.admin.faceitId": "ID meczu FACEIT (opcjonalnie)",
   "lobby.admin.next": "Zwycięzca przechodzi do {match}.",
-  "lobby.admin.noNext": "Finał: zwycięzca nie przechodzi dalej.",
+  "lobby.admin.roundRobin":
+    "Każdy z każdym. Pary są ustalane oddzielnie dla każdego meczu.",
+  "lobby.admin.elimination": "Zwycięzca automatycznie awansuje aż do finału.",
   "lobby.admin.save": "Zapisz lobby",
   "lobby.admin.noTeams":
     "Brak drużyn po check-inie. Najpierw przeprowadź check-in tego turnieju.",
@@ -220,6 +258,8 @@ export const extCheckinPl: Record<keyof typeof extCheckinEn, string> = {
     "Sporne wyniki zgłoszone przez kapitanów drużyn pojawią się tutaj do rozpatrzenia.",
   "disputes.filter.open": "Otwarte",
   "disputes.filter.resolved": "Rozstrzygnięte",
+  "disputes.previous": "Poprzednia strona",
+  "disputes.next": "Następna strona",
   "disputes.match": "Mecz {id}",
   "disputes.raisedBy": "Zgłosiła drużyna {team}",
   "disputes.system": "Zgłoszone automatycznie",
@@ -231,7 +271,7 @@ export const extCheckinPl: Record<keyof typeof extCheckinEn, string> = {
   "error.already_registered": "Ta drużyna jest już zapisana.",
   "error.already_checked_in": "Ta drużyna już potwierdziła obecność.",
   "error.team_not_eligible":
-    "Tylko kapitan zatwierdzonej, aktywnej drużyny może ją zapisać.",
+    "Wybierz aktywną, zatwierdzoną drużynę dla tej gry z pięcioma uprawnionymi zawodnikami w podstawowym składzie.",
   "error.team_not_checked_in": "Obie drużyny muszą najpierw przejść check-in.",
   "error.lobby_locked": "Wyniku tego meczu nie można już tutaj zmienić.",
   "error.lobby_not_ready": "Najpierw trzeba przypisać obie drużyny.",

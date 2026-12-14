@@ -1,4 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import {
   CalendarClock,
   CheckCircle2,
@@ -6,17 +7,19 @@ import {
   Timer,
 } from "lucide-react";
 import {
+  roundSize,
+  type CheckInWindow,
   type CheckInResponse,
   type CheckInTeam,
   type Registration,
 } from "../../../shared/checkin";
 import { useSession } from "../../app/contexts";
 import { TeamCrest } from "../../components/art/TeamCrest";
-import { Alert } from "../../components/ui";
+import { Alert, Dialog } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
-import { findShowcaseTournament } from "../showcase";
+import { gameLabels } from "../showcase";
 import { TeamIcon } from "../teams/team-icon";
-import { useCheckIn, useClock, useMutation } from "./api";
+import { useClock, useMutation } from "./api";
 
 export function TeamMark({ team }: { team: CheckInTeam }) {
   return team.iconPixels ? (
@@ -53,7 +56,7 @@ function Countdown({ state }: { state: CheckInResponse }) {
       : 0;
   const label = closed
     ? t("checkin.closedAt", {
-        date: date(period.finalizedAt ?? period.closesAt, {
+        date: date(period.closesAt, {
           dateStyle: "medium",
           timeStyle: "short",
         }),
@@ -146,6 +149,60 @@ function RegistrationRow({
   );
 }
 
+function MatchSetup({
+  tournamentId,
+  period,
+}: {
+  tournamentId: string;
+  period: CheckInWindow;
+}) {
+  const { t } = useLocale();
+  const [round, setRound] = useState(1);
+  const [match, setMatch] = useState(1);
+  const robin = period.format === "round_robin";
+  const rounds = robin
+    ? period.slots + (period.slots % 2) - 1
+    : Math.ceil(Math.log2(period.slots));
+  const matches = robin
+    ? Math.floor(period.slots / 2)
+    : roundSize(period.slots, round);
+  return (
+    <div className="checkin-register">
+      <label>
+        {t("checkin.round")}
+        <select
+          value={round}
+          onChange={(event) => {
+            setRound(Number(event.target.value));
+            setMatch(1);
+          }}
+        >
+          {Array.from({ length: rounds }, (_, i) => (
+            <option key={i}>{i + 1}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        {t("checkin.match")}
+        <select
+          value={match}
+          onChange={(event) => setMatch(Number(event.target.value))}
+        >
+          {Array.from({ length: matches }, (_, i) => (
+            <option key={i}>{i + 1}</option>
+          ))}
+        </select>
+      </label>
+      <Link
+        to={`/matches/${tournamentId}~r${round}~m${match}`}
+        className="button"
+      >
+        {t("checkin.openLobby")}
+      </Link>
+    </div>
+  );
+}
+
 function AdminControls({
   tournamentId,
   state,
@@ -157,68 +214,115 @@ function AdminControls({
 }) {
   const { t } = useLocale();
   const mutation = useMutation<CheckInResponse>(apply);
-  const fallbackSlots =
-    state.window?.slots ?? findShowcaseTournament(tournamentId)?.slots ?? 8;
-  const [slots, setSlots] = useState(String(fallbackSlots));
+  const period = state.window;
+  const editable = period?.phase !== "closed" && !state.registrations.length;
+  const [game, setGame] = useState<string>(period?.game ?? "cs2");
+  const [format, setFormat] = useState<string>(
+    period?.format ?? "single_elimination",
+  );
+  const [slots, setSlots] = useState(String(period?.slots ?? 8));
+  const [end, setEnd] = useState<"completed" | "cancelled" | null>(null);
   const [opensAt, setOpensAt] = useState(() =>
-    localInput(new Date(Date.now() + 15 * 60000)),
+    localInput(new Date(period?.opensAt ?? Date.now() + 15 * 60000)),
   );
   const base = `/admin/tournaments/${encodeURIComponent(tournamentId)}/checkin`;
   function schedule(event: FormEvent) {
     event.preventDefault();
-    mutation.send(
-      base,
-      "PUT",
-      { slots: Number(slots), opensAt: new Date(opensAt).toISOString() },
-      "checkin.saved",
-    );
+    if (editable)
+      mutation.send(
+        base,
+        "PUT",
+        {
+          game,
+          format,
+          slots: Number(slots),
+          opensAt: new Date(opensAt).toISOString(),
+        },
+        "checkin.saved",
+      );
   }
   return (
-    <details className="checkin-admin">
+    <details className="checkin-admin" open={!period}>
       <summary>
         <CalendarClock size={16} aria-hidden="true" />
         {t("checkin.admin.title")}
       </summary>
       <form className="checkin-admin-form" onSubmit={schedule}>
-        <label>
-          {t("checkin.admin.slots")}
-          <input
-            type="number"
-            min={2}
-            max={64}
-            required
-            value={slots}
-            onChange={(event) => setSlots(event.target.value)}
-          />
-        </label>
-        <label>
-          {t("checkin.admin.opensAt")}
-          <input
-            type="datetime-local"
-            required
-            value={opensAt}
-            onChange={(event) => setOpensAt(event.target.value)}
-          />
-        </label>
+        {editable && (
+          <>
+            <label>
+              {t("cmp.game")}
+              <select
+                value={game}
+                onChange={(event) => setGame(event.target.value)}
+              >
+                <option value="cs2">{gameLabels.cs2}</option>
+                <option value="valorant">{gameLabels.valorant}</option>
+              </select>
+            </label>
+            <label>
+              {t("cmp.format")}
+              <select
+                value={format}
+                onChange={(event) => setFormat(event.target.value)}
+              >
+                <option value="single_elimination">
+                  {t("checkin.format.single_elimination")}
+                </option>
+                <option value="round_robin">
+                  {t("checkin.format.round_robin")}
+                </option>
+              </select>
+            </label>
+            <label>
+              {t("checkin.admin.slots")}
+              <input
+                type="number"
+                min={2}
+                max={64}
+                required
+                value={slots}
+                onChange={(event) => setSlots(event.target.value)}
+              />
+            </label>
+            <label>
+              {t("checkin.admin.opensAt")} (
+              {Intl.DateTimeFormat().resolvedOptions().timeZone})
+              <input
+                type="datetime-local"
+                required
+                value={opensAt}
+                onChange={(event) => setOpensAt(event.target.value)}
+              />
+            </label>
+          </>
+        )}
         <div className="button-row">
-          <button
-            type="button"
-            className="button"
-            disabled={mutation.busy}
-            onClick={() =>
-              mutation.send(
-                base,
-                "PUT",
-                { slots: Number(slots) },
-                "checkin.saved",
-              )
-            }
-          >
-            {t("checkin.admin.startNow")}
-          </button>
-          <button className="button button-secondary" disabled={mutation.busy}>
-            {t("checkin.admin.schedule")}
-          </button>
+          {editable && (
+            <>
+              <button
+                type="button"
+                className="button"
+                disabled={mutation.busy}
+                onClick={() =>
+                  mutation.send(
+                    base,
+                    "PUT",
+                    { game, format, slots: Number(slots) },
+                    "checkin.saved",
+                  )
+                }
+              >
+                {t("checkin.admin.startNow")}
+              </button>
+              <button
+                className="button button-secondary"
+                disabled={mutation.busy}
+              >
+                {t("checkin.admin.schedule")}
+              </button>
+            </>
+          )}
           {state.window && state.window.phase !== "closed" && (
             <button
               type="button"
@@ -236,22 +340,62 @@ function AdminControls({
               {t("checkin.admin.close")}
             </button>
           )}
+          {period?.finalizedAt && (
+            <>
+              <button
+                type="button"
+                className="button button-secondary"
+                disabled={mutation.busy}
+                onClick={() => setEnd("completed")}
+              >
+                {t("checkin.end.completed")}
+              </button>
+              <button
+                type="button"
+                className="text-button"
+                disabled={mutation.busy}
+                onClick={() => setEnd("cancelled")}
+              >
+                {t("checkin.end.cancelled")}
+              </button>
+            </>
+          )}
         </div>
         <Alert code={mutation.error} />
         <Alert code={mutation.success} success />
       </form>
+      {end && (
+        <Dialog title={t(`checkin.end.${end}`)} close={() => setEnd(null)}>
+          <p>{t("checkin.end.help")}</p>
+          <button
+            type="button"
+            className="button"
+            onClick={() => {
+              mutation.send(`${base}/end`, "POST", { status: end });
+              setEnd(null);
+            }}
+          >
+            {t(`checkin.end.${end}`)}
+          </button>
+        </Dialog>
+      )}
     </details>
   );
 }
 
-export function CheckInPanel({ tournamentId }: { tournamentId: string }) {
+export function CheckInPanel({
+  tournamentId,
+  state,
+  apply,
+}: {
+  tournamentId: string;
+  state: CheckInResponse;
+  apply: (value: CheckInResponse) => void;
+}) {
   const { t, number } = useLocale();
   const { account } = useSession();
-  const resource = useCheckIn(tournamentId);
-  const mutation = useMutation<CheckInResponse>(resource.replace);
+  const mutation = useMutation<CheckInResponse>(apply);
   const [teamId, setTeamId] = useState("");
-  const state = resource.data;
-  if (!state) return null;
   const period = state.window;
   const main = state.registrations.filter(
     (entry) => entry.status !== "waitlist",
@@ -306,7 +450,16 @@ export function CheckInPanel({ tournamentId }: { tournamentId: string }) {
         <ClipboardList size={22} aria-hidden="true" />
         <div>
           <h2 id="checkin-title">{t("checkin.title")}</h2>
-          <p className="muted">{t("checkin.subtitle")}</p>
+          {period && (
+            <strong>
+              {gameLabels[period.game]} · {t(`checkin.format.${period.format}`)}
+            </strong>
+          )}
+          <p className="muted">
+            {period && period.eventStatus !== "active"
+              ? t(`checkin.${period.eventStatus}`)
+              : t("checkin.subtitle")}
+          </p>
         </div>
         {period && (
           <span className={`checkin-phase is-${period.phase}`}>
@@ -382,11 +535,33 @@ export function CheckInPanel({ tournamentId }: { tournamentId: string }) {
           </div>
         </div>
       )}
-      {account?.isAdmin && (
+      {state.matchIds.length > 0 && (
+        <div>
+          <h3>{t("cmp.tab.matches")}</h3>
+          <div className="button-row">
+            {state.matchIds.map((id) => (
+              <Link
+                className="button button-secondary"
+                key={id}
+                to={`/matches/${id}`}
+              >
+                {id}
+              </Link>
+            ))}
+          </div>
+        </div>
+      )}
+      {account?.isAdmin &&
+        period?.eventStatus === "active" &&
+        period.finalizedAt &&
+        count("checked_in") >= 2 && (
+          <MatchSetup tournamentId={tournamentId} period={period} />
+        )}
+      {account?.isAdmin && (!period || period.eventStatus === "active") && (
         <AdminControls
           tournamentId={tournamentId}
           state={state}
-          apply={resource.replace}
+          apply={apply}
         />
       )}
     </section>

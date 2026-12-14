@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
-import type {
-  AdminDisputesResponse,
-  CheckInResponse,
-  LobbyResponse,
+import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  matchIdPattern,
+  tournamentIdPattern,
+  type AdminDisputesResponse,
+  type CheckInResponse,
+  type LobbyResponse,
 } from "../../../shared/checkin";
 import { useSession } from "../../app/contexts";
 import { useAction } from "../../components/ui";
@@ -12,7 +14,10 @@ type Loaded<T> = { key: string; value: T | null; failed: boolean };
 
 export function useResource<T>(path: string | null, refreshMs = 0) {
   const { request, account } = useSession();
-  const key = path ? `${account?.id ?? ""}:${path}` : "";
+  const key = path ? `${account?.id ?? ""}:${account?.isAdmin}:${path}` : "";
+  const pending = useRef<{ key: string; controller: AbortController } | null>(
+    null,
+  );
   const [state, setState] = useState<Loaded<T>>({
     key: "",
     value: null,
@@ -22,13 +27,14 @@ export function useResource<T>(path: string | null, refreshMs = 0) {
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
+    pending.current = { key, controller };
     request<T>(path, { signal: controller.signal })
       .then((value) => {
         if (!controller.signal.aborted) setState({ key, value, failed: false });
       })
       .catch(() => {
         if (!controller.signal.aborted)
-          setState((current) => ({ ...current, key, failed: true }));
+          setState({ value: null, key, failed: true });
       });
     return () => controller.abort();
   }, [key, path, request, revision]);
@@ -42,7 +48,11 @@ export function useResource<T>(path: string | null, refreshMs = 0) {
   }, [path, refreshMs]);
   const reload = useCallback(() => setRevision((value) => value + 1), []);
   const replace = useCallback(
-    (value: T) => setState({ key, value, failed: false }),
+    (value: T) => {
+      if (pending.current?.key !== key) return;
+      pending.current.controller.abort();
+      setState({ key, value, failed: false });
+    },
     [key],
   );
   const current = state.key === key ? state : null;
@@ -69,7 +79,9 @@ export function useMutation<T>(onDone: (value: T) => void) {
 
 export function useCheckIn(tournamentId: string) {
   return useResource<CheckInResponse>(
-    `/tournaments/${encodeURIComponent(tournamentId)}/checkin`,
+    tournamentIdPattern.test(tournamentId)
+      ? `/tournaments/${tournamentId}/checkin`
+      : null,
     30000,
   );
 }
@@ -79,13 +91,15 @@ export function useLobby(matchId: string, tournamentId: string | null) {
     ? `?tournament=${encodeURIComponent(tournamentId)}`
     : "";
   return useResource<LobbyResponse>(
-    `/matches/${encodeURIComponent(matchId)}/lobby${query}`,
+    matchIdPattern.test(matchId) ? `/matches/${matchId}/lobby${query}` : null,
     30000,
   );
 }
 
-export function useAdminDisputes(status: "open" | "resolved") {
-  return useResource<AdminDisputesResponse>(`/admin/disputes?status=${status}`);
+export function useAdminDisputes(status: "open" | "resolved", cursor?: string) {
+  const params = new URLSearchParams({ status });
+  if (cursor) params.set("cursor", cursor);
+  return useResource<AdminDisputesResponse>(`/admin/disputes?${params}`);
 }
 
 export function useClock(serverTime: string | null) {
@@ -104,16 +118,4 @@ export function useClock(serverTime: string | null) {
     return () => window.clearInterval(timer);
   }, []);
   return tick + offset;
-}
-
-export function nextBracketMatch(
-  matchId: string,
-  exists: (id: string) => boolean,
-): { id: string; slot: "a" | "b" } | null {
-  const parsed = /^(.*)~r(\d+)~m(\d+)$/.exec(matchId);
-  if (!parsed) return null;
-  const round = Number(parsed[2]);
-  const index = Number(parsed[3]);
-  const id = `${parsed[1]}~r${round + 1}~m${Math.ceil(index / 2)}`;
-  return exists(id) ? { id, slot: index % 2 === 1 ? "a" : "b" } : null;
 }

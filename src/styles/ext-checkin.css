@@ -1,6 +1,23 @@
-.admin-disputes {
+.admin-disputes,
+.tournament-directory {
   display: grid;
   gap: var(--cgp-space-4);
+}
+
+.event-id,
+.checkin-panel,
+.lobby-panel,
+.tournament-directory,
+.dispute-card {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.checkin-panel .button,
+.lobby-panel .button,
+.tournament-directory .button {
+  max-width: 100%;
+  white-space: normal;
 }
 
 .checkin-panel,
@@ -85,7 +102,8 @@
 
 .checkin-phase.is-closed,
 .lobby-status.is-disputed,
-.checkin-status.is-disqualified_noshow {
+.checkin-status.is-disqualified_noshow,
+.checkin-status.is-disqualified_ineligible {
   border-color: #ff465566;
   background: #ff465514;
   color: var(--cgp-red-bright);
@@ -242,7 +260,8 @@
   box-shadow: inset 3px 0 0 var(--cgp-cyan);
 }
 
-.checkin-row.is-disqualified_noshow {
+.checkin-row.is-disqualified_noshow,
+.checkin-row.is-disqualified_ineligible {
   opacity: 0.6;
 }
 
@@ -643,6 +662,18 @@
 }
 
 @media (max-width: 640px) {
+  .checkin-head,
+  .lobby-head,
+  .checkin-actions {
+    flex-wrap: wrap;
+  }
+
+  .checkin-admin-form,
+  .lobby-admin-form,
+  .lobby-dispute-form form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .lobby-versus {
     grid-template-columns: 1fr;
   }
