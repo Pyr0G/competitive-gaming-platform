@@ -266,7 +266,7 @@ function Profile({
         </section>
       )}
       {team?.status === "approved" && team.moderationStatus !== "suspended" && (
-        <TeamHistory teamId={team.id} />
+        <TeamHistory key={`${team.name}:${team.tag}`} teamId={team.id} />
       )}
       {matches.length > 0 && (
         <section className="home-block">
