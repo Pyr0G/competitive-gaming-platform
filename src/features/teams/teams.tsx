@@ -180,6 +180,11 @@ export function TeamsPage() {
         team.tag.toLowerCase().includes(needle)),
   );
   const total = teams.length + visibleDemo.length;
+  const noMatches = (
+    <p className="muted" role="status">
+      {t("teams.noMatches")}
+    </p>
+  );
   return (
     <div className="page-container section-page teams-page">
       <PageBanner
@@ -287,6 +292,8 @@ export function TeamsPage() {
             {t("teams.create")}
           </button>
         </div>
+      ) : visibleDemo.length === 0 ? (
+        noMatches
       ) : null}
       {shortQuery ? (
         <p className="muted">{t("search.minimum")}</p>
@@ -312,7 +319,7 @@ export function TeamsPage() {
               ))}
             </div>
           ) : (
-            <p className="muted">{t("teams.noMatches")}</p>
+            noMatches
           )}
         </section>
       ) : null}

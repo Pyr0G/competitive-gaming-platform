@@ -44,7 +44,9 @@ export function ProfilePage() {
   } | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
-  const [teams, setTeams] = useState<PlayerTeamsResponse["teams"]>([]);
+  const [membership, setMembership] = useState<
+    (PlayerTeamsResponse & { viewer: typeof account }) | null
+  >(null);
   const demo = useDemoMode();
   const action = useAction();
   useEffect(() => {
@@ -76,10 +78,11 @@ export function ProfilePage() {
       signal: controller.signal,
     })
       .then((result) => {
-        if (!controller.signal.aborted) setTeams(result.teams);
+        if (!controller.signal.aborted)
+          setMembership({ viewer: account, teams: result.teams });
       })
       .catch(() => {
-        if (!controller.signal.aborted) setTeams([]);
+        if (!controller.signal.aborted) setMembership(null);
       });
     return () => controller.abort();
   }, [id, request, account]);
@@ -100,7 +103,8 @@ export function ProfilePage() {
   const blockedByOther =
     conversation?.blockedByOther ?? relationship?.blockedByOther ?? false;
   const isSelf = account?.id === player.id;
-  const team = teams[0];
+  const teams = membership?.viewer === account ? membership.teams : null;
+  const team = teams?.[0];
   const stats = demo ? samplePlayerStats(player.id) : null;
   const rate = stats ? winRatio(stats.wins, stats.losses) : null;
   return (
@@ -114,9 +118,11 @@ export function ProfilePage() {
           </div>
           <div className="player-card-identity">
             <div className="player-card-chips">
-              <span className="game-chip">
-                {team?.game ? gameLabels[team.game] : t("playerCard.noGame")}
-              </span>
+              {teams && (
+                <span className="game-chip">
+                  {team?.game ? gameLabels[team.game] : t("playerCard.noGame")}
+                </span>
+              )}
               {faceit?.level ? (
                 <span className="player-card-chip">
                   {t("playerCard.faceitLevel", { level: faceit.level })}
@@ -141,12 +147,12 @@ export function ProfilePage() {
                   </small>
                 </span>
               </Link>
-            ) : (
+            ) : teams ? (
               <span className="player-card-team is-empty">
                 <Users size={18} aria-hidden="true" />
                 {t("playerCard.noTeam")}
               </span>
-            )}
+            ) : null}
           </div>
           <div className="player-card-actions">
             {isSelf ? (
