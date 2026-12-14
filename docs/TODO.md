@@ -19,6 +19,8 @@ An initial Cloudflare deployment was completed on 2026-11-21 and passed represen
 - `[Brief]` identifies requirements from the original brief. `[CGP]` identifies follow-up work from current CGP scope. `[Proposal]` identifies a suggested addition to review. Tasks beginning with `Decide` leave that product choice open.
 - Source sections identify requirement provenance without adding the source document or its local filesystem location to the repository. Technology choices from that document are outside this roadmap.
 
+See [teams and rosters](TEAMS.md) for the team rules. The team branch covers storage, enforcement and read-only tournament history. Registration and result workflows remain in the tournament and results branches.
+
 ## Task tree
 
 ```text
@@ -48,22 +50,22 @@ CGP/
 |               `-- [x] ID-05 Retain separate ownership records across relinks so future tournament lineups can reference the identity used at registration (TOUR-06).
 |
 |-- Teams, invitations, and rosters/ [Brief sections 4, 11]
-|   `-- [ ] TEAM-01 Decide team name/tag rules, membership limits, and starter/substitute rules; the brief suggests five starters and up to two substitutes.
-|       `-- [ ] TEAM-02 Create persistent teams with immutable IDs, name, tag, and a generated logo; make the founder captain.
-|           |-- [ ] TEAM-03 Add public team pages showing the captain and current roster.
-|           |   |-- [ ] PROF-04 Link current team memberships from public player profiles.
+|   `-- [x] TEAM-01 Keep unique names and tags, one team per game, five starters and up to two substitutes including the captain. See TEAMS.md.
+|       `-- [x] TEAM-02 Create persistent teams with immutable IDs, name, tag, and a generated logo; make the founder captain.
+|           |-- [x] TEAM-03 Add public team pages showing the captain and current roster.
+|           |   |-- [x] PROF-04 Link current team memberships from public player profiles.
 |           |   `-- [x] TEAM-04 Add paginated real-team search by name and tag and connect the Teams category in general search.
-|           |-- [ ] TEAM-05 Enforce captain/member permissions and captain-only team settings on the server.
-|           |   |-- [ ] INV-01 Decide invitation expiry, usage limits, and whether joining requires captain approval.
-|           |   |   `-- [ ] INV-02 Let captains create invitation codes/links, revoke them, and replace them so old invitations stop working.
-|           |   |       `-- [ ] INV-03 Accept invitations safely, with atomic capacity checks and clear expired, revoked, full, and already-member outcomes.
-|           |   |           `-- [ ] ROSTER-01 Manage starters, substitutes, open/closed recruitment, and available roster places.
-|           |   |               |-- [ ] ROSTER-02 Support leaving, removal, and captain transfer without leaving an ownerless team.
-|           |   |               `-- [ ] ROSTER-03 Prevent roster edits, departures, and team closure from bypassing active tournament eligibility rules. (requires: TOUR-06)
-|           |   `-- [ ] TEAM-06 Add team archival/closure rules and retain historical names, participants, and results where needed. (requires: ROSTER-02, TOUR-06)
-|           |-- [ ] TEAM-07 Display team tournament history and confirmed results. (requires: RESULT-02)
-|           |   `-- [ ] PROF-05 Display player participation and tournament history from the recorded lineups, including past teams.
-|           `-- [ ] TEAM-08 Decide whether custom team-logo uploads are needed; if approved, define content, size, privacy, and moderation rules. [Proposal]
+|           |-- [x] TEAM-05 Enforce captain/member permissions and captain-only team settings on the server.
+|           |   |-- [x] INV-01 Issue single-use invitations valid for seven days with immediate admission after confirmation.
+|           |   |   `-- [x] INV-02 Let captains create invitation codes/links, revoke them, and replace them so old invitations stop working.
+|           |   |       `-- [x] INV-03 Accept invitations safely, with atomic capacity checks and clear expired, revoked, full, and already-member outcomes.
+|           |   |           `-- [x] ROSTER-01 Manage starters, substitutes, open/closed recruitment, and available roster places.
+|           |   |               |-- [x] ROSTER-02 Support leaving, removal, and captain transfer without leaving an ownerless team.
+|           |   |               `-- [x] ROSTER-03 Lock roster edits, departures and closure for active stored entries. TOUR-06 will supply the registration workflow.
+|           |   `-- [x] TEAM-06 Archive closed teams, retaining names, participant records and stored results. (requires: ROSTER-02, ROSTER-03)
+|           |-- [x] TEAM-07 Display recorded tournament entries and confirmed results. RESULT-02 will supply result entry and bracket advancement.
+|           |   `-- [x] PROF-05 Display player participation and tournament history from the recorded lineups, including past teams.
+|           `-- [x] TEAM-08 Permit reviewed icon snapshots under the content, size, privacy and moderation rules in TEAMS.md.
 |
 |-- Recruitment listings/ [Brief section 5]
 |   `-- [ ] LFG-01 Decide listing fields, visibility, expiry, renewal limits, and edit/close rules; the brief suggests seven-day expiry.

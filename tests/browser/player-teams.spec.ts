@@ -70,7 +70,8 @@ test("only shows a player's team and game after a successful membership lookup",
   await expect(
     card.getByRole("heading", { name: account.username }),
   ).toBeVisible();
-  await expect(details).toHaveCount(0);
+  await expect(card.getByText("No visible team")).toBeVisible();
+  await expect(card.getByRole("link", { name: /Card Lineup/ })).toHaveCount(0);
 });
 
 test("reports empty team searches and game filters with demo mode disabled", async ({

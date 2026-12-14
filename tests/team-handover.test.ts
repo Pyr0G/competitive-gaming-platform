@@ -8,11 +8,11 @@ import type {
 } from "../shared/contracts";
 import { legacyPlayer, login, register, request, type Client } from "./client";
 
-async function createTeam(captain: Client, tag: string) {
+async function createTeam(captain: Client, tag: string, game = "cs2") {
   const response = await request(
     "/teams",
     "POST",
-    { name: `Team ${tag}`, tag },
+    { name: `Team ${tag}`, tag, game },
     captain,
   );
   expect(response.status).toBe(201);
@@ -75,6 +75,7 @@ it("requires a current offer to an active member and preserves the roster on acc
   expect((await offerTo(id, captain, member)).status).toBe(200);
   expect(await offers(reader)).toEqual([]);
   const [first] = await offers(member);
+  expect(first).toMatchObject({ teamName: null, game: "cs2" });
   expect((await decide(first.id, reader)).status).toBe(409);
   expect((await offerTo(id, captain, member)).status).toBe(200);
   const [second] = await offers(member);
@@ -168,8 +169,11 @@ it("disbands solo teams, freezes shared teams and requires a moderator offer acc
     .bind(admin.account.id)
     .run();
   const solo = await createTeam(captain, "SOLO");
+  await env.DB.prepare("UPDATE teams SET game = NULL WHERE id = ?")
+    .bind(solo)
+    .run();
   const shared = await createTeam(captain, "SHRD");
-  const suspended = await createTeam(captain, "SUSP");
+  const suspended = await createTeam(captain, "SUSP", "valorant");
   for (const id of [shared, suspended]) await addMember(id, member);
   await env.DB.prepare("UPDATE teams SET status = 'approved'").run();
   await env.DB.prepare(
@@ -184,8 +188,10 @@ it("disbands solo teams, freezes shared teams and requires a moderator offer acc
   expect(await offers(member)).toEqual([]);
   expect((await decide(original.id, member)).status).toBe(409);
   expect(
-    (await request(`/teams/${solo}`, "GET", undefined, admin)).status,
-  ).toBe(404);
+    await (await request(`/teams/${solo}`, "GET", undefined, admin)).json(),
+  ).toMatchObject({
+    team: { archivedAt: expect.any(String), members: [], captainId: null },
+  });
   const viewer = await register("HandoverViewer");
   for (const actor of [member, viewer, admin]) {
     expect(

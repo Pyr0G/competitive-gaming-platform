@@ -118,7 +118,7 @@ it("requires the captain reviewed by the moderator to still own the pending team
   await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
     .bind(admin.account.id)
     .run();
-  const submission = { name: "Handover Review", tag: "HREV" };
+  const submission = { name: "Handover Review", tag: "HREV", game: "cs2" };
   const created = await request("/teams", "POST", submission, captain);
   const { team } = await created.json<{ team: TeamSummary }>();
   const pending = async () => {
@@ -199,7 +199,7 @@ it("hides suspended teams from ordinary viewers and restores approved teams when
   await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
     .bind(admin.account.id)
     .run();
-  const submission = { name: "Visibility Squad", tag: "VIS" };
+  const submission = { name: "Visibility Squad", tag: "VIS", game: "cs2" };
   const created = await request("/teams", "POST", submission, captain);
   expect(created.status).toBe(201);
   const { team } = (await created.json()) as { team: TeamSummary };
@@ -270,8 +270,8 @@ it("records only committed decisions and pages through names and tags as reviewe
   await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
     .bind(admin.account.id)
     .run();
-  const first = { name: "Original Team", tag: "OLD" };
-  const edited = { name: "Revised Team", tag: "NEW" };
+  const first = { name: "Original Team", tag: "OLD", game: "cs2" };
+  const edited = { name: "Revised Team", tag: "NEW", game: "cs2" };
   const created = await request("/teams", "POST", first, captain);
   expect(created.status).toBe(201);
   const { team } = (await created.json()) as { team: TeamSummary };
@@ -319,7 +319,7 @@ it("records only committed decisions and pages through names and tags as reviewe
   expect(actions[0]).toMatchObject({
     actorUsername: admin.account.username,
     action: "approve_team",
-    team: { id: team.id, ...edited },
+    team: { id: team.id, name: edited.name, tag: edited.tag },
     targetUsername: null,
     reason: null,
     createdAt: expect.stringMatching(/^\d{4}-.*Z$/),
@@ -327,7 +327,7 @@ it("records only committed decisions and pages through names and tags as reviewe
   expect(actions[1]).toMatchObject({
     actorUsername: admin.account.username,
     action: "reject_team",
-    team: { id: team.id, ...first },
+    team: { id: team.id, name: first.name, tag: first.tag },
     targetUsername: null,
     reason: null,
     createdAt: expect.stringMatching(/^\d{4}-.*Z$/),

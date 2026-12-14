@@ -6,7 +6,7 @@ This guide covers local CGP moderation. Timed restrictions and administrator con
 
 - Administrators open `/admin/moderation` from the administration page.
 - Administrators can search teams and filter by status (active, under review or suspended).
-- An administrator can edit a team name or tag, change its status, send an official alert to the captain and delete the team immediately. Official alerts require a current captain.
+- An administrator can edit a team name or tag, change its status, send an official alert to the captain and close a team when no active tournament locks its roster. Official alerts require a current captain.
 - The moderation log records each team change with its reason or alert message.
 - Captains see the alert and its response deadline in a banner. The name, crest and roster templates ask them to review their team profile and acknowledge the notice.
 - The ban overview lists banned accounts. Bans and unbans still happen in the users tab of `/admin`.
@@ -46,7 +46,7 @@ All administrator routes require a session of an administrator. Write routes als
 | `GET /api/admin/teams`                  | administrator | Search teams (`q`, `status`, `cursor`) |
 | `POST /api/admin/teams/:id/status`      | administrator | Set `active`, `review` or `suspended`  |
 | `PATCH /api/admin/teams/:id`            | administrator | Change name or tag                     |
-| `POST /api/admin/teams/:id/delete`      | administrator | Delete the team immediately            |
+| `POST /api/admin/teams/:id/delete`      | administrator | Close a team and hide its archive     |
 | `POST /api/admin/teams/:id/alerts`      | administrator | Send an official alert                 |
 | `GET /api/admin/teams/:id/alerts`       | administrator | Page through a team's alert history    |
 | `GET /api/admin/moderation/log`         | administrator | Moderation log                         |
@@ -57,7 +57,7 @@ All administrator routes require a session of an administrator. Write routes als
 | `POST /api/team-alerts/:id/acknowledge` | captain       | Confirm an alert once                  |
 | `GET /api/teams/:id/moderation`         | signed in     | Status of a team the caller can view   |
 
-Signed-in players can find and open approved teams that are active or under review. Suspension hides a team from general search and from other players' directory and profile views. Captains retain access to their own teams, and administrators can open any team from the moderation center. Restoring a team keeps its original approval status.
+Anyone can open an approved team that is active or under review. Search and directory access require sign-in. Suspension hides a team from general search and from other players' directory and profile views. Captains retain access to their own teams, and administrators can open any team from the moderation center. Restoring a team keeps its original approval status. Suspension invalidates current invitations. The captain can still correct a rejected submission during suspension. Check the [icon policy](TEAMS.md#icon-policy) when reviewing a submission. Tournament locks block deletion until all active entries end.
 
 Each team in `GET /api/admin/teams` includes its `status`, `statusRevision` and `suspendedUntil`. To change a status, send the values reviewed as `expectedStatus` and `expectedRevision`, along with the requested `status` and a `reason`. The revision starts at zero and advances with every recorded status decision. Automatic expiry changes the effective status and keeps the last revision. If either value has changed, the Worker returns HTTP 409. Review the current team before retrying.
 

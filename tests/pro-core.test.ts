@@ -124,7 +124,7 @@ describe("admin overview", () => {
 });
 
 describe("player card teams", () => {
-  it("lists visible teams for signed-in viewers", async () => {
+  it("lists approved memberships publicly while restricting pending submissions", async () => {
     const captain = await register("CardCaptain");
     const viewer = await register("CardViewer");
     const staff = await admin("CardAdmin");
@@ -136,7 +136,10 @@ describe("player card teams", () => {
     );
     const team = ((await created.json()) as { team: TeamSummary }).team;
     const path = `/players/${captain.account.id}/teams`;
-    expect((await request(path)).status).toBe(401);
+    expect(await (await request(path)).json()).toEqual({
+      teams: [],
+      nextCursor: null,
+    });
 
     const hidden = await request(path, "GET", undefined, viewer);
     expect(((await hidden.json()) as PlayerTeamsResponse).teams).toEqual([]);
@@ -154,9 +157,9 @@ describe("player card teams", () => {
       staff,
     );
     const visible = await request(path, "GET", undefined, viewer);
-    expect(((await visible.json()) as PlayerTeamsResponse).teams).toHaveLength(
-      1,
-    );
+    const result = await visible.json<PlayerTeamsResponse>();
+    expect(result.teams).toHaveLength(1);
+    expect(await (await request(path)).json()).toEqual(result);
   });
 });
 
