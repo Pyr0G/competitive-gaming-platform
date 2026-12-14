@@ -147,6 +147,12 @@ Verify guest visibility, hidden submissions, invitation expiry, roster locks, er
 
 Once the new data is in use, avoid rolling back to a version that ignores membership limits, invitation revocation, tournament locks or erasure of archived identities. Keep traffic paused while repairing an incompatible release. Local validation does not establish hosted behavior.
 
+## Releasing linked game accounts
+
+Hosted verification is pending. For an authorized release, apply `0040_player_game_accounts.sql` after 0039 and before publishing the matching Worker and assets. Check that the migration history includes timed sanctions at 0034. If a development database already contains the earlier game account draft, reconcile its schema and migration history before applying 0040.
+
+Check [provider modes and verification](GAME_ACCOUNTS.md#verification), session revocation and public badges with isolated accounts. Keep provider credentials in Worker secrets. Confirm that sandbox links retain their sample labels when live credentials become available and that disconnecting FACEIT removes its live verification.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

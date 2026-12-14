@@ -1,4 +1,322 @@
-.game-accounts-slot {
+.game-accounts {
+  display: grid;
+  gap: var(--cgp-space-4);
+}
+
+.game-account-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  gap: var(--cgp-space-4);
+}
+
+.game-account-card {
+  --provider: var(--cgp-cyan);
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: var(--cgp-space-4);
+  min-height: 220px;
+  padding: var(--cgp-space-5);
+  overflow: hidden;
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-lg);
+  background:
+    radial-gradient(
+      circle at 100% 0,
+      color-mix(in srgb, var(--provider) 18%, transparent),
+      transparent 55%
+    ),
+    var(--cgp-gradient-panel);
+  box-shadow: var(--cgp-shadow-1);
+  transition:
+    border-color var(--cgp-fast) var(--cgp-ease),
+    transform var(--cgp-fast) var(--cgp-ease);
+}
+
+.game-account-card::before {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: linear-gradient(90deg, var(--provider), transparent);
+  content: "";
+}
+
+.game-account-card:hover {
+  border-color: color-mix(in srgb, var(--provider) 45%, var(--cgp-line));
+  transform: translateY(-2px);
+}
+
+.game-account-card.is-faceit {
+  --provider: #ff5500;
+}
+
+.game-account-card.is-steam {
+  --provider: #66c0f4;
+}
+
+.game-account-card.is-riot {
+  --provider: var(--cgp-red);
+}
+
+.game-account-card.is-loading {
+  background: linear-gradient(
+    100deg,
+    var(--cgp-ink-2) 30%,
+    var(--cgp-ink-3) 50%,
+    var(--cgp-ink-2) 70%
+  );
+  background-size: 300% 100%;
+  animation: game-account-shimmer 1.4s linear infinite;
+}
+
+@keyframes game-account-shimmer {
+  to {
+    background-position: -150% 0;
+  }
+}
+
+.game-account-card header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cgp-space-3);
+}
+
+.game-account-card h3 {
+  margin: 0;
+  font-size: var(--cgp-text-lg);
+}
+
+.game-account-card header small {
+  color: var(--cgp-text-mute);
+  font-size: var(--cgp-text-xs);
+  letter-spacing: var(--cgp-track-wide);
+  text-transform: uppercase;
+}
+
+.game-account-mark {
+  display: grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid color-mix(in srgb, var(--provider) 60%, transparent);
+  border-radius: var(--cgp-radius-md);
+  background: color-mix(in srgb, var(--provider) 16%, var(--cgp-ink-1));
+  color: var(--provider);
+  font-weight: 800;
+  letter-spacing: var(--cgp-track-tight);
+}
+
+.game-account-mode {
+  margin-inline-start: auto;
+  padding: 3px 9px;
+  border: 1px solid var(--cgp-line-strong);
+  border-radius: var(--cgp-radius-pill);
+  color: var(--cgp-text-soft);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+  letter-spacing: var(--cgp-track-wide);
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.game-account-mode.is-live {
+  border-color: #2ee59d66;
+  color: var(--cgp-green);
+}
+
+.game-account-mode.is-sandbox {
+  border-color: #ffb02066;
+  color: var(--cgp-amber);
+}
+
+.game-account-linked,
+.game-account-form {
   display: grid;
   gap: var(--cgp-space-3);
+}
+
+.game-account-identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--cgp-space-2) var(--cgp-space-3);
+}
+
+.game-account-identity strong {
+  font-size: var(--cgp-text-lg);
+  overflow-wrap: anywhere;
+}
+
+.game-account-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: var(--cgp-radius-pill);
+  font-size: var(--cgp-text-xs);
+  font-weight: 700;
+}
+
+.game-account-status.is-verified {
+  border: 1px solid #2ee59d66;
+  background: #2ee59d14;
+  color: var(--cgp-green);
+}
+
+.game-account-status.is-pending {
+  border: 1px solid #ffb02066;
+  background: #ffb02012;
+  color: var(--cgp-amber);
+}
+
+.game-account-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(80px, 1fr));
+  gap: var(--cgp-space-2);
+  margin: 0;
+}
+
+.game-account-stats div {
+  padding: var(--cgp-space-2) var(--cgp-space-3);
+  border: 1px solid var(--cgp-line-soft);
+  border-radius: var(--cgp-radius-sm);
+  background: var(--cgp-ink-1);
+}
+
+.game-account-stats dt {
+  color: var(--cgp-text-mute);
+  font-size: var(--cgp-text-xs);
+  letter-spacing: var(--cgp-track-wide);
+  text-transform: uppercase;
+}
+
+.game-account-stats dd {
+  margin: 2px 0 0;
+  color: var(--provider);
+  font-size: var(--cgp-text-lg);
+  font-weight: 800;
+}
+
+.game-account-synced {
+  margin: 0;
+  font-size: var(--cgp-text-sm);
+}
+
+.game-account-help {
+  margin: 0;
+  padding: var(--cgp-space-3);
+  border-inline-start: 3px solid var(--provider);
+  border-radius: var(--cgp-radius-sm);
+  background: var(--cgp-ink-1);
+  color: var(--cgp-text-soft);
+  font-size: var(--cgp-text-sm);
+}
+
+.game-account-form button {
+  justify-self: start;
+}
+
+.game-account-linked .button-row {
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  gap: var(--cgp-space-2);
+}
+
+.game-account-badges {
+  display: contents;
+  list-style: none;
+}
+
+.game-account-badge {
+  --provider: var(--cgp-green);
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--provider) 45%, transparent);
+  border-radius: var(--cgp-radius-pill);
+  background: color-mix(in srgb, var(--provider) 10%, transparent);
+  color: var(--cgp-text);
+  font-size: var(--cgp-text-sm);
+  font-weight: 600;
+}
+
+.game-account-badge svg {
+  color: var(--cgp-green);
+}
+
+.game-account-badge.is-faceit {
+  --provider: #ff5500;
+}
+
+.game-account-badge.is-steam {
+  --provider: #66c0f4;
+}
+
+.game-account-badge.is-riot {
+  --provider: var(--cgp-red);
+}
+
+.game-account-badge-provider {
+  color: var(--provider);
+  font-weight: 800;
+}
+
+.game-account-badge-metric {
+  color: var(--cgp-text-soft);
+}
+
+.game-account-badge-sandbox {
+  padding: 0 6px;
+  border-radius: var(--cgp-radius-pill);
+  background: #ffb0201f;
+  color: var(--cgp-amber);
+  font-size: var(--cgp-text-xs);
+  text-transform: uppercase;
+}
+
+.listing-autofill {
+  display: flex;
+  align-items: center;
+  gap: var(--cgp-space-2);
+  margin: 0;
+  color: var(--cgp-green);
+  font-size: var(--cgp-text-sm);
+}
+
+.verified-filter {
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  align-self: end;
+  gap: var(--cgp-space-2);
+  min-height: 40px;
+  padding: 0 var(--cgp-space-3);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-pill);
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.verified-filter:has(input:checked) {
+  border-color: #2ee59d66;
+  background: #2ee59d14;
+  color: var(--cgp-green);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .game-account-card,
+  .game-account-card.is-loading {
+    animation: none;
+    transition: none;
+  }
+
+  .game-account-card:hover {
+    transform: none;
+  }
 }

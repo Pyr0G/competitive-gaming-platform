@@ -33,6 +33,10 @@ test("filters, ranks and saves listings in the admin recruitment preview", async
   const awp = "AWPer free agent";
   const entry = "Northline needs entry";
   await expect(titles).toHaveText([support, awp, entry]);
+  const verified = filters.getByLabel("Verified accounts only");
+  await verified.check();
+  await expect(titles).toHaveText([support, awp]);
+  await verified.uncheck();
   await role.selectOption("awp");
   await expect(titles).toHaveText([awp]);
   await level.selectOption("8-10");
