@@ -18,7 +18,7 @@ import {
   purgeIntegrationCache,
   seededRandom,
 } from "../worker/integrations";
-import { register, request, type Client } from "./client";
+import { legacyPlayer, register, request, type Client } from "./client";
 import worker from "../worker/index";
 
 async function admin(username: string) {
@@ -44,18 +44,15 @@ describe("post tags and covers", () => {
   it("preserves existing posts when upgrading from migration 0031", async () => {
     await reset();
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 31));
-    const author = await admin("ExistingAuthor");
+    const authorId = await legacyPlayer("ExistingAuthor");
+    await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
+      .bind(authorId)
+      .run();
     const id = crypto.randomUUID();
     await env.DB.prepare(
       "INSERT INTO posts (id, author_id, title, body, banner_url) VALUES (?, ?, ?, ?, ?)",
     )
-      .bind(
-        id,
-        author.account.id,
-        "Existing",
-        "News",
-        "https://example.com/banner",
-      )
+      .bind(id, authorId, "Existing", "News", "https://example.com/banner")
       .run();
     await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(31));
     const response = await request(`/posts/${id}`);

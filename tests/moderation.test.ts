@@ -174,6 +174,164 @@ describe("team moderation access", () => {
 });
 
 describe("team status", () => {
+  it("only lets current administrators set supported suspension durations", async () => {
+    const staff = await admin("SuspensionModerator");
+    const captain = await register("SuspensionCaptain");
+    const team = await createTeam(captain, "Suspension Squad", "SSQ");
+    const path = `/admin/teams/${team.id}/status`;
+    const decision = {
+      expectedStatus: "active",
+      expectedRevision: 0,
+      status: "suspended",
+      durationHours: 24,
+      reason: "Synthetic suspension",
+    };
+    expect((await request(path, "POST", decision, captain)).status).toBe(403);
+    for (const invalid of [
+      { durationHours: 0 },
+      { durationHours: 2 },
+      { durationHours: "24" },
+      { durationHours: null },
+      { status: "review" },
+      { status: "active" },
+    ]) {
+      expect(
+        (await request(path, "POST", { ...decision, ...invalid }, staff))
+          .status,
+      ).toBe(400);
+    }
+    const revoked = await postAfterSessionChange(
+      path,
+      staff,
+      decision,
+      env.DB.prepare("UPDATE users SET is_admin = 0 WHERE id = ?").bind(
+        staff.account.id,
+      ),
+    );
+    expect(revoked.status).toBe(403);
+    expect(
+      await env.DB.prepare("SELECT team_id FROM team_moderation").first(),
+    ).toBeNull();
+    expect(
+      await env.DB.prepare("SELECT id FROM moderation_log").first(),
+    ).toBeNull();
+  });
+
+  it("ends a timed suspension without a cleanup job and rejects stale decisions", async () => {
+    const staff = await admin("TimedModerator");
+    const captain = await register("TimedCaptain");
+    const viewer = await register("TimedViewer");
+    const team = await createTeam(captain, "Timed Squad", "TIM");
+    await approveTeam(staff, team);
+    const read = async <T = unknown>(path: string, client = staff) => {
+      const response = await request(path, "GET", undefined, client);
+      expect(response.status).toBe(200);
+      return response.json<T>();
+    };
+    const log = async () =>
+      (await read<ModerationLogResponse>("/admin/moderation/log")).entries;
+    const decide = async (
+      reviewed: ModeratedTeam,
+      status: ModeratedTeam["status"],
+      durationHours?: number,
+    ) => {
+      const response = await request(
+        `/admin/teams/${team.id}/status`,
+        "POST",
+        {
+          expectedStatus: reviewed.status,
+          expectedRevision: reviewed.statusRevision,
+          status,
+          durationHours,
+          reason: "Synthetic decision",
+        },
+        staff,
+      );
+      return response.status;
+    };
+    const [original] = await listTeams(staff);
+    expect(await decide(original, "suspended", 1)).toBe(200);
+    const [suspended] = await listTeams(staff, "?status=suspended");
+    const [entry] = await log();
+    expect(entry).toMatchObject({
+      id: suspended.statusRevision,
+      action: "suspend",
+      expiresAt: suspended.suspendedUntil,
+    });
+    expect(Date.parse(entry.expiresAt!) - Date.parse(entry.createdAt)).toBe(
+      3600000,
+    );
+    expect(await read("/admin/overview")).toMatchObject({
+      activeTeams: 0,
+      restrictedTeams: 1,
+    });
+    const profile = `/teams/${team.id}`;
+    expect((await request(profile, "GET", undefined, viewer)).status).toBe(404);
+    expect(await read(profile)).toMatchObject({
+      team: {
+        adminModeration: suspended,
+        suspendedUntil: suspended.suspendedUntil,
+      },
+    });
+    const captainView = await read(profile, captain);
+    expect(captainView).toMatchObject({
+      team: { suspendedUntil: suspended.suspendedUntil },
+    });
+    expect(captainView).not.toHaveProperty("team.adminModeration");
+    const memberships = `/players/${captain.account.id}/teams`;
+    const directories = ["/search?q=timed", "/teams?q=timed", memberships];
+    for (const path of directories) {
+      expect(await read(path, viewer)).toMatchObject({
+        teams: [],
+      });
+    }
+    await env.DB.prepare(
+      `UPDATE team_moderation SET updated_at = '2020-01-01T00:00:00.000Z',
+         suspended_until = '2020-01-01T01:00:00.000Z' WHERE team_id = ?`,
+    )
+      .bind(team.id)
+      .run();
+    expect(await listTeams(staff, "?status=suspended")).toEqual([]);
+    const [active] = await listTeams(staff, "?status=active");
+    expect(active).toMatchObject({
+      status: "active",
+      statusRevision: suspended.statusRevision,
+      statusReason: null,
+      suspendedUntil: null,
+    });
+    expect(await read("/admin/overview")).toMatchObject({
+      activeTeams: 1,
+      restrictedTeams: 0,
+    });
+    expect(await read(profile, viewer)).toMatchObject({
+      team: { moderationStatus: "active" },
+    });
+    expect(await read(profile, captain)).not.toHaveProperty(
+      "team.suspendedUntil",
+    );
+    expect(await read(`${profile}/moderation`, viewer)).toEqual({
+      status: "active",
+    });
+    for (const path of directories) {
+      expect(await read(path, viewer)).toMatchObject({
+        teams: [{ id: team.id }],
+      });
+    }
+    expect(await decide(suspended, "active")).toBe(409);
+    expect(await decide(suspended, "review")).toBe(409);
+    expect(await decide(active, "active")).toBe(409);
+    expect(await decide(original, "suspended", 24)).toBe(409);
+    expect(await decide(active, "suspended")).toBe(200);
+    const [indefinite] = await listTeams(staff, "?status=suspended");
+    expect(indefinite.statusRevision).toBeGreaterThan(suspended.statusRevision);
+    expect(indefinite.suspendedUntil).toBeNull();
+    expect((await request(profile, "GET", undefined, viewer)).status).toBe(404);
+    expect(await log()).toMatchObject([
+      { action: "suspend", expiresAt: null },
+      entry,
+    ]);
+  });
+
   it("marks a team under review, suspends it and restores it with an audit trail", async () => {
     const staff = await admin("StaffTwo");
     const captain = await register("CaptainThree");
