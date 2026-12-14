@@ -18,7 +18,7 @@ export interface LineupHistory {
   name: string;
   game: Game;
   createdAt: string;
-  bestOf: 1 | 3 | null;
+  bestOf: 1 | 3 | 5 | null;
   team: LineupTeam;
   opponent: LineupTeam | null;
   lineup: LineupPlayer[];
