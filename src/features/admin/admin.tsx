@@ -245,18 +245,15 @@ export function AdminPage() {
     const durationHours = getDurationHours(event.currentTarget);
     void action.run(async () => {
       if (moderation?.user) {
-        const { id, bannedAt, bannedUntil } = moderation.user;
-        const payload = bannedAt
-          ? {
-              reason,
-              expectedBannedAt: bannedAt,
-              expectedBannedUntil: bannedUntil,
-            }
-          : { reason, durationHours };
+        const { id, bannedAt, banRevision } = moderation.user;
         try {
           await request(
             `/admin/users/${id}/${bannedAt ? "unban" : "ban"}`,
-            json("POST", payload),
+            json("POST", {
+              reason,
+              expectedRevision: banRevision,
+              durationHours,
+            }),
           );
         } catch (failure) {
           if (failure instanceof RequestError && failure.status === 409) {

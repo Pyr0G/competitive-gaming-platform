@@ -64,6 +64,41 @@ test("shows a timed ban in both admin views and preserves its deadline after unb
   ).toHaveAttribute("datetime", expiresAt!);
 });
 
+test("refreshes a stale ban dialog after another tab grants an appeal", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const name = "AppealPlayer";
+  const player = await registerUsingApi(request, baseURL!, name, password);
+  expect(player.status()).toBe(201);
+  await page.goto("/admin");
+  await page.getByLabel("Search users").fill(name);
+  const row = page.getByRole("row").filter({ hasText: name });
+  const ban = { name: "Ban user", exact: true };
+  await row.getByRole("button", ban).click();
+  const stale = page.getByRole("dialog");
+  await stale.getByLabel("Moderation reason").fill("Older decision");
+  const other = await page.context().newPage();
+  await other.goto("/admin");
+  await other.getByLabel("Search users").fill(name);
+  const updated = other.getByRole("row").filter({ hasText: name });
+  for (const action of ["Ban user", "Unban user"]) {
+    const button = { name: action, exact: true };
+    await updated.getByRole("button", button).click();
+    const dialog = other.getByRole("dialog");
+    await dialog.getByLabel("Moderation reason").fill("Newer decision");
+    await dialog.getByRole("button", button).click();
+    await expect(dialog).toHaveCount(0);
+  }
+  await other.close();
+  await stale.getByRole("button", ban).click();
+  await expect(stale.getByRole("alert")).toContainText("The ban changed");
+  await expect(stale.getByRole("button", ban)).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("button", ban)).toBeVisible();
+});
+
 test("sets a timed team suspension, restores early and retains the original deadline", async ({
   page,
   request,
