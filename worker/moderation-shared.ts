@@ -20,6 +20,7 @@ export interface ModeratedTeamRow {
   status: TeamStatus;
   status_revision: number;
   status_reason: string | null;
+  suspended_until: string | null;
   open_alerts: number;
 }
 
@@ -75,6 +76,9 @@ export const statusRevisionSql = `COALESCE((
   ORDER BY id DESC LIMIT 1
 ), 0)`;
 
+export const openAlertsSql = `(SELECT COUNT(*) FROM team_alerts
+  WHERE team_alerts.team_id = teams.id AND team_alerts.acknowledged_at IS NULL)`;
+
 export const moderatedTeamSql = `SELECT teams.id, teams.name, teams.tag,
   captain.id AS captain_id, captain.username AS captain_username,
   (SELECT COUNT(*) FROM team_members WHERE team_members.team_id = teams.id) AS member_count,
@@ -82,11 +86,11 @@ export const moderatedTeamSql = `SELECT teams.id, teams.name, teams.tag,
   COALESCE(team_moderation.status, 'active') AS status,
   ${statusRevisionSql} AS status_revision,
   team_moderation.reason AS status_reason,
-  (SELECT COUNT(*) FROM team_alerts
-    WHERE team_alerts.team_id = teams.id AND team_alerts.acknowledged_at IS NULL) AS open_alerts
+  team_moderation.suspended_until,
+  ${openAlertsSql} AS open_alerts
   FROM teams
   LEFT JOIN users AS captain ON captain.id = teams.captain_id
-  LEFT JOIN team_moderation ON team_moderation.team_id = teams.id`;
+  LEFT JOIN current_team_moderation AS team_moderation ON team_moderation.team_id = teams.id`;
 
 export const alertSql = `SELECT team_alerts.id, team_alerts.team_id, teams.name AS team_name,
   team_alerts.template, team_alerts.message, team_alerts.deadline_at,
@@ -118,6 +122,7 @@ export function toModeratedTeam(row: ModeratedTeamRow): ModeratedTeam {
     status: row.status,
     statusRevision: row.status_revision,
     statusReason: row.status_reason,
+    suspendedUntil: row.suspended_until,
     openAlerts: row.open_alerts,
   };
 }
@@ -142,9 +147,10 @@ export function logTeamAction(
   action: ModerationActionName,
   reason: string,
   timestamp: string,
+  expiresAt: string | null = null,
 ) {
   return c.env.DB.prepare(
-    `INSERT INTO moderation_log (actor_id, team_id, team_name, action, reason, created_at)
-     SELECT ?1, teams.id, teams.name, ?2, ?3, ?4 FROM teams WHERE teams.id = ?5 AND changes() > 0`,
-  ).bind(c.get("account").id, action, reason, timestamp, teamId);
+    `INSERT INTO moderation_log (actor_id, team_id, team_name, action, reason, created_at, expires_at)
+     SELECT ?1, teams.id, teams.name, ?2, ?3, ?4, ?5 FROM teams WHERE teams.id = ?6 AND changes() > 0`,
+  ).bind(c.get("account").id, action, reason, timestamp, expiresAt, teamId);
 }

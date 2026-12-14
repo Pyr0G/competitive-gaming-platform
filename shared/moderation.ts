@@ -11,6 +11,7 @@ export const alertTemplates = [
 export type AlertTemplate = (typeof alertTemplates)[number];
 
 export const alertDeadlineHours = [24, 48, 72, 168] as const;
+export const sanctionHours = [1, 24, 168, 720] as const;
 
 export const moderationActions = [
   "edit",
@@ -23,18 +24,22 @@ export const moderationActions = [
 ] as const;
 export type ModerationActionName = (typeof moderationActions)[number];
 
-export interface ModeratedTeam {
+export interface TeamActionTarget {
   id: string;
   name: string;
   tag: string;
+  status: TeamStatus;
+  statusRevision: number;
+  suspendedUntil: string | null;
+  openAlerts: number;
+}
+
+export interface ModeratedTeam extends TeamActionTarget {
   captainId: string | null;
   captainUsername: string | null;
   memberCount: number;
   createdAt: string;
-  status: TeamStatus;
-  statusRevision: number;
   statusReason: string | null;
-  openAlerts: number;
 }
 
 export interface TeamAlertRecord {
@@ -63,6 +68,7 @@ export interface ModerationLogEntry {
     outcome: "pending" | "accepted" | "declined" | "cancelled";
   };
   reason: string;
+  expiresAt: string | null;
   createdAt: string;
 }
 
@@ -70,6 +76,7 @@ export interface BannedUser {
   id: string;
   username: string;
   bannedAt: string;
+  bannedUntil: string | null;
   banReason: string | null;
 }
 

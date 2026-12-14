@@ -76,7 +76,7 @@ teamHandoverRouter.post(
           `INSERT INTO team_handover_offers(team_id, nominee_id, offered_by, offer_id)
      SELECT teams.id, nominee.id, ?1, ?2 FROM teams
      JOIN team_members ON team_members.team_id = teams.id AND team_members.role = 'member'
-     JOIN users nominee ON nominee.id = team_members.user_id AND nominee.banned_at IS NULL AND nominee.deleted_at IS NULL
+     JOIN unbanned_users nominee ON nominee.id = team_members.user_id
      WHERE teams.id = ?3 AND nominee.id = ?4
        AND (teams.captain_id IS NOT NULL OR ?5 IS NOT NULL)
        AND (?6 = 0 OR (SELECT offer_id FROM team_handover_offers WHERE team_id = teams.id) IS ?7)
@@ -137,7 +137,7 @@ teamHandoverRouter.get("/me/team-handovers", requireAuth, async (c) => {
   const { results } = await c.env.DB.prepare(
     `SELECT offers.offer_id AS id, teams.id AS teamId, teams.name AS teamName FROM team_handover_offers offers
      JOIN teams ON teams.id = offers.team_id
-     JOIN users actor ON actor.id = offers.offered_by AND actor.banned_at IS NULL AND actor.deleted_at IS NULL
+     JOIN unbanned_users actor ON actor.id = offers.offered_by
      WHERE offers.nominee_id = ? AND offers.team_id > ? AND ${eligibleOffer}
      ORDER BY offers.team_id LIMIT ${pageSize + 1}`,
   )
@@ -177,7 +177,7 @@ teamHandoverRouter.post(
     }
     const sql = `UPDATE teams SET captain_id = ?1 WHERE id IN (
        SELECT offers.team_id FROM team_handover_offers offers
-       JOIN users actor ON actor.id = offers.offered_by AND actor.banned_at IS NULL AND actor.deleted_at IS NULL
+       JOIN unbanned_users actor ON actor.id = offers.offered_by
        JOIN team_members ON team_members.team_id = offers.team_id AND team_members.user_id = ?1 AND team_members.role = 'member'
        WHERE offers.nominee_id = ?1 AND offers.offer_id = ?2
          AND ${eligibleOffer}

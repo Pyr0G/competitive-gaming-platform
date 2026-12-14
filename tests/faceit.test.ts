@@ -6,6 +6,7 @@ import {
 } from "cloudflare:test";
 import { createHash } from "node:crypto";
 import app from "../worker/index";
+import { purgeExpiredPrivacyData } from "../worker/privacy-retention";
 import type { AuthResponse, PlayerResponse } from "../shared/contracts";
 import { login, origin, password, register, type Client } from "./client";
 
@@ -189,6 +190,98 @@ async function currentLinkId(client: Client) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("FACEIT account linking", () => {
+  it("applies the original timed sanction and independent cooldown after erasure", async () => {
+    const mock = provider();
+    const owner = await register("TimedOwner");
+    const replacement = await register("NextOwner");
+    expect(await mock.link(owner)).toBe("linked");
+    const until = new Date(Date.now() + 30 * 86400000).toISOString();
+    await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE users SET banned_at = ?, banned_until = ? WHERE id = ?",
+      ).bind(yesterday(), until, owner.account.id),
+      env.DB.prepare(
+        "UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+      ).bind(owner.account.id),
+    ]);
+    const reservation = () =>
+      env.DB.prepare(
+        "SELECT sanction_user_id, sanction_until FROM faceit_privacy_reservations WHERE player_id = ?",
+      )
+        .bind(playerId)
+        .first();
+    expect(await reservation()).toEqual({
+      sanction_user_id: owner.account.id,
+      sanction_until: until,
+    });
+    await env.DB.prepare(
+      "UPDATE faceit_privacy_reservations SET expires_at = ? WHERE player_id = ?",
+    )
+      .bind(yesterday(), playerId)
+      .run();
+    expect(await mock.link(replacement)).toBe("conflict");
+    await env.DB.prepare(
+      "UPDATE faceit_privacy_reservations SET sanction_until = ?, expires_at = ? WHERE player_id = ?",
+    )
+      .bind(yesterday(), until, playerId)
+      .run();
+    expect(await mock.link(replacement)).toBe("conflict");
+    await env.DB.prepare(
+      "UPDATE faceit_privacy_reservations SET expires_at = ? WHERE player_id = ?",
+    )
+      .bind(yesterday(), playerId)
+      .run();
+    expect(await mock.link(replacement)).toBe("linked");
+    await purgeExpiredPrivacyData(env.DB);
+    expect(await reservation()).toBeNull();
+  });
+
+  it.each(["before", "after"])(
+    "keeps the transfer cooldown when a timed ban expires %s account erasure",
+    async (when) => {
+      const mock = provider();
+      const owner = await register("CooldownOwner");
+      const replacement = await register("CooldownNext");
+      expect(await mock.link(owner)).toBe("linked");
+      const hour = 3600000;
+      const erasedAt = Date.now() - 2 * hour;
+      const until = erasedAt + (when === "before" ? -hour : hour);
+      const cooldown = new Date(erasedAt + 7 * 24 * hour).toISOString();
+      await env.DB.batch([
+        env.DB.prepare(
+          "UPDATE users SET banned_at = ?, banned_until = ? WHERE id = ?",
+        ).bind(
+          new Date(until - 24 * hour).toISOString(),
+          new Date(until).toISOString(),
+          owner.account.id,
+        ),
+        env.DB.prepare("UPDATE users SET deleted_at = ? WHERE id = ?").bind(
+          new Date(erasedAt).toISOString(),
+          owner.account.id,
+        ),
+      ]);
+      const reservation = () =>
+        env.DB.prepare(
+          "SELECT expires_at, sanction_user_id, sanction_until FROM faceit_privacy_reservations WHERE player_id = ?",
+        )
+          .bind(playerId)
+          .first();
+      expect(await reservation()).toEqual({
+        expires_at: cooldown,
+        sanction_user_id: when === "before" ? null : owner.account.id,
+        sanction_until:
+          when === "before" ? null : new Date(until).toISOString(),
+      });
+      await purgeExpiredPrivacyData(env.DB);
+      expect(await reservation()).toEqual({
+        expires_at: cooldown,
+        sanction_user_id: null,
+        sanction_until: null,
+      });
+      expect(await mock.link(replacement)).toBe("conflict");
+    },
+  );
+
   it.each([false, true])(
     "retains only the transfer or sanction reservation after account erasure (banned: %s)",
     async (banned) => {

@@ -3,6 +3,7 @@ import { Alert, Avatar, Loading } from "../../components/ui";
 import { retainedPlayerName, useLocale } from "../../i18n";
 import { useModerationList } from "./useModerationList";
 import { PageControls } from "./PageControls";
+import { SanctionExpiry } from "./Sanction";
 
 export function LogTab() {
   const { t, date } = useLocale();
@@ -41,6 +42,9 @@ export function LogTab() {
                 </p>
               )}
               <p>{entry.reason}</p>
+              {entry.action === "suspend" && (
+                <SanctionExpiry expiresAt={entry.expiresAt} />
+              )}
               <small>
                 {t("mod.log.by", {
                   name: retainedPlayerName(entry.actorUsername, t),
@@ -86,6 +90,7 @@ export function BansTab() {
                   }),
                 })}
               </small>
+              <SanctionExpiry expiresAt={user.bannedUntil} />
             </div>
           </li>
         ))}

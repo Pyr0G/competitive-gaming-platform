@@ -81,7 +81,8 @@ async function finishLink(
       `INSERT INTO faceit_links (id, user_id, player_id)
        SELECT ?, user_id, ? ${validRequest}
        AND NOT EXISTS (SELECT 1 FROM faceit_privacy_reservations WHERE player_id = ?
-       AND (sanction_user_id IS NOT NULL OR expires_at > ${currentTime}))
+       AND (expires_at > ${currentTime} OR (sanction_user_id IS NOT NULL
+         AND (sanction_until IS NULL OR sanction_until > ${currentTime}))))
        AND NOT EXISTS (SELECT 1 FROM faceit_links WHERE player_id = ? AND user_id <> ?
        AND unlinked_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-7 days'))
        ON CONFLICT DO NOTHING`,

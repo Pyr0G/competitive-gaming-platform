@@ -584,6 +584,8 @@ const en = {
   "admin.reason": "Moderation reason",
   "admin.banHelp":
     "Banning signs out this user and prevents access to authenticated features.",
+  "admin.unbanHelp":
+    "This user can sign in again after you lift the ban. Previous sessions stay signed out.",
   "admin.confirmBan": "Ban {name}?",
   "admin.confirmUnban": "Unban {name}?",
   "admin.bannedSuccess": "User banned.",
@@ -1213,6 +1215,8 @@ const pl: Record<keyof typeof en, string> = {
   "admin.reason": "Powód działania",
   "admin.banHelp":
     "Blokada wyloguje użytkownika i uniemożliwi korzystanie z funkcji wymagających logowania.",
+  "admin.unbanHelp":
+    "Po zdjęciu blokady użytkownik może zalogować się ponownie. Poprzednie sesje pozostaną zakończone.",
   "admin.confirmBan": "Zablokować {name}?",
   "admin.confirmUnban": "Odblokować {name}?",
   "admin.bannedSuccess": "Konto zablokowane.",

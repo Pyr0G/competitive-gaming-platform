@@ -6,7 +6,7 @@ import type {
   TeamSummary,
   TeamHandoverPage,
 } from "../shared/contracts";
-import { register, request, type Client } from "./client";
+import { legacyPlayer, login, register, request, type Client } from "./client";
 
 async function createTeam(captain: Client, tag: string) {
   const response = await request(
@@ -117,6 +117,42 @@ it("requires a current offer to an active member and preserves the roster on acc
     ],
   });
   await erase(captain);
+  expect(
+    await env.DB.prepare("SELECT captain_id FROM teams WHERE id = ?")
+      .bind(id)
+      .first("captain_id"),
+  ).toBe(member.account.id);
+});
+
+it("hides and blocks a handover until the offering captain's ban expires", async () => {
+  const captain = await register("TimedCaptain");
+  const member = await register("TimedMember");
+  const admin = await register("TimedModerator");
+  await env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?")
+    .bind(admin.account.id)
+    .run();
+  const id = await createTeam(captain, "TIME");
+  await addMember(id, member);
+  expect((await offerTo(id, captain, member)).status).toBe(200);
+  const [offer] = await offers(member);
+  const ban = await request(
+    `/admin/users/${captain.account.id}/ban`,
+    "POST",
+    { reason: "Synthetic restriction", durationHours: 1 },
+    admin,
+  );
+  expect(ban.status).toBe(200);
+  expect(await offers(member)).toEqual([]);
+  expect((await decide(offer.id, member)).status).toBe(409);
+
+  await env.DB.prepare(
+    "UPDATE users SET banned_at = '2024-01-01T00:00:00.000Z', banned_until = '2024-01-01T01:00:00.000Z' WHERE id = ?",
+  )
+    .bind(captain.account.id)
+    .run();
+  expect(await offers(member)).toEqual([offer]);
+  expect((await decide(offer.id, member)).status).toBe(200);
+  expect(await offers(member)).toEqual([]);
   expect(
     await env.DB.prepare("SELECT captain_id FROM teams WHERE id = ?")
       .bind(id)
@@ -319,25 +355,32 @@ it("preserves active moderator offers and prior audit records when upgrading the
   );
   expect(index).toBeGreaterThan(0);
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, index));
-  const captain = await register("UpgradeCaptain");
-  const member = await register("UpgradeMember");
-  const admin = await register("UpgradeModerator");
-  const team = await createTeam(captain, "UPGD");
-  await addMember(team, member);
-  await erase(captain);
+  const captainId = await legacyPlayer("UpgradeCaptain");
+  const memberId = await legacyPlayer("UpgradeMember");
+  const adminId = await legacyPlayer("UpgradeModerator");
+  const team = crypto.randomUUID();
   const oldOffer = crypto.randomUUID();
   await env.DB.batch([
-    env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?").bind(
-      admin.account.id,
-    ),
+    env.DB.prepare("UPDATE users SET is_admin = 1 WHERE id = ?").bind(adminId),
+    env.DB.prepare(
+      "INSERT INTO teams(id,name,name_key,tag,tag_key,captain_id) VALUES (?, 'Team UPGD','team upgd','UPGD','upgd',?)",
+    ).bind(team, captainId),
+    env.DB.prepare(
+      "INSERT INTO team_members(team_id,user_id,role) VALUES (?1,?2,'captain'),(?1,?3,'member')",
+    ).bind(team, captainId, memberId),
+    env.DB.prepare(
+      "UPDATE users SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?",
+    ).bind(captainId),
     env.DB.prepare(
       "INSERT INTO team_handover_offers(team_id,nominee_id,offered_by,offer_id) VALUES (?,?,?,?)",
-    ).bind(team, member.account.id, admin.account.id, oldOffer),
+    ).bind(team, memberId, adminId, oldOffer),
     env.DB.prepare(
       "INSERT INTO moderation_log(id,actor_id,team_id,team_name,action,reason) VALUES (48, ?, ?, 'Team UPGD','review','Original audit reason')",
-    ).bind(admin.account.id, team),
+    ).bind(adminId, team),
   ]);
   await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(index));
+  const member = await login("UpgradeMember");
+  const admin = await login("UpgradeModerator");
   expect(await offers(member)).toMatchObject([{ id: oldOffer }]);
   expect((await decide(oldOffer, member)).status).toBe(200);
   expect(

@@ -1,7 +1,11 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { teamStatuses, type TeamStatus } from "../shared/moderation";
-import type { ModeratedTeamsResponse } from "../shared/moderation";
+import {
+  sanctionHours,
+  teamStatuses,
+  type ModeratedTeamsResponse,
+  type TeamStatus,
+} from "../shared/moderation";
 import {
   ADMIN_PAGE_SIZE,
   adminActorSql,
@@ -27,6 +31,7 @@ import {
   toModeratedTeam,
   type ModeratedTeamRow,
 } from "./moderation-shared";
+import { sanctionExpiry } from "./sanctions";
 
 const statusSchema = z
   .object({
@@ -34,8 +39,12 @@ const statusSchema = z
     expectedStatus: z.enum(teamStatuses),
     expectedRevision: z.int().nonnegative(),
     reason: reasonSchema,
+    durationHours: z.literal(sanctionHours).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    (body) => body.status === "suspended" || body.durationHours === undefined,
+  );
 
 const statusActions = {
   active: "restore",
@@ -85,12 +94,16 @@ teamListRouter.post(
     await throttle(c, `admin-write:${actorId}`, 30, 60);
     const tokenHash = c.get("session").token_hash;
     const timestamp = now();
+    const suspendedUntil = sanctionExpiry(timestamp, body.durationHours);
     const change =
       body.status === "active"
         ? c.env.DB.prepare(
             `DELETE FROM team_moderation
-             WHERE team_id = (SELECT teams.id FROM teams WHERE teams.id = ? AND ${statusRevisionSql} = ?)
-               AND status = ? AND EXISTS (${adminActorSql})`,
+             WHERE team_id = (
+               SELECT teams.id FROM teams
+               JOIN current_team_moderation ON current_team_moderation.team_id = teams.id
+               WHERE teams.id = ? AND ${statusRevisionSql} = ? AND current_team_moderation.status = ?
+             ) AND EXISTS (${adminActorSql})`,
           ).bind(
             teamId,
             body.expectedRevision,
@@ -99,19 +112,21 @@ teamListRouter.post(
             tokenHash,
           )
         : c.env.DB.prepare(
-            `INSERT INTO team_moderation (team_id, status, reason, updated_by, updated_at)
-             SELECT teams.id, ?, ?, ?, ? FROM teams
-             LEFT JOIN team_moderation ON team_moderation.team_id = teams.id
+            `INSERT INTO team_moderation (team_id, status, reason, updated_by, updated_at, suspended_until)
+             SELECT teams.id, ?, ?, ?, ?, ? FROM teams
+             LEFT JOIN current_team_moderation AS team_moderation ON team_moderation.team_id = teams.id
              WHERE teams.id = ? AND COALESCE(team_moderation.status, 'active') = ?
                AND ${statusRevisionSql} = ?
                AND EXISTS (${adminActorSql})
              ON CONFLICT(team_id) DO UPDATE SET status = excluded.status, reason = excluded.reason,
-               updated_by = excluded.updated_by, updated_at = excluded.updated_at`,
+               updated_by = excluded.updated_by, updated_at = excluded.updated_at,
+               suspended_until = excluded.suspended_until`,
           ).bind(
             body.status,
             body.reason,
             actorId,
             timestamp,
+            suspendedUntil,
             teamId,
             body.expectedStatus,
             body.expectedRevision,
@@ -126,6 +141,7 @@ teamListRouter.post(
         statusActions[body.status],
         body.reason,
         timestamp,
+        suspendedUntil,
       ),
     ]);
     if (!result.meta.changes) {
