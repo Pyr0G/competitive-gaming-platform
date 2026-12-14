@@ -489,7 +489,8 @@ export function Shell() {
             <Link to="/recruitment">{t("nav.recruitment")}</Link>
             <Link to="/rankings">{t("nav.rankings")}</Link>
             <Link to="/guide">{t("nav.guide")}</Link>
-            <Link to="/privacy">{t("privacy.contact")}</Link>
+            <Link to="/privacy">{t("privacy.policy")}</Link>
+            <Link to="/privacy#requests">{t("privacy.contact")}</Link>
             <button onClick={() => setSearch(true)}>{t("search.label")}</button>
             <button onClick={() => setLocale(true)}>{t("locale.title")}</button>
           </nav>

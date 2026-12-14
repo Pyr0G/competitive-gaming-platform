@@ -2,6 +2,70 @@ import { expect, test } from "@playwright/test";
 import { registerUsingApi } from "./account-mail";
 import { sql } from "./database";
 
+test("publishes the Steam notice and storage countries to guests in English and Polish", async ({
+  page,
+}) => {
+  let countries = ["PL", "DE"];
+  await page.route("**/api/steam/privacy", (route) =>
+    route.fulfill({ json: { countries } }),
+  );
+  await page.goto("/");
+  await page
+    .getByRole("contentinfo")
+    .getByRole("link", { name: "Privacy policy" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Privacy policy" }),
+  ).toBeInViewport();
+  await page.getByRole("link", { name: "Steam data and privacy" }).click();
+  await expect(page).toHaveURL("/privacy#steam");
+  const notice = page.getByRole("region", { name: "Steam data and privacy" });
+  await expect(notice).toContainText("Poland and Germany");
+  await expect(notice).toContainText("OpenID");
+  await expect(notice).toContainText("SteamID64");
+  await expect(notice).toContainText("Cloudflare D1");
+  await expect(notice).toContainText("unsolicited marketing");
+  const terms = notice.getByRole("link", {
+    name: "Steam Web API Terms of Use",
+  });
+  await expect(terms).toHaveAttribute(
+    "href",
+    "https://steamcommunity.com/dev/apiterms",
+  );
+  await expect(terms).not.toHaveAttribute("rel", /nofollow/);
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "cgp.preferences",
+      JSON.stringify({ language: "pl", region: "PL", timeZone: "UTC" }),
+    );
+  });
+  await page.reload();
+  const polish = page.getByRole("region", { name: "Dane Steam i prywatność" });
+  await expect(polish.getByRole("heading", { level: 2 })).toBeInViewport();
+  await expect(polish).toContainText("Polska i Niemcy");
+  await expect(polish).toContainText("wycofać zgodę");
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  countries = [];
+  await page.reload();
+  await expect(polish).toContainText(
+    "Nie potwierdzono krajów przechowywania danych",
+  );
+  await expect(polish).not.toContainText("Polska i Niemcy");
+  await page
+    .getByRole("main")
+    .getByRole("link", { name: "Wnioski dotyczące prywatności" })
+    .click();
+  await expect(
+    page.getByRole("heading", { name: "Wnioski dotyczące prywatności" }),
+  ).toBeInViewport();
+  await expect(page.getByLabel("Twój adres e-mail do kontaktu")).toBeVisible();
+});
+
 test("sends a private request from the footer while signed out", async ({
   page,
 }) => {

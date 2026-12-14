@@ -16,6 +16,8 @@ import { useLocale, type MessageKey } from "../../i18n";
 import { json } from "../../lib/api";
 import { gameLabels } from "../showcase/format";
 import { useOwnGameAccounts } from "./api";
+import { SteamCallback, SteamLink } from "./SteamLink";
+import { SteamPrivacyLink, SteamStorage } from "./SteamPrivacy";
 
 type Store = ReturnType<typeof useOwnGameAccounts>;
 
@@ -25,8 +27,9 @@ function helpKey(
 ): MessageKey | null {
   if (account.source !== mode)
     return account.source === "sandbox"
-      ? "error.game_account_relink_required"
+      ? "gameAccounts.help.sandboxRelink"
       : "gameAccounts.help.unavailable";
+  if (account.steamRelinkRequired) return "gameAccounts.help.steam";
   if (account.verification === "verified") return null;
   if (mode === "sandbox") return "gameAccounts.help.sandbox";
   return `gameAccounts.help.${account.provider}`;
@@ -139,9 +142,14 @@ function LinkedAccount({
   const action = useAction();
   const verified = account.verification === "verified";
   const help = helpKey(account, mode);
-  const available = account.source === mode;
+  const liveSteam = account.provider === "steam" && account.source === "live";
+  const countries = store.data?.steamCountries ?? [];
+  const relink = liveSteam && (!verified || account.steamRelinkRequired);
+  const available =
+    account.source === mode && (!liveSteam || countries.length > 0);
   const canVerify =
     available &&
+    !liveSteam &&
     !verified &&
     (mode === "sandbox" || account.provider !== "riot");
   function call(path: string, method: string, message: MessageKey) {
@@ -185,10 +193,15 @@ function LinkedAccount({
           }),
         })}
       </p>
+      {liveSteam && (
+        <div className="steam-link">
+          <SteamStorage countries={countries} />
+          <SteamPrivacyLink />
+        </div>
+      )}
       {help && (
         <p className="game-account-help">
           {t(help, {
-            code: account.verificationCode,
             provider: t(`gameAccounts.provider.${account.provider}`),
           })}
         </p>
@@ -209,17 +222,19 @@ function LinkedAccount({
             {t("gameAccounts.verify")}
           </button>
         )}
-        <button
-          type="button"
-          className="button button-secondary"
-          disabled={!available || action.busy}
-          onClick={() =>
-            call(`${base}/sync`, "POST", "gameAccounts.syncedNotice")
-          }
-        >
-          <RefreshCw size={16} aria-hidden="true" />
-          {t("gameAccounts.sync")}
-        </button>
+        {!relink && (
+          <button
+            type="button"
+            className="button button-secondary"
+            disabled={!available || action.busy}
+            onClick={() =>
+              call(`${base}/sync`, "POST", "gameAccounts.syncedNotice")
+            }
+          >
+            <RefreshCw size={16} aria-hidden="true" />
+            {t("gameAccounts.sync")}
+          </button>
+        )}
         <button
           type="button"
           className="text-button"
@@ -247,7 +262,7 @@ export function GameAccountsSettings() {
         ))}
       </div>
     );
-  const { accounts, modes } = store.data;
+  const { accounts, modes, steamCountries = [] } = store.data;
   return (
     <div className="game-accounts">
       <p className="muted">{t("gameAccounts.intro")}</p>
@@ -275,11 +290,22 @@ export function GameAccountsSettings() {
                   {t(`gameAccounts.mode.${source}`)}
                 </span>
               </header>
+              {provider === "steam" && (
+                <SteamCallback
+                  key={account?.linkedAt ?? "unlinked"}
+                  account={account}
+                />
+              )}
               {account ? (
                 <LinkedAccount
                   account={account}
                   mode={modes[provider]}
                   store={store}
+                />
+              ) : provider === "steam" && source === "live" ? (
+                <SteamLink
+                  key={steamCountries.join(",")}
+                  countries={steamCountries}
                 />
               ) : (
                 <LinkForm provider={provider} store={store} />

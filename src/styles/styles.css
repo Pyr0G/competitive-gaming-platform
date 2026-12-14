@@ -603,7 +603,13 @@ svg {
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(105deg, #05080ef5 0%, #070b11e8 38%, #070b1199 58%, #070b1140 100%),
+    linear-gradient(
+      105deg,
+      #05080ef5 0%,
+      #070b11e8 38%,
+      #070b1199 58%,
+      #070b1140 100%
+    ),
     linear-gradient(180deg, #05080e66 0%, transparent 28%, #05080ecc 100%),
     radial-gradient(520px 240px at 82% 28%, #ff465533, transparent 70%);
 }
@@ -1190,6 +1196,20 @@ svg {
 }
 .form-stack :is(input, textarea, select) {
   font-weight: 400;
+}
+.privacy-page {
+  max-width: 90ch;
+  overflow-wrap: anywhere;
+}
+.privacy-page :is(h1, h2) {
+  scroll-margin-top: calc(var(--cgp-header-height) + var(--cgp-space-6));
+}
+.privacy-page p {
+  color: var(--cgp-text-soft);
+}
+.privacy-page .text-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .account-grid {
   display: grid;
@@ -2315,7 +2335,6 @@ tbody tr:last-child td {
 .navigation-dialog .brand {
   margin-block-start: 5px;
 }
-
 
 @media (min-width: 1500px) {
   .navigation-dialog .dialog-inner {

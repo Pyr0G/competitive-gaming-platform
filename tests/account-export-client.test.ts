@@ -13,6 +13,9 @@ function page(body: string, more = false) {
   return Response.json({
     version: 1,
     account: { username: "SyntheticPlayer" },
+    ...(more
+      ? { gameAccounts: [{ provider: "steam", displayName: "Entry" }] }
+      : {}),
     faceitLinks: [],
     teamMemberships: [],
     messages: [{ conversation: "one", body }],
@@ -55,6 +58,9 @@ it("resumes a rate-limited archive from the same cursor without repeating the pa
   expect(calls).toHaveBeenCalledTimes(2);
   await vi.advanceTimersByTimeAsync(1);
   const archive = JSON.parse(await (await file).text());
+  expect(archive.gameAccounts).toEqual([
+    { provider: "steam", displayName: "Entry" },
+  ]);
   expect(archive.messages).toEqual([
     { conversation: "one", body: "First" },
     { conversation: "one", body: "Last" },

@@ -19,6 +19,176 @@ const settings = "/settings#settings-game-accounts";
 const accountsPath = "**/api/account/game-accounts";
 const nickname = "SampleEntry";
 
+const steamModes = { faceit: "sandbox", steam: "live", riot: "sandbox" };
+const steamAccount = {
+  provider: "steam",
+  game: "cs2",
+  displayName: "Example Steam player",
+  source: "live",
+  verification: "verified",
+  playHours: 240,
+  syncedAt: "2026-01-01T10:00:00Z",
+  linkedAt: "2026-01-01T10:00:00Z",
+};
+
+test("requires explicit consent for the listed countries and redirects only to Steam OpenID", async ({
+  page,
+  baseURL,
+}) => {
+  await signUp(page, baseURL!, "SteamLinkPlayer");
+  const countries = ["PL", "DE"];
+  let confirmed = false;
+  const starts: unknown[] = [];
+  const target =
+    "https://steamcommunity.com/openid/login?openid.mode=checkid_setup";
+  await page.route("https://steamcommunity.com/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: "<title>Steam fixture</title>",
+    }),
+  );
+  await page.route(accountsPath, (route) =>
+    route.fulfill({
+      json: {
+        modes: steamModes,
+        accounts: [],
+        steamCountries: confirmed ? countries : undefined,
+      },
+    }),
+  );
+  await page.route(accountsPath + "/steam/start", (route) => {
+    const request = route.request();
+    starts.push({ method: request.method(), data: request.postDataJSON() });
+    const url =
+      starts.length === 1 ? "https://steamcommunity.com/other" : target;
+    return route.fulfill({ json: { url } });
+  });
+  await page.goto(settings);
+  const card = page.getByRole("article", { name: "Steam" });
+  const start = card.getByRole("button", { name: "Link via Steam" });
+  await expect(card).toContainText("Storage countries are unconfirmed");
+  await expect(start).toBeDisabled();
+  await expect(card.getByRole("checkbox")).toHaveCount(0);
+  await expect(card.getByRole("textbox")).toHaveCount(0);
+  confirmed = true;
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.reload();
+  await expect(card).toContainText("Poland and Germany");
+  await expect(card).toContainText("Cloudflare D1");
+  await expect(card).toContainText("last sync time are public");
+  await expect(
+    card.getByRole("link", { name: "Steam data and privacy" }),
+  ).toHaveAttribute("href", "/privacy#steam");
+  expect(
+    await card.evaluate((node) => node.scrollWidth <= node.clientWidth),
+  ).toBe(true);
+  const consent = card.getByRole("checkbox", {
+    name: /I own this Steam account/,
+  });
+  await expect(consent).not.toBeChecked();
+  await expect(start).toBeDisabled();
+  await consent.check();
+  await expect(start).toBeEnabled();
+  expect(starts).toHaveLength(0);
+  await start.click();
+  await expect(card.getByRole("alert")).toContainText("unavailable");
+  expect(starts).toEqual([
+    { method: "POST", data: { consent: true, countries } },
+  ]);
+  await start.click();
+  await expect(page).toHaveURL(target);
+});
+
+test("checks live Steam callback results against saved links and keeps unlink available", async ({
+  page,
+  baseURL,
+}) => {
+  const player = await signUp(page, baseURL!, "SteamLinkedPlayer");
+  let accounts: (typeof steamAccount & { steamRelinkRequired?: boolean })[] =
+    [];
+  let steamCountries = ["PL"];
+  await page.route(accountsPath, (route) =>
+    route.fulfill({ json: { modes: steamModes, accounts, steamCountries } }),
+  );
+  const card = page.getByRole("article", { name: "Steam" });
+  const sync = card.getByRole("button", { name: "Sync stats" });
+  const unlink = card.getByRole("button", { name: "Unlink" });
+  for (const [result, message] of [
+    ["linked", "could not confirm"],
+    ["cancelled", "cancelled"],
+    ["invalid", "could not confirm"],
+    ["taken", "already linked"],
+    ["unavailable", "unavailable"],
+  ]) {
+    await page.goto(`/settings?steam=${result}#settings-game-accounts`);
+    await expect(card.getByRole("alert")).toContainText(message);
+    await expect(card.getByRole("status")).toHaveCount(0);
+    await expect(page).toHaveURL(settings);
+  }
+  accounts = [steamAccount];
+  await page.goto("/settings?steam=linked#settings-game-accounts");
+  await expect(card.getByRole("status")).toHaveText("Steam account linked.");
+  await expect(card.getByRole("button", { name: "Verify" })).toHaveCount(0);
+  await page.route(accountsPath + "/steam/sync", (route) =>
+    route.fulfill({ json: { account: { ...steamAccount, playHours: 250 } } }),
+  );
+  await sync.click();
+  await expect(card).toContainText("250");
+  await page.route(`**/api/players/${player}/game-accounts`, (route) =>
+    route.fulfill({ json: { accounts: [steamAccount] } }),
+  );
+  await page.goto(`/players/${player}`);
+  const badges = page.getByRole("list", { name: "Verified game accounts" });
+  await expect(badges).toContainText("240 h");
+  await expect(badges).toContainText("Synced");
+  await badges.getByRole("link", { name: "Steam data and privacy" }).click();
+  await expect(
+    page.getByRole("heading", { name: "Steam data and privacy" }),
+  ).toBeInViewport();
+
+  steamCountries = [];
+  await page.goto(settings);
+  await expect(sync).toBeDisabled();
+  await expect(unlink).toBeEnabled();
+  steamCountries = ["DE"];
+  accounts = [{ ...steamAccount, steamRelinkRequired: true }];
+  await page.reload();
+  await expect(card).toContainText("Unlink Steam and link it again");
+  await expect(sync).toHaveCount(0);
+  await expect(card.getByRole("button", { name: "Verify" })).toHaveCount(0);
+  await page.route(accountsPath + "/steam", (route) =>
+    route.fulfill({
+      status: route.request().method() === "DELETE" ? 204 : 405,
+    }),
+  );
+  await unlink.click();
+  await expect(card.getByRole("checkbox")).not.toBeChecked();
+  await expect(card).toContainText("Germany");
+});
+
+test("keeps local Steam sandbox verification separate from live consent", async ({
+  page,
+  baseURL,
+}) => {
+  const player = await signUp(page, baseURL!, "SteamSandboxPlayer");
+  await page.goto(settings);
+  const card = page.getByRole("article", { name: "Steam" });
+  await expect(card).toContainText("Sandbox data");
+  await expect(card.getByRole("checkbox")).toHaveCount(0);
+  await card.getByRole("textbox").fill("demo_steam");
+  await card.getByRole("button", { name: "Link account" }).click();
+  await card.getByRole("button", { name: "Verify" }).click();
+  await expect(card.getByRole("status")).toHaveText("Account verified.");
+  await card.getByRole("button", { name: "Sync stats" }).click();
+  await expect(card.getByRole("status")).toHaveText("Stats updated.");
+  await page.goto(`/players/${player}`);
+  const badges = page.getByRole("list", { name: "Verified game accounts" });
+  await expect(badges).toContainText("Sandbox");
+  await expect(
+    badges.getByRole("link", { name: "Steam data and privacy" }),
+  ).toHaveCount(0);
+});
+
 test("labels sandbox links and requires a new link when live data becomes available", async ({
   page,
   baseURL,

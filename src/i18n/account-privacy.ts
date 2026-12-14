@@ -4,7 +4,7 @@ export const accountPrivacyEn = {
   "privacySettings.policy": "Privacy policy and private requests",
   "privacySettings.export": "Download my data",
   "privacySettings.exportHelp":
-    "Your JSON file includes your account, gaming profile, FACEIT links, team memberships and messages you wrote. Conversation labels are anonymous. Other players’ messages and private moderation records are excluded.",
+    "Your JSON file includes your account details, gaming profile, linked game accounts, FACEIT link history, team memberships and messages you wrote. Conversation labels are anonymous. Other players’ messages and private moderation records are excluded.",
   "privacySettings.downloaded": "Your account download is ready.",
   "privacySettings.delete": "Delete my account",
   "privacySettings.confirm": "Permanently delete my account",
@@ -27,7 +27,7 @@ export const accountPrivacyPl: Record<keyof typeof accountPrivacyEn, string> = {
   "privacySettings.policy": "Polityka prywatności i prywatne wnioski",
   "privacySettings.export": "Pobierz moje dane",
   "privacySettings.exportHelp":
-    "Plik JSON zawiera dane konta, profil gracza, powiązania z FACEIT, członkostwo w drużynach i Twoje wiadomości. Rozmowy mają anonimowe oznaczenia. Wiadomości innych graczy i poufne dane moderacji są wyłączone z eksportu.",
+    "Plik JSON zawiera dane konta, profil gracza, powiązane konta gier, historię powiązań z FACEIT, informacje o członkostwie w drużynach i wysłane przez Ciebie wiadomości. Rozmowy mają anonimowe oznaczenia. Wiadomości innych graczy i poufne dane moderacji są wyłączone z eksportu.",
   "privacySettings.downloaded": "Dane konta są gotowe do pobrania.",
   "privacySettings.delete": "Usuń moje konto",
   "privacySettings.confirm": "Trwale usuń moje konto",
