@@ -362,10 +362,17 @@ export function Shell() {
               <Route path="/" element={<HomePage />} />
               <Route path="/news/:id" element={<NewsArticlePage />} />
               <Route path="/tournaments" element={<TournamentsPage />} />
-              <Route path="/teams" element={<TeamsPage />} />
+              <Route
+                path="/teams"
+                element={<TeamsPage key={account?.id ?? "guest"} />}
+              />
               <Route
                 path="/teams/:id"
-                element={<TeamPage key={location.pathname} />}
+                element={
+                  <TeamPage
+                    key={`${location.pathname}:${account?.id}:${account?.isAdmin}`}
+                  />
+                }
               />
               <Route path="/recruitment" element={<RecruitmentPage />} />
               <Route path="/rankings" element={<RankingsPage />} />
@@ -437,7 +444,11 @@ export function Shell() {
               />
               <Route
                 path="/players/:id"
-                element={<ProfilePage key={location.pathname} />}
+                element={
+                  <ProfilePage
+                    key={`${location.pathname}:${account?.id}:${account?.isAdmin}`}
+                  />
+                }
               />
               <Route
                 path="/admin"

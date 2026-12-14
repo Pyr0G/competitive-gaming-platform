@@ -50,6 +50,8 @@ test("offers captaincy from the team profile and lets the nominee accept in Team
     await expect(page.getByText(/^Offer sent\./)).toBeVisible();
     await refresh.click();
     await expect(accept).toBeVisible();
+    await expect(inbox).toContainText("Team unavailable");
+    await expect(inbox).not.toContainText("Handover Lineup");
 
     await page.reload();
     const withdraw = page.getByRole("button", { name: "Withdraw offer" });
@@ -89,6 +91,16 @@ test("offers captaincy from the team profile and lets the nominee accept in Team
     await expect(
       teammate.getByLabel("New captain").locator("option"),
     ).toContainText(["Choose a roster member", "HandoverCaptain"]);
+    await page.goto(`/players/${team.captainId}`);
+    const identity = page.locator(".player-card-identity");
+    await expect(identity).toContainText("Team unavailable");
+    await expect(identity).not.toContainText("Handover Lineup");
+    await identity.getByRole("button", { name: "Leave team" }).click();
+    await page
+      .getByRole("dialog")
+      .getByRole("button", { name: "Leave team" })
+      .click();
+    await expect(identity).toContainText("No visible team");
   } finally {
     await context.close();
   }

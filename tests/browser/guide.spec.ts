@@ -78,9 +78,9 @@ test("explores the six Guide chapters with local tournament, recruitment and vet
     .click();
   const roster = page.getByRole("dialog", { name: "Atlas", exact: true });
   await expect(roster.getByRole("listitem")).toHaveCount(5);
-  await roster.getByText("Planned team permissions", { exact: true }).click();
+  await roster.getByText("Team permissions", { exact: true }).click();
   await expect(
-    roster.getByText(/Players would accept invitations/),
+    roster.getByText(/Accept a single-use invitation within seven days/),
   ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(roster).toHaveCount(0);

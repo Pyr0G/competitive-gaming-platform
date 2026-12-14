@@ -2,6 +2,7 @@ import { validTeamIcon } from "../../shared/team-icon";
 import type { Account } from "../../shared/contracts";
 
 const teamKey = "cgp.draft.team";
+const invitationKey = "cgp.draft.invitation";
 const recruitKey = "cgp.draft.recruit";
 const emailDraftKey = "cgp.draft.email";
 type EmailFlow = "activation" | "recovery";
@@ -19,7 +20,9 @@ export function rememberEmailDraft(
     const path = draftDestination(destination);
     if (
       path &&
-      sessionStorage.getItem(path === "/teams" ? teamKey : recruitKey) !== null
+      (sessionStorage.getItem(path === "/teams" ? teamKey : recruitKey) !==
+        null ||
+        (path === "/teams" && sessionStorage.getItem(invitationKey) !== null))
     ) {
       sessionStorage.setItem(
         emailDraftKey,
@@ -76,8 +79,11 @@ export function discardOtherAccountDrafts(accountId: string | null) {
   try {
     for (const key of Object.keys(sessionStorage)) {
       if (
-        (key.startsWith(teamKey + ".") || key.startsWith(recruitKey + ".")) &&
+        (key.startsWith(teamKey + ".") ||
+          key.startsWith(recruitKey + ".") ||
+          key.startsWith(invitationKey + ".")) &&
         key !== draftKey(teamKey, accountId) &&
+        key !== draftKey(invitationKey, accountId) &&
         key !== draftKey(recruitKey, accountId)
       )
         sessionStorage.removeItem(key);
@@ -95,6 +101,7 @@ export function changeDraftAccount(
   if (previous === next) return;
   for (const [path, key] of [
     ["/teams", teamKey],
+    ["/teams", invitationKey],
     ["/recruitment", recruitKey],
   ] as const) {
     try {
@@ -126,10 +133,12 @@ export type RecruitDraft = {
   description: string;
 };
 
-function saveDraft(key: string, draft: TeamDraft | RecruitDraft) {
+function saveDraft(key: string, draft: TeamDraft | RecruitDraft | string) {
   try {
     sessionStorage.removeItem(emailDraftKey);
     sessionStorage.setItem(key, JSON.stringify(draft));
+    if (key !== invitationKey) sessionStorage.removeItem(invitationKey);
+    if (key === invitationKey) sessionStorage.removeItem(teamKey);
     return true;
   } catch {
     return false;
@@ -173,6 +182,25 @@ export function readTeamDraft(accountId?: string): TeamDraft | null {
 
 export function clearTeamDraft(accountId?: string) {
   clearDraft(teamKey, accountId);
+}
+
+export function saveInvitation(code: string) {
+  return saveDraft(invitationKey, code);
+}
+
+export function readInvitation(accountId?: string): string | null {
+  if (!accountId) return null;
+  try {
+    const raw = sessionStorage.getItem(draftKey(invitationKey, accountId));
+    const code = raw && JSON.parse(raw);
+    return typeof code === "string" && code.length <= 64 ? code : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearInvitation(accountId?: string) {
+  clearDraft(invitationKey, accountId);
 }
 
 export function saveRecruitDraft(draft: RecruitDraft) {

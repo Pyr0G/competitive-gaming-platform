@@ -21,6 +21,8 @@ import { extCompetitionEn, extCompetitionPl } from "./ext-competition";
 import { proCoreEn, proCorePl } from "./pro-core";
 import { extGameAccountsEn, extGameAccountsPl } from "./ext-game-accounts";
 import { extCheckinEn, extCheckinPl } from "./ext-checkin";
+import { rosterEn, rosterPl } from "./roster";
+import { lineupsEn, lineupsPl } from "./lineups";
 
 const en = {
   ...accountEmailEn,
@@ -37,6 +39,8 @@ const en = {
   ...proCoreEn,
   ...extGameAccountsEn,
   ...extCheckinEn,
+  ...rosterEn,
+  ...lineupsEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -124,9 +128,9 @@ const en = {
   "guide.teams.captain": "Captain",
   "guide.teams.member": "Member",
   "guide.teams.openSlot": "Vacant position",
-  "guide.teams.permissions": "Planned team permissions",
+  "guide.teams.permissions": "Team permissions",
   "guide.teams.permissionsHelp":
-    "Captains could manage invitations, the roster and tournament entries. Players would accept invitations before joining. You can already create a team and view its public roster. Invitations are planned for later.",
+    "Captains manage invitations and rosters. Accept a single-use invitation within seven days to join. You can play for one team per game.",
   "guide.tournaments.title": "Tournaments",
   "guide.tournaments.description":
     "Browse events, check entry requirements and follow a bracket. Select an example match to inspect its details.",
@@ -283,14 +287,14 @@ const en = {
   "teams.noMatches": "No teams match your search.",
   "teams.create": "Create team",
   "teams.empty": "No teams yet",
-  "teams.emptyHelp": "Be the first to create a team and invite players later.",
+  "teams.emptyHelp": "Create a team and invite players after approval.",
   "teams.loginRequired": "Sign in to browse teams",
   "teams.loginRequiredHelp":
-    "Rosters stay private until you have an account. You can still draft a team now.",
+    "Sign in to search the directory. You can open a published team link or draft your own team now.",
   "teams.name": "Team name",
   "teams.nameHelp": "3–32 characters. Letters, numbers and basic punctuation.",
   "teams.tag": "Tag",
-  "teams.tagHelp": "2–5 letters or numbers. Shown on the roster.",
+  "teams.tagHelp": "2–5 characters, A–Z or 0–9. Tags are unique.",
   "teams.iconUrl": "Team icon URL",
   "teams.iconFile": "Team icon file (optional)",
   "teams.iconHelp":
@@ -660,6 +664,8 @@ const pl: Record<keyof typeof en, string> = {
   ...proCorePl,
   ...extGameAccountsPl,
   ...extCheckinPl,
+  ...rosterPl,
+  ...lineupsPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",
@@ -747,9 +753,9 @@ const pl: Record<keyof typeof en, string> = {
   "guide.teams.captain": "Kapitan",
   "guide.teams.member": "Członek drużyny",
   "guide.teams.openSlot": "Wakat w składzie",
-  "guide.teams.permissions": "Planowane uprawnienia w drużynie",
+  "guide.teams.permissions": "Uprawnienia w drużynie",
   "guide.teams.permissionsHelp":
-    "Kapitanowie mogliby zarządzać zaproszeniami, składem i zgłoszeniami do turniejów. Dołączenie gracza wymagałoby przyjęcia zaproszenia. Możesz już założyć drużynę i przeglądać jej publiczny skład. Zaproszenia są planowane na później.",
+    "Kapitanowie zarządzają zaproszeniami i składem. Aby dołączyć, przyjmij jednorazowe zaproszenie w ciągu siedmiu dni. W każdej grze możesz należeć do jednej drużyny.",
   "guide.tournaments.title": "Turnieje",
   "guide.tournaments.description":
     "Przeglądaj wydarzenia, sprawdzaj wymagania i śledź drabinkę. Wybierz przykładowy mecz, aby zobaczyć szczegóły.",
@@ -909,15 +915,14 @@ const pl: Record<keyof typeof en, string> = {
   "teams.noMatches": "Brak drużyn pasujących do wyszukiwania.",
   "teams.create": "Załóż drużynę",
   "teams.empty": "Brak drużyn",
-  "teams.emptyHelp":
-    "Bądź pierwszy i załóż drużynę. Zaproszenia dojdą później.",
+  "teams.emptyHelp": "Załóż drużynę i zaproś graczy po zatwierdzeniu.",
   "teams.loginRequired": "Zaloguj się, żeby przeglądać drużyny",
   "teams.loginRequiredHelp":
-    "Składy są prywatne dla gości. Możesz już teraz przygotować drużynę.",
+    "Zaloguj się, by przeszukać katalog. Możesz już teraz otworzyć link do opublikowanej drużyny lub przygotować własną.",
   "teams.name": "Nazwa drużyny",
   "teams.nameHelp": "3–32 znaki. Litery, cyfry i podstawowa interpunkcja.",
   "teams.tag": "Tag",
-  "teams.tagHelp": "2–5 liter lub cyfr. Widoczny przy składzie.",
+  "teams.tagHelp": "2–5 znaków, A–Z lub 0–9. Tag musi być unikalny.",
   "teams.iconUrl": "Adres URL ikony",
   "teams.iconFile": "Plik ikony drużyny (opcjonalnie)",
   "teams.iconHelp":

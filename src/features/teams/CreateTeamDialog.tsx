@@ -20,31 +20,28 @@ import { TeamIcon } from "./team-icon";
 
 export function CreateTeamDialog({
   close,
-  rejected,
-  onResubmit,
+  team,
+  onSaved,
 }: {
   close: () => void;
-  rejected?: TeamDetails;
-  onResubmit?: () => void;
+  team?: TeamDetails;
+  onSaved?: () => void;
 }) {
   const { t } = useLocale();
   const { account, request, captureSession } = useSession();
   const navigate = useNavigate();
-  const [draft] = useState(() =>
-    rejected ? null : readTeamDraft(account?.id),
-  );
-  const [name, setName] = useState(rejected?.name ?? draft?.name ?? "");
-  const [tag, setTag] = useState(rejected?.tag ?? draft?.tag ?? "");
+  const settings = team?.status === "approved";
+  const [draft] = useState(() => (team ? null : readTeamDraft(account?.id)));
+  const [name, setName] = useState(team?.name ?? draft?.name ?? "");
+  const [tag, setTag] = useState(team?.tag ?? draft?.tag ?? "");
   const [tagTouched, setTagTouched] = useState(
-    Boolean(rejected?.tag || draft?.tag),
+    Boolean(team?.tag || draft?.tag),
   );
-  const [game, setGame] = useState<Game>(
-    rejected?.game ?? draft?.game ?? "cs2",
-  );
+  const [game, setGame] = useState<Game>(team?.game ?? draft?.game ?? "cs2");
   const [iconUrl, setIconUrl] = useState(draft?.iconUrl ?? "");
   const [file, setFile] = useState<File | null>(null);
   const [storedIcon, setStoredIcon] = useState(
-    rejected?.iconPixels ?? draft?.iconPixels ?? null,
+    team?.iconPixels ?? draft?.iconPixels ?? null,
   );
   const action = useAction();
   const pendingSubmission = useRef<AbortController | null>(null);
@@ -54,6 +51,12 @@ export function CreateTeamDialog({
     close();
   }
   const iconReady = !iconUrl.trim() || Boolean(postBannerUrl(iconUrl));
+  const fixedGame = team?.game && !team.captainOptions?.canChangeGame;
+  const label = settings
+    ? "roster.settings"
+    : team
+      ? "teams.resubmit"
+      : "teams.create";
   function changeName(value: string) {
     setName(value);
     if (!tagTouched) setTag(crestTag(value).slice(0, 5));
@@ -79,14 +82,22 @@ export function CreateTeamDialog({
         return;
       }
       const result = await request<{ team: TeamSummary }>(
-        rejected ? `/teams/${rejected.id}/resubmit` : "/teams",
+        team
+          ? `/teams/${team.id}/${settings ? "settings" : "resubmit"}`
+          : "/teams",
         {
-          ...json("POST", { name, tag, game, iconPixels }),
+          ...json(settings ? "PATCH" : "POST", {
+            name,
+            tag,
+            game,
+            iconPixels,
+            ...(settings && { expectedName: team.name, expectedTag: team.tag }),
+          }),
           signal: controller.signal,
         },
       );
-      if (rejected) {
-        onResubmit?.();
+      if (team) {
+        onSaved?.();
         close();
         return;
       }
@@ -107,13 +118,11 @@ export function CreateTeamDialog({
     </div>
   );
   return (
-    <Dialog
-      title={t(rejected ? "teams.resubmit" : "teams.create")}
-      close={dismiss}
-      className="create-team"
-    >
+    <Dialog title={t(label)} close={dismiss} className="create-team">
       <form className="form-stack create-team-grid" onSubmit={submit}>
         <div className="form-stack">
+          {settings && <p className="team-notice">{t("roster.review")}</p>}
+          {!team && <p className="muted">{t("roster.rules")}</p>}
           <label>
             {t("teams.name")}
             <input
@@ -139,23 +148,29 @@ export function CreateTeamDialog({
             />
             <small>{t("teams.tagHelp")}</small>
           </label>
-          <fieldset className="game-picker">
-            <legend>{t("funnel.game")}</legend>
-            {teamGames.map((item) => (
-              <label
-                key={item}
-                className={`game-option${game === item ? " is-selected" : ""}`}
-              >
-                <input
-                  type="radio"
-                  name="game"
-                  checked={game === item}
-                  onChange={() => setGame(item)}
-                />
-                {gameLabels[item]}
-              </label>
-            ))}
-          </fieldset>
+          {fixedGame ? (
+            <span>
+              {t("funnel.game")} · {gameLabels[game]}
+            </span>
+          ) : (
+            <fieldset className="game-picker">
+              <legend>{t("funnel.game")}</legend>
+              {teamGames.map((item) => (
+                <label
+                  key={item}
+                  className={`game-option${game === item ? " is-selected" : ""}`}
+                >
+                  <input
+                    type="radio"
+                    name="game"
+                    checked={game === item}
+                    onChange={() => setGame(item)}
+                  />
+                  {gameLabels[item]}
+                </label>
+              ))}
+            </fieldset>
+          )}
           <label>
             {t("teams.iconFile")}
             <input
@@ -178,6 +193,7 @@ export function CreateTeamDialog({
             />
             <small>{t("teams.iconHelp")}</small>
           </label>
+          <small className="muted">{t("roster.logoPolicy")}</small>
           {storedIcon && !file && !iconUrl && (
             <button
               type="button"
@@ -192,9 +208,9 @@ export function CreateTeamDialog({
             {t(
               action.busy
                 ? "common.saving"
-                : rejected
-                  ? "teams.resubmit"
-                  : "teams.create",
+                : settings
+                  ? "roster.submit"
+                  : label,
             )}
           </button>
         </div>

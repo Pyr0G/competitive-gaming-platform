@@ -11,7 +11,7 @@ export const guideEn = {
     "Explore listings by role, FACEIT level, and availability. Find a player or a team that fits your requirements.",
   "guide.how.chat": "Discuss the details",
   "guide.how.chatHelp":
-    "Agree on roles and practice times in private messages. Recruitment listings and team invitations are planned features.",
+    "Agree on roles and practice times in private messages. Captains can share a team invitation. Recruitment listings are a preview.",
   "guide.how.results": "Follow the results",
   "guide.how.resultsHelp":
     "Inspect brackets, scores, and standings. The result form below simulates checks without importing a real match.",
@@ -139,7 +139,7 @@ export const guidePl: Record<keyof typeof guideEn, string> = {
     "Przeglądaj ogłoszenia według roli, poziomu FACEIT i dostępności. Znajdź gracza lub drużynę spełniającą Twoje wymagania.",
   "guide.how.chat": "Ustal szczegóły",
   "guide.how.chatHelp":
-    "Uzgodnij role i terminy treningów w prywatnych wiadomościach. Ogłoszenia rekrutacyjne i zaproszenia do drużyn to planowane funkcje.",
+    "Uzgodnij role i terminy treningów w prywatnych wiadomościach. Kapitan może wysłać zaproszenie do drużyny. Ogłoszenia rekrutacyjne są przykładowe.",
   "guide.how.results": "Śledź wyniki",
   "guide.how.resultsHelp":
     "Sprawdź drabinki, wyniki i ranking. Formularz poniżej symuluje weryfikację bez pobierania rzeczywistego meczu.",

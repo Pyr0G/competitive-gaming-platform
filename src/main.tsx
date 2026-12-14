@@ -22,6 +22,8 @@ import "./styles/ext-competition.css";
 import "./styles/pro-core.css";
 import "./styles/ext-game-accounts.css";
 import "./styles/ext-checkin.css";
+import "./styles/team-roster.css";
+import "./styles/lineups.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
