@@ -89,7 +89,8 @@ teamManageRouter.post(
       c.env.DB.prepare(
         `INSERT INTO moderation_log (actor_id, team_id, team_name, action, reason, created_at)
          SELECT ?, id, name, 'delete', ?, ? FROM teams
-         WHERE id = ? AND EXISTS (${adminActorSql})`,
+         WHERE id = ? AND EXISTS (${adminActorSql})
+           AND NOT EXISTS (SELECT 1 FROM active_team_locks WHERE team_id = teams.id)`,
       ).bind(
         actorId,
         reason,
@@ -104,6 +105,14 @@ teamManageRouter.post(
     ]);
     if (!deleted.meta.changes) {
       await assertCurrentAdmin(c);
+      if (
+        await c.env.DB.prepare(
+          "SELECT 1 FROM active_team_locks WHERE team_id = ?",
+        )
+          .bind(teamId)
+          .first()
+      )
+        fail(409, "ROSTER_LOCKED");
       fail(404, "NOT_FOUND");
     }
     return c.json({});

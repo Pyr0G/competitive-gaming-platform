@@ -78,6 +78,7 @@ teamHandoverRouter.post(
      JOIN team_members ON team_members.team_id = teams.id AND team_members.role = 'member'
      JOIN unbanned_users nominee ON nominee.id = team_members.user_id
      WHERE teams.id = ?3 AND nominee.id = ?4
+       AND NOT EXISTS (SELECT 1 FROM active_team_locks WHERE team_id = teams.id)
        AND (teams.captain_id IS NOT NULL OR ?5 IS NOT NULL)
        AND (?6 = 0 OR (SELECT offer_id FROM team_handover_offers WHERE team_id = teams.id) IS ?7)
        AND ${canManage}
@@ -135,13 +136,19 @@ teamHandoverRouter.get("/me/team-handovers", requireAuth, async (c) => {
   await throttle(c, `team-handovers:${userId}`, 60, 60);
   const cursor = parse(z.uuid().optional(), c.req.query("cursor"));
   const { results } = await c.env.DB.prepare(
-    `SELECT offers.offer_id AS id, teams.id AS teamId, teams.name AS teamName FROM team_handover_offers offers
+    `SELECT offers.offer_id AS id, teams.id AS teamId, teams.game,
+       CASE WHEN teams.status = 'approved' AND NOT EXISTS (
+         SELECT 1 FROM current_team_moderation WHERE team_id = teams.id AND status = 'suspended'
+       ) THEN teams.name END AS teamName
+     FROM team_handover_offers offers
      JOIN teams ON teams.id = offers.team_id
      JOIN unbanned_users actor ON actor.id = offers.offered_by
      WHERE offers.nominee_id = ? AND offers.team_id > ? AND ${eligibleOffer}
+       AND EXISTS (SELECT 1 ${activeSessionSql})
+       AND NOT EXISTS (SELECT 1 FROM active_team_locks WHERE team_id = teams.id)
      ORDER BY offers.team_id LIMIT ${pageSize + 1}`,
   )
-    .bind(userId, cursor ?? "")
+    .bind(userId, cursor ?? "", userId, c.get("session").token_hash)
     .all<TeamHandoverOffer>();
   const offers = results.slice(0, pageSize);
   return c.json({
@@ -181,6 +188,7 @@ teamHandoverRouter.post(
        JOIN team_members ON team_members.team_id = offers.team_id AND team_members.user_id = ?1 AND team_members.role = 'member'
        WHERE offers.nominee_id = ?1 AND offers.offer_id = ?2
          AND ${eligibleOffer}
+         AND NOT EXISTS (SELECT 1 FROM active_team_locks WHERE team_id = teams.id)
      )`;
     const result = await c.env.DB.prepare(
       `${sql} AND EXISTS (SELECT 1 ${activeSessionSql})`,
