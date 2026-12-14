@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { applyD1Migrations, reset } from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import type { LineupHistoryPage } from "../shared/lineups";
 import { register, request } from "./client";
@@ -264,6 +265,128 @@ it("retains confirmed team and player results by lineup after renames and closur
   expect(after.events[0].lineup).toHaveLength(5);
   expect(JSON.stringify(after)).not.toContain(playerId);
   expect((await history(`/players/${playerId}/history`)).events).toEqual([]);
+});
+
+it("keeps corrections specific to the moderated field and value across renames and closure", async () => {
+  const { admin, captain, player, teamId, opponentId, enter, result, finish } =
+    await setup();
+  await enter(teamId);
+  await enter(opponentId);
+  await result(crypto.randomUUID()).run();
+  await finish();
+  const teamPath = `/teams/${teamId}`;
+  const historyPath = teamPath + "/history";
+  const correct = (fields: { name?: string; tag?: string }) =>
+    request(
+      "/admin" + teamPath,
+      "PATCH",
+      { ...fields, reason: "Correction" },
+      admin,
+    );
+  const rename = async (name: string, tag: string) => {
+    await env.DB.prepare(
+      "UPDATE teams SET name = ?1, name_key = lower(?1), tag = ?2, tag_key = lower(?2) WHERE id = ?3",
+    )
+      .bind(name, tag, teamId)
+      .run();
+  };
+  await rename("Second Club", "ONE");
+  expect((await correct({ name: "Second Club", tag: "NEW" })).status).toBe(200);
+  const original = { id: teamId, name: "Squad ONE", tag: "NEW" };
+  expect((await history(historyPath)).events[0].team).toEqual(original);
+  expect((await correct({ name: "Third Club" })).status).toBe(200);
+  expect((await history(historyPath)).events[0].team).toEqual(original);
+  expect((await correct({ tag: "TWO" })).status).toBe(409);
+  expect((await history(historyPath)).events[0].team).toEqual(original);
+  expect((await correct({ tag: "FIX" })).status).toBe(200);
+  await rename("Final Club", "END");
+  const expected = { ...original, tag: "FIX" };
+  expect((await history(historyPath)).events[0].team).toEqual(expected);
+  expect(
+    (
+      await request(
+        teamPath + "/close",
+        "POST",
+        { name: "Final Club", tag: "END" },
+        captain,
+      )
+    ).status,
+  ).toBe(200);
+  expect(
+    (await history(`/players/${player.account.id}/history`)).events[0].team,
+  ).toEqual(expected);
+  expect(
+    (await history(`/teams/${opponentId}/history`)).events[0].opponent,
+  ).toEqual(expected);
+  expect(
+    await env.DB.prepare(
+      "SELECT name, tag FROM lineup_team_snapshots WHERE team_id = ?",
+    )
+      .bind(teamId)
+      .first(),
+  ).toEqual({ name: "Squad ONE", tag: "ONE" });
+});
+
+it("uses the deletion index for the archive publication check", async () => {
+  const plan = await env.DB.prepare(
+    "EXPLAIN QUERY PLAN SELECT 1 FROM moderation_log WHERE team_id = ? AND action = 'delete'",
+  )
+    .bind(crypto.randomUUID())
+    .all<{ detail: string }>();
+  expect(plan.results.map((step) => step.detail)).toContainEqual(
+    expect.stringMatching(
+      /SEARCH moderation_log USING .*moderation_team_deletions/,
+    ),
+  );
+});
+
+it("preserves previously moderated displays across upgrade without publishing pending edits", async () => {
+  const index = env.TEST_MIGRATIONS.findIndex((m) => m.name.startsWith("0038"));
+  expect(index).toBeGreaterThan(0);
+  await reset();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, index));
+  const { teamId, opponentId, admin, enter, finish, eventId } = await setup();
+  await enter(teamId);
+  await enter(opponentId);
+  await finish();
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE teams SET name = 'Corrected', name_key = 'corrected' WHERE id = ?",
+    ).bind(teamId),
+    env.DB.prepare(
+      "INSERT INTO moderation_log(actor_id,team_id,team_name,action,reason) SELECT ?,id,name,'edit','Correction' FROM teams",
+    ).bind(admin.account.id),
+    env.DB.prepare(
+      "UPDATE teams SET name = 'Private draft', name_key = 'private draft', status = 'pending' WHERE id = ?",
+    ).bind(opponentId),
+  ]);
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(index));
+  await env.DB.batch([
+    env.DB.prepare(
+      "UPDATE teams SET name = 'Later', name_key = 'later' WHERE id = ?",
+    ).bind(teamId),
+    env.DB.prepare(
+      "UPDATE teams SET name = 'Published', name_key = 'published', status = 'approved' WHERE id = ?",
+    ).bind(opponentId),
+  ]);
+  expect((await history(`/teams/${teamId}/history`)).events[0].team).toEqual({
+    id: teamId,
+    name: "Corrected",
+    tag: "ONE",
+  });
+  expect(
+    (await history(`/teams/${opponentId}/history`)).events[0].team,
+  ).toEqual({
+    id: opponentId,
+    name: "—",
+    tag: "—",
+  });
+  await env.DB.prepare("DELETE FROM lineup_events WHERE id = ?")
+    .bind(eventId)
+    .run();
+  expect(
+    await env.DB.prepare("SELECT 1 FROM lineup_identity_corrections").first(),
+  ).toBeNull();
 });
 
 it("rejects incomplete or shared participants, bans and suspensions, and preserves active locks on erasure", async () => {

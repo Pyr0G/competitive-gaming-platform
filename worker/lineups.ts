@@ -53,15 +53,10 @@ function toHistory(row: HistoryRow): LineupHistory {
 }
 
 const publicEntries = `WITH visible AS NOT MATERIALIZED (
-  SELECT x.event_id, x.team_id,
-    CASE WHEN edits.id IS NULL THEN x.name ELSE COALESCE(t.name, ar.name) END AS name,
-    CASE WHEN edits.id IS NULL THEN x.tag ELSE COALESCE(t.tag, ar.tag) END AS tag
-  FROM lineup_team_snapshots x
+  SELECT x.event_id, x.team_id, x.name, x.tag
+  FROM lineup_identities x
   LEFT JOIN teams t ON t.id = x.team_id
   LEFT JOIN team_archives ar ON ar.id = x.team_id
-  LEFT JOIN moderation_log edits ON edits.id = (
-    SELECT MAX(id) FROM moderation_log WHERE team_id = x.team_id AND action = 'edit' AND id > x.edit_revision
-  )
   WHERE ar.published = 1 OR (t.status = 'approved'
     AND NOT EXISTS (SELECT 1 FROM current_team_moderation WHERE team_id = t.id AND status = 'suspended'))
 )`;
