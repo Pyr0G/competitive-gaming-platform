@@ -1,6 +1,7 @@
 import { env } from "cloudflare:workers";
 import { applyD1Migrations, reset } from "cloudflare:test";
 import { expect, it } from "vitest";
+import revokeRestoredInvitations from "../docs/revoke-restored-invitations.sql?raw";
 import type { Game, TeamDetails, TeamsResponse } from "../shared/contracts";
 import type { IssuedInvitation } from "../shared/roster";
 import { legacyPlayer, login, register, request, type Client } from "./client";
@@ -100,6 +101,40 @@ it("protects the code, replaces it once and revokes it on suspension", async () 
   await denied(await issue(id, captain));
   await env.DB.prepare("DELETE FROM team_moderation").run();
   await denied(await redeem(last, viewer), "INVITATION_REVOKED");
+});
+
+it("invalidates invitations recovered from a snapshot taken before revocation", async () => {
+  const captain = await register("RecoveryCaptain");
+  const viewer = await register("RecoveryViewer");
+  const id = await team(captain);
+  const original = await invite(id, captain);
+  await env.DB.prepare(
+    "CREATE TABLE invitation_snapshot AS SELECT * FROM team_invitations",
+  ).run();
+  const revoke = await request(
+    `/teams/${id}/invitations/${original.id}`,
+    "DELETE",
+    undefined,
+    captain,
+  );
+  expect(revoke.status).toBe(200);
+  await denied(await redeem(original, viewer), "INVITATION_REVOKED");
+  await env.DB.prepare(
+    "INSERT INTO team_invitations SELECT * FROM invitation_snapshot",
+  ).run();
+  await env.DB.prepare("DROP TABLE invitation_snapshot").run();
+  expect((await redeem(original, viewer, "preview")).status).toBe(200);
+
+  await env.DB.prepare(revokeRestoredInvitations).run();
+  expect(
+    await env.DB.prepare("SELECT COUNT(*) AS n FROM team_invitations").first(
+      "n",
+    ),
+  ).toBe(0);
+  await denied(await redeem(original, viewer, "preview"), "INVITATION_REVOKED");
+  await denied(await redeem(original, viewer), "INVITATION_REVOKED");
+  expect((await details(id)).memberCount).toBe(1);
+  expect((await redeem(await invite(id, captain), viewer)).status).toBe(200);
 });
 
 it("rolls a failed redemption back and serializes concurrent uses of the same invitation", async () => {
