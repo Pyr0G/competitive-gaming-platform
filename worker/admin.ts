@@ -34,6 +34,7 @@ interface AdminUserRow {
   bio: string;
   created_at: string;
   is_admin: number;
+  ban_revision: number;
   banned_at: string | null;
   banned_until: string | null;
   ban_reason: string | null;
@@ -78,19 +79,16 @@ const idSchema = z.string().uuid();
 const reasonSchema = z
   .object({ reason: z.string().trim().min(3).max(1000) })
   .strict();
+const revision = z.int().nonnegative();
 const banSchema = reasonSchema.extend({
+  expectedRevision: revision.default(0),
   durationHours: z.literal(sanctionHours).optional(),
 });
-const unbanSchema = reasonSchema
-  .extend({
-    expectedBannedAt: z.iso.datetime().optional(),
-    expectedBannedUntil: z.iso.datetime().nullable().optional(),
-  })
-  .refine(
-    (body) =>
-      (body.expectedBannedAt === undefined) ===
-      (body.expectedBannedUntil === undefined),
-  );
+const unbanSchema = reasonSchema.extend({ expectedRevision: revision });
+const banRevisionSql = `COALESCE((
+  SELECT id FROM admin_actions WHERE target_user_id = users.id AND action IN ('ban', 'unban')
+  ORDER BY id DESC LIMIT 1
+), 0)`;
 
 function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value);
@@ -105,6 +103,7 @@ function toUser(row: AdminUserRow): AdminUser {
     bio: row.bio,
     createdAt: row.created_at,
     isAdmin: Boolean(row.is_admin),
+    banRevision: row.ban_revision,
     bannedAt: row.banned_at,
     bannedUntil: row.banned_until,
     banReason: row.ban_reason,
@@ -124,8 +123,9 @@ adminRouter.get("/admin/users", async (c) => {
   const { results } = await c.env.DB.prepare(
     `
     SELECT id, username, bio, created_at, is_admin, current_ban AS banned_at,
+      ${banRevisionSql} AS ban_revision,
       CASE WHEN current_ban IS NOT NULL THEN banned_until END AS banned_until,
-      CASE WHEN current_ban IS NOT NULL THEN ban_reason END AS ban_reason FROM user_access
+      CASE WHEN current_ban IS NOT NULL THEN ban_reason END AS ban_reason FROM user_access AS users
     WHERE deleted_at IS NULL AND (?1 = '' OR instr(username_key, ?1) > 0)
       AND (?2 = '' OR created_at < ?2 OR (created_at = ?2 AND id < ?3))
     ORDER BY created_at DESC, id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}
@@ -152,28 +152,21 @@ async function moderate(c: Context<AppEnv>, action: "ban" | "unban") {
     body.action === "ban"
       ? sanctionExpiry(timestamp, body.durationHours)
       : null;
-  const tokenHash = c.get("session").token_hash;
-  const change =
-    body.action === "ban"
-      ? c.env.DB.prepare(
-          `UPDATE users SET banned_at = ?, ban_reason = ?, banned_until = ?
-         WHERE id = ? AND is_admin = 0 AND EXISTS (SELECT 1 FROM unbanned_users u WHERE u.id = users.id)
-           AND EXISTS (${adminActorSql})`,
-        ).bind(timestamp, reason, expiresAt, targetId, actorId, tokenHash)
-      : c.env.DB.prepare(
-          `UPDATE users SET banned_at = NULL, ban_reason = NULL, banned_until = NULL
-         WHERE id = ?1 AND is_admin = 0 AND EXISTS (SELECT 1 FROM banned_users WHERE id = ?1)
-           AND (?2 IS NULL OR banned_at = ?2) AND banned_until IS ?3
-           AND EXISTS (${adminActorSql})`,
-        ).bind(
-          targetId,
-          body.expectedBannedAt ?? null,
-          body.expectedBannedUntil ?? null,
-          actorId,
-          tokenHash,
-        );
+  const eligible = action === "ban" ? "unbanned_users" : "banned_users";
   const [result] = await c.env.DB.batch([
-    change,
+    c.env.DB.prepare(
+      `UPDATE users SET banned_at = ?1, ban_reason = ?2, banned_until = ?3
+       WHERE id = ?4 AND is_admin = 0 AND EXISTS (SELECT 1 FROM ${eligible} WHERE id = ?4)
+         AND ${banRevisionSql} = ?5 AND EXISTS (${adminActorSql})`,
+    ).bind(
+      action === "ban" ? timestamp : null,
+      action === "ban" ? reason : null,
+      expiresAt,
+      targetId,
+      body.expectedRevision,
+      actorId,
+      c.get("session").token_hash,
+    ),
     c.env.DB.prepare(
       `
       INSERT INTO admin_actions(actor_id, target_user_id, action, reason, created_at, expires_at)

@@ -18,11 +18,15 @@ async function setup() {
     .bind(staff.account.id)
     .run();
   const url = `/admin/users/${player.account.id}`;
-  const ban = (durationHours?: unknown, actor = staff) =>
+  const ban = (durationHours?: unknown, reviewed?: AdminUser, actor = staff) =>
     request(
       url + "/ban",
       "POST",
-      { reason: "Synthetic restriction", durationHours },
+      {
+        reason: "Synthetic restriction",
+        durationHours,
+        expectedRevision: reviewed?.banRevision,
+      },
       actor,
     );
   const unban = (reviewed?: AdminUser) =>
@@ -31,8 +35,7 @@ async function setup() {
       "POST",
       {
         reason: "Appeal accepted",
-        expectedBannedAt: reviewed?.bannedAt,
-        expectedBannedUntil: reviewed?.bannedUntil,
+        expectedRevision: reviewed?.banRevision,
       },
       staff,
     );
@@ -178,7 +181,8 @@ it("expires a player ban across sign-in, recovery, chat, search, rosters and adm
     expect((await request("/sync", "GET", undefined, old)).status).toBe(401);
   expect((await login(username)).account.id).toBe(id);
   expect((await unban(banned)).status).toBe(409);
-  expect((await ban()).status).toBe(200);
+  expect((await ban()).status).toBe(409);
+  expect((await ban(undefined, await current())).status).toBe(200);
   expect((await unban(banned)).status).toBe(409);
   expect(await get("/admin/actions")).toMatchObject({
     actions: [
@@ -188,9 +192,28 @@ it("expires a player ban across sign-in, recovery, chat, search, rosters and adm
   });
 });
 
+it("rejects stale decisions after an indefinite ban is lifted and replaced", async () => {
+  const { ban, unban, current, get } = await setup();
+  const active = await current();
+  expect((await ban()).status).toBe(200);
+  const first = await current();
+  expect((await unban()).status).toBe(400);
+  expect((await unban(first)).status).toBe(200);
+  expect((await ban(24, active)).status).toBe(409);
+  expect((await ban(undefined, await current())).status).toBe(200);
+  const replacement = await current();
+  expect(replacement.banRevision).toBeGreaterThan(first.banRevision);
+  expect((await unban(first)).status).toBe(409);
+  expect((await unban()).status).toBe(400);
+  expect(await current()).toEqual(replacement);
+  expect(await get("/admin/actions")).toMatchObject({
+    actions: [{ action: "ban" }, { action: "unban" }, { action: "ban" }],
+  });
+});
+
 it("validates duration, serializes simultaneous decisions and protects early unbans", async () => {
   const { player, ban, unban, current, get } = await setup();
-  expect((await ban(1, player)).status).toBe(403);
+  expect((await ban(1, undefined, player)).status).toBe(403);
   for (const invalid of [-1, 0, 1.5, 2, 721, "24", null])
     expect((await ban(invalid)).status).toBe(400);
   const responses = await Promise.all([ban(168), ban(720)]);
@@ -200,9 +223,9 @@ it("validates duration, serializes simultaneous decisions and protects early unb
     (Date.parse(original.bannedUntil!) - Date.parse(original.bannedAt!)) /
       3600000,
   );
-  expect((await unban()).status).toBe(409);
+  expect((await unban()).status).toBe(400);
   expect((await unban(original)).status).toBe(200);
-  expect((await ban(1)).status).toBe(200);
+  expect((await ban(1, await current())).status).toBe(200);
   expect((await unban(original)).status).toBe(409);
   const latest = await current();
   expect((await unban(latest)).status).toBe(200);

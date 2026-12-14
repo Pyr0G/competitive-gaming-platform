@@ -158,6 +158,7 @@ export interface SearchResponse {
 
 export interface AdminUser extends Player {
   isAdmin: boolean;
+  banRevision: number;
   bannedAt: string | null;
   bannedUntil: string | null;
   banReason: string | null;

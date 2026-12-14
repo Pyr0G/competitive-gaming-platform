@@ -1284,15 +1284,14 @@ describe("private conversations and moderation", () => {
     const users = (await (
       await request("/admin/users", "GET", undefined, admin)
     ).json()) as { users: AdminUser[] };
-    expect(
-      users.users.find((u) => u.id === user.account.id)?.bannedAt,
-    ).not.toBeNull();
+    const banned = users.users.find((u) => u.id === user.account.id)!;
+    expect(banned.bannedAt).not.toBeNull();
     expect(
       (
         await request(
           `/admin/users/${user.account.id}/unban`,
           "POST",
-          { reason: "Appeal accepted" },
+          { reason: "Appeal accepted", expectedRevision: banned.banRevision },
           admin,
         )
       ).status,
@@ -1971,12 +1970,21 @@ describe("home posts and teams", () => {
     }
 
     async function moderate(user: Client, action: "ban" | "unban") {
+      const { users } = await (
+        await request("/admin/users", "GET", undefined, admin)
+      ).json<{ users: AdminUser[] }>();
+      const { banRevision } = users.find(
+        (item) => item.id === user.account.id,
+      )!;
       expect(
         (
           await request(
             `/admin/users/${user.account.id}/${action}`,
             "POST",
-            { reason: "Synthetic roster moderation" },
+            {
+              reason: "Synthetic roster moderation",
+              expectedRevision: banRevision,
+            },
             admin,
           )
         ).status,
