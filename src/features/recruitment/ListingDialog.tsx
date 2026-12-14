@@ -8,7 +8,7 @@ import { readRecruitDraft, saveRecruitDraft } from "../../lib/drafts";
 import { gameLabels } from "../showcase/format";
 import type { Game } from "../showcase/types";
 import { ListingCard } from "./ListingCard";
-import { ListingRankAutofill } from "../extensions/game-accounts";
+import { useListingRankAutofill } from "../extensions/game-accounts";
 
 export function ListingDialog({ close }: { close: () => void }) {
   const { t } = useLocale();
@@ -19,7 +19,11 @@ export function ListingDialog({ close }: { close: () => void }) {
   const [title, setTitle] = useState(draft?.title ?? "");
   const [game, setGame] = useState<Game>(draft?.game ?? "cs2");
   const [role, setRole] = useState(draft?.role ?? "entry");
-  const [level, setLevel] = useState(draft?.level ?? "6");
+  const [levels, setLevels] = useState<Partial<Record<Game, string>>>(() =>
+    draft ? { [draft.game ?? "cs2"]: draft.level } : {},
+  );
+  const autofill = useListingRankAutofill(game);
+  const level = levels[game] ?? autofill?.level ?? "6";
   const [description, setDescription] = useState(draft?.description ?? "");
   const [storageError, setStorageError] = useState("");
   function submit(event: FormEvent) {
@@ -86,10 +90,12 @@ export function ListingDialog({ close }: { close: () => void }) {
             max={10}
             required
             value={level}
-            onChange={(event) => setLevel(event.target.value)}
+            onChange={(event) =>
+              setLevels({ ...levels, [game]: event.target.value })
+            }
           />
         </label>
-        <ListingRankAutofill game={game} onLevel={setLevel} />
+        {levels[game] === undefined && autofill?.notice}
         <label>
           {t("recruitment.titleLabel")}
           <input

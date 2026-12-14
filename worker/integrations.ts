@@ -1,6 +1,6 @@
 import { Buffer } from "node:buffer";
 import type { ZodType } from "zod";
-import type { Bindings } from "./core";
+import { fail, type Bindings } from "./core";
 
 export const providers = ["faceit", "steam", "riot"] as const;
 export type Provider = (typeof providers)[number];
@@ -150,7 +150,7 @@ export async function cachedProvider<T>(
     schema: ZodType<T>;
     live: (key: string) => Promise<T>;
     sandbox: () => T;
-    refresh?: boolean;
+    refresh?: boolean | "required";
   },
 ): Promise<ProviderResult<T>> {
   const { provider, resource, ttlSeconds, schema } = options;
@@ -162,7 +162,8 @@ export async function cachedProvider<T>(
       fetchedAt: new Date().toISOString(),
     };
   }
-  const row = await readCache(env.DB, provider, resource);
+  const requireFresh = options.refresh === "required";
+  const row = requireFresh ? null : await readCache(env.DB, provider, resource);
   const cached = parseCached(row, schema);
   if (
     cached &&
@@ -180,6 +181,7 @@ export async function cachedProvider<T>(
     if (Buffer.byteLength(payload) > maxPayload)
       throw new Error("Provider payload exceeded limit");
   } catch {
+    if (requireFresh) fail(503, "SERVICE_UNAVAILABLE");
     if (cached?.source === "live") {
       await env.DB.prepare(
         `UPDATE integration_cache SET expires_at = MAX(expires_at, ?)
