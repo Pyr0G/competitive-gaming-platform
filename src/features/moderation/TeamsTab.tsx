@@ -1,15 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import {
-  Ban,
-  Eye,
-  History,
-  Pencil,
-  RotateCcw,
-  Search,
-  Send,
-  Trash2,
-} from "lucide-react";
+import { Search } from "lucide-react";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { Alert, Loading } from "../../components/ui";
 import { useLocale, type MessageKey } from "../../i18n";
@@ -17,14 +8,9 @@ import { teamStatuses, type ModeratedTeam } from "../../../shared/moderation";
 import { teamListPath } from "./api";
 import { useModerationList } from "./useModerationList";
 import { PageControls } from "./PageControls";
-import {
-  AlertDialog,
-  DeleteDialog,
-  EditDialog,
-  HistoryDialog,
-  StatusDialog,
-  type DialogKind,
-} from "./TeamDialogs";
+import { TeamDialog, type DialogKind } from "./TeamDialogs";
+import { SanctionExpiry } from "./Sanction";
+import { TeamActionButtons } from "../teams/TeamActionButtons";
 
 export function TeamsTab({
   notify,
@@ -120,6 +106,9 @@ export function TeamsTab({
                     <span className={`mod-pill is-${team.status}`}>
                       {t(`mod.status.${team.status}`)}
                     </span>
+                    {team.status === "suspended" && (
+                      <SanctionExpiry expiresAt={team.suspendedUntil} />
+                    )}
                     {team.statusReason && (
                       <small className="mod-reason">{team.statusReason}</small>
                     )}
@@ -127,83 +116,7 @@ export function TeamsTab({
                   <td>{team.openAlerts}</td>
                   <td>
                     <div className="mod-actions">
-                      <button
-                        title={t("mod.action.edit")}
-                        aria-label={t("mod.action.edit")}
-                        onClick={() => open("edit", team)}
-                      >
-                        <Pencil size={16} />
-                      </button>
-                      <button
-                        title={t(
-                          team.status === "review"
-                            ? "mod.action.clearReview"
-                            : "mod.action.review",
-                        )}
-                        aria-label={t(
-                          team.status === "review"
-                            ? "mod.action.clearReview"
-                            : "mod.action.review",
-                        )}
-                        className={team.status === "review" ? "is-on" : ""}
-                        onClick={() =>
-                          open(
-                            team.status === "review" ? "clearReview" : "review",
-                            team,
-                          )
-                        }
-                      >
-                        <Eye size={16} />
-                      </button>
-                      <button
-                        title={t(
-                          team.status === "suspended"
-                            ? "mod.action.restore"
-                            : "mod.action.suspend",
-                        )}
-                        aria-label={t(
-                          team.status === "suspended"
-                            ? "mod.action.restore"
-                            : "mod.action.suspend",
-                        )}
-                        className={team.status === "suspended" ? "is-on" : ""}
-                        onClick={() =>
-                          open(
-                            team.status === "suspended" ? "restore" : "suspend",
-                            team,
-                          )
-                        }
-                      >
-                        {team.status === "suspended" ? (
-                          <RotateCcw size={16} />
-                        ) : (
-                          <Ban size={16} />
-                        )}
-                      </button>
-                      {team.captainId && (
-                        <button
-                          title={t("mod.action.alert")}
-                          aria-label={t("mod.action.alert")}
-                          onClick={() => open("alert", team)}
-                        >
-                          <Send size={16} />
-                        </button>
-                      )}
-                      <button
-                        title={t("mod.action.history")}
-                        aria-label={t("mod.action.history")}
-                        onClick={() => open("history", team)}
-                      >
-                        <History size={16} />
-                      </button>
-                      <button
-                        title={t("mod.action.delete")}
-                        aria-label={t("mod.action.delete")}
-                        className="is-danger"
-                        onClick={() => open("delete", team)}
-                      >
-                        <Trash2 size={16} />
-                      </button>
+                      <TeamActionButtons team={team} open={open} />
                     </div>
                   </td>
                 </tr>
@@ -213,42 +126,14 @@ export function TeamsTab({
         </div>
       )}
       <PageControls {...page} />
-      {dialog?.kind === "edit" && (
-        <EditDialog
+      {dialog && (
+        <TeamDialog
+          kind={dialog.kind}
           team={dialog.team}
           close={() => setDialog(null)}
           done={finish}
+          refresh={page.reset}
         />
-      )}
-      {dialog &&
-        (dialog.kind === "review" ||
-          dialog.kind === "clearReview" ||
-          dialog.kind === "suspend" ||
-          dialog.kind === "restore") && (
-          <StatusDialog
-            kind={dialog.kind}
-            team={dialog.team}
-            close={() => setDialog(null)}
-            done={finish}
-            refresh={page.reset}
-          />
-        )}
-      {dialog?.kind === "alert" && (
-        <AlertDialog
-          team={dialog.team}
-          close={() => setDialog(null)}
-          done={finish}
-        />
-      )}
-      {dialog?.kind === "delete" && (
-        <DeleteDialog
-          team={dialog.team}
-          close={() => setDialog(null)}
-          done={finish}
-        />
-      )}
-      {dialog?.kind === "history" && (
-        <HistoryDialog team={dialog.team} close={() => setDialog(null)} />
       )}
     </>
   );

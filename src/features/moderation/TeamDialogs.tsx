@@ -12,6 +12,7 @@ import {
 import { changeTeamStatus, deleteTeam, editTeam, sendTeamAlert } from "./api";
 import { RequestError } from "../../lib/api";
 import { PageControls } from "./PageControls";
+import { getDurationHours, SanctionDuration, SanctionExpiry } from "./Sanction";
 import { useModerationList } from "./useModerationList";
 
 export type DialogKind =
@@ -28,6 +29,54 @@ interface DialogProps {
   team: ModeratedTeam;
   close: () => void;
   done: (message: MessageKey) => void;
+  refresh: () => void;
+}
+
+export function TeamDialog({
+  kind,
+  ...props
+}: DialogProps & { kind: DialogKind }) {
+  switch (kind) {
+    case "edit":
+      return <EditDialog {...props} />;
+    case "alert":
+      return <AlertDialog {...props} />;
+    case "delete":
+      return <DeleteDialog {...props} />;
+    case "history":
+      return <HistoryDialog {...props} />;
+    default:
+      return <StatusDialog kind={kind} {...props} />;
+  }
+}
+
+function useTeamAction({ done, refresh, close }: DialogProps) {
+  const { request } = useSession();
+  const { busy, error, run } = useAction();
+  function save(operation: () => Promise<unknown>, message: MessageKey) {
+    void run(async () => {
+      try {
+        await operation();
+      } catch (failure) {
+        if (
+          failure instanceof RequestError &&
+          [403, 404, 409].includes(failure.status)
+        )
+          refresh();
+        throw failure;
+      }
+      done(message);
+    });
+  }
+  return {
+    request,
+    busy,
+    error,
+    save,
+    close: () => {
+      if (!busy) close();
+    },
+  };
 }
 
 const statusTargets = {
@@ -68,10 +117,10 @@ function ReasonField({
   );
 }
 
-export function EditDialog({ team, close, done }: DialogProps) {
+function EditDialog(props: DialogProps) {
+  const { team } = props;
   const { t } = useLocale();
-  const { request } = useSession();
-  const action = useAction();
+  const action = useTeamAction(props);
   const [name, setName] = useState(team.name);
   const [tag, setTag] = useState(team.tag);
   const [reason, setReason] = useState("");
@@ -80,13 +129,13 @@ export function EditDialog({ team, close, done }: DialogProps) {
     const change: { name?: string; tag?: string } = {};
     if (name !== team.name) change.name = name;
     if (tag !== team.tag) change.tag = tag;
-    void action.run(async () => {
-      await editTeam(request, team.id, change, reason);
-      done("mod.saved");
-    });
+    action.save(
+      () => editTeam(action.request, team.id, change, reason),
+      "mod.saved",
+    );
   }
   return (
-    <Dialog title={t("mod.dialog.edit")} close={close}>
+    <Dialog title={t("mod.dialog.edit")} close={action.close}>
       <form className="form-stack" onSubmit={submit}>
         <Alert code={action.error} />
         <label>
@@ -121,37 +170,39 @@ export function EditDialog({ team, close, done }: DialogProps) {
   );
 }
 
-export function StatusDialog({
-  kind,
-  team,
-  close,
-  done,
-  refresh,
-}: DialogProps & { kind: keyof typeof statusTargets; refresh: () => void }) {
+function StatusDialog(
+  props: DialogProps & { kind: keyof typeof statusTargets },
+) {
+  const { kind, team } = props;
   const { t } = useLocale();
-  const { request } = useSession();
-  const action = useAction();
+  const action = useTeamAction(props);
   const [reason, setReason] = useState("");
-  function submit(event: FormEvent) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void action.run(async () => {
-      try {
-        await changeTeamStatus(request, team, statusTargets[kind], reason);
-      } catch (failure) {
-        if (failure instanceof RequestError && failure.status === 409)
-          refresh();
-        throw failure;
-      }
-      done("mod.saved");
-    });
+    const durationHours = getDurationHours(event.currentTarget);
+    action.save(
+      () =>
+        changeTeamStatus(
+          action.request,
+          team,
+          statusTargets[kind],
+          reason,
+          durationHours,
+        ),
+      "mod.saved",
+    );
   }
   return (
-    <Dialog title={t(`mod.dialog.${kind}`)} close={close}>
+    <Dialog title={t(`mod.dialog.${kind}`)} close={action.close}>
       <form className="form-stack" onSubmit={submit}>
         <Alert code={action.error} />
         <p className="muted">
           {team.name} [{team.tag}]
         </p>
+        {kind === "suspend" && <SanctionDuration />}
+        {kind === "restore" && (
+          <SanctionExpiry expiresAt={team.suspendedUntil} />
+        )}
         <ReasonField value={reason} change={setReason} />
         <button
           className="button"
@@ -164,10 +215,10 @@ export function StatusDialog({
   );
 }
 
-export function AlertDialog({ team, close, done }: DialogProps) {
+function AlertDialog(props: DialogProps) {
+  const { team } = props;
   const { t } = useLocale();
-  const { request } = useSession();
-  const action = useAction();
+  const action = useTeamAction(props);
   const [template, setTemplate] = useState<AlertTemplate>("rename");
   const [message, setMessage] = useState(t("mod.preset.rename"));
   const [deadline, setDeadline] = useState<number>(presetHours.rename);
@@ -178,17 +229,18 @@ export function AlertDialog({ team, close, done }: DialogProps) {
   }
   function submit(event: FormEvent) {
     event.preventDefault();
-    void action.run(async () => {
-      await sendTeamAlert(request, team.id, {
-        template,
-        message,
-        deadlineHours: deadline,
-      });
-      done("mod.alertSent");
-    });
+    action.save(
+      () =>
+        sendTeamAlert(action.request, team.id, {
+          template,
+          message,
+          deadlineHours: deadline,
+        }),
+      "mod.alertSent",
+    );
   }
   return (
-    <Dialog title={t("mod.dialog.alert")} close={close}>
+    <Dialog title={t("mod.dialog.alert")} close={action.close}>
       <form className="form-stack" onSubmit={submit}>
         <Alert code={action.error} />
         <label>
@@ -236,20 +288,20 @@ export function AlertDialog({ team, close, done }: DialogProps) {
   );
 }
 
-export function DeleteDialog({ team, close, done }: DialogProps) {
+function DeleteDialog(props: DialogProps) {
+  const { team } = props;
   const { t } = useLocale();
-  const { request } = useSession();
-  const action = useAction();
+  const action = useTeamAction(props);
   const [reason, setReason] = useState("");
   function submit(event: FormEvent) {
     event.preventDefault();
-    void action.run(async () => {
-      await deleteTeam(request, team.id, reason);
-      done("mod.deleted");
-    });
+    action.save(
+      () => deleteTeam(action.request, team.id, reason),
+      "mod.deleted",
+    );
   }
   return (
-    <Dialog title={t("mod.dialog.delete")} close={close}>
+    <Dialog title={t("mod.dialog.delete")} close={action.close}>
       <form className="form-stack" onSubmit={submit}>
         <Alert code={action.error} />
         <p className="mod-warning">
@@ -264,10 +316,7 @@ export function DeleteDialog({ team, close, done }: DialogProps) {
   );
 }
 
-export function HistoryDialog({
-  team,
-  close,
-}: Pick<DialogProps, "team" | "close">) {
+function HistoryDialog({ team, close }: Pick<DialogProps, "team" | "close">) {
   const { t, date } = useLocale();
   const page = useModerationList(`/admin/teams/${team.id}/alerts`, "alerts");
   const { rows: alerts, loading, error } = page;

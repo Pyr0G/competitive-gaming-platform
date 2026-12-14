@@ -21,6 +21,11 @@ import {
   validReviewMessage,
 } from "../../../shared/review-message";
 import { TeamIcon } from "../teams/team-icon";
+import {
+  getDurationHours,
+  SanctionDuration,
+  SanctionExpiry,
+} from "../moderation/Sanction";
 import { gameLabels } from "../showcase/format";
 import { json, RequestError } from "../../lib/api";
 import {
@@ -235,15 +240,32 @@ export function AdminPage() {
       refreshPage();
     }, "admin.postSaved");
   }
-  function submitModeration(event: FormEvent) {
+  function submitModeration(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const durationHours = getDurationHours(event.currentTarget);
     void action.run(async () => {
-      if (moderation?.user)
-        await request(
-          `/admin/users/${moderation.user.id}/${moderation.user.bannedAt ? "unban" : "ban"}`,
-          json("POST", { reason }),
-        );
-      else if (moderation?.report)
+      if (moderation?.user) {
+        const { id, bannedAt, bannedUntil } = moderation.user;
+        const payload = bannedAt
+          ? {
+              reason,
+              expectedBannedAt: bannedAt,
+              expectedBannedUntil: bannedUntil,
+            }
+          : { reason, durationHours };
+        try {
+          await request(
+            `/admin/users/${id}/${bannedAt ? "unban" : "ban"}`,
+            json("POST", payload),
+          );
+        } catch (failure) {
+          if (failure instanceof RequestError && failure.status === 409) {
+            refreshPage();
+            throw new RequestError("ban_changed", 409);
+          }
+          throw failure;
+        }
+      } else if (moderation?.report)
         await request(
           `/admin/reports/${moderation.report.id}/resolve`,
           json("POST", { reason }),
@@ -402,6 +424,9 @@ export function AdminPage() {
                           >
                             {t(user.bannedAt ? "admin.banned" : "admin.active")}
                           </span>
+                          {user.bannedAt && (
+                            <SanctionExpiry expiresAt={user.bannedUntil} />
+                          )}
                         </td>
                         <td>
                           {t(user.isAdmin ? "admin.admin" : "admin.member")}
@@ -413,6 +438,7 @@ export function AdminPage() {
                               <button
                                 className="button button-secondary button-small"
                                 onClick={() => {
+                                  action.setError("");
                                   setModeration({ user });
                                   setReason("");
                                 }}
@@ -601,6 +627,7 @@ export function AdminPage() {
                       <button
                         className="button button-secondary button-small"
                         onClick={() => {
+                          action.setError("");
                           setModeration({ report });
                           setReason("");
                         }}
@@ -636,7 +663,12 @@ export function AdminPage() {
                 <tbody>
                   {actions.map((item) => (
                     <tr key={item.id}>
-                      <td>{t(actionLabels[item.action])}</td>
+                      <td>
+                        {t(actionLabels[item.action])}
+                        {item.action === "ban" && (
+                          <SanctionExpiry expiresAt={item.expiresAt} />
+                        )}
+                      </td>
                       <td>{retainedPlayerName(item.actorUsername, t)}</td>
                       <td>
                         {item.team?.exists ? (
@@ -812,9 +844,21 @@ export function AdminPage() {
           className="moderation-dialog"
         >
           <p className="muted">
-            {t(moderation.user ? "admin.banHelp" : "admin.resolveHelp")}
+            {t(
+              moderation.user
+                ? moderation.user.bannedAt
+                  ? "admin.unbanHelp"
+                  : "admin.banHelp"
+                : "admin.resolveHelp",
+            )}
           </p>
           <form className="form-stack" onSubmit={submitModeration}>
+            {moderation.user &&
+              (moderation.user.bannedAt ? (
+                <SanctionExpiry expiresAt={moderation.user.bannedUntil} />
+              ) : (
+                <SanctionDuration />
+              ))}
             <label>
               {t(moderation.report ? "admin.resolveNote" : "admin.reason")}
               <textarea
@@ -836,7 +880,10 @@ export function AdminPage() {
               >
                 {t("common.cancel")}
               </button>
-              <button className="button" disabled={action.busy}>
+              <button
+                className="button"
+                disabled={action.busy || action.error === "ban_changed"}
+              >
                 {t(
                   moderation.user
                     ? moderation.user.bannedAt

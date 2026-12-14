@@ -17,6 +17,7 @@ export function changeTeamStatus(
   team: ModeratedTeam,
   status: TeamStatus,
   reason: string,
+  durationHours?: number,
 ) {
   return request<unknown>(
     `/admin/teams/${team.id}/status`,
@@ -25,6 +26,7 @@ export function changeTeamStatus(
       expectedStatus: team.status,
       expectedRevision: team.statusRevision,
       reason,
+      durationHours,
     }),
   );
 }

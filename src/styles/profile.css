@@ -358,6 +358,18 @@
 }
 
 @media (max-width: 720px) {
+  .admin-rail {
+    position: static;
+  }
+
+  .admin-rail-title {
+    flex-wrap: wrap;
+  }
+
+  .admin-rail-actions button {
+    min-height: 44px;
+  }
+
   .match-row {
     grid-template-columns: auto minmax(0, 1fr) auto;
   }

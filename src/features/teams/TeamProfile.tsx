@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, useParams } from "react-router-dom";
 import { Crown, MessageSquarePlus, Users } from "lucide-react";
 import type { TeamDetails } from "../../../shared/contracts";
@@ -10,6 +10,7 @@ import { TeamCrest } from "../../components/art/TeamCrest";
 import { Alert, Avatar, Loading } from "../../components/ui";
 import { useLocale } from "../../i18n";
 import { RequestError } from "../../lib/api";
+import { SanctionExpiry } from "../moderation/Sanction";
 import { AlertBanner } from "../preview/AlertBanner";
 import {
   useIsTeamCaptain,
@@ -27,6 +28,7 @@ import {
   type Game,
 } from "../showcase";
 import { TeamAdminRail } from "./TeamAdminRail";
+import { StoredTeamAdminRail } from "./StoredTeamAdminRail";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { TeamHandover } from "./TeamHandover";
 import { TeamIcon } from "./team-icon";
@@ -60,11 +62,13 @@ type View = {
 
 function Profile({
   view,
+  adminRail,
   edit,
   team,
   updateTeam,
 }: {
   view: View;
+  adminRail?: ReactNode;
   edit?: () => void;
   team?: TeamDetails;
   updateTeam?: (team: TeamDetails | null) => void;
@@ -83,9 +87,10 @@ function Profile({
   const matches = useVisibleShowcaseMatches().filter(
     (match) => match.teamA === view.id || match.teamB === view.id,
   );
-  if (moderation?.deleted) return <TeamNotFound />;
+  if (moderation?.deleted) return <TeamUnavailable />;
   return (
     <div className="page-container section-page team-profile">
+      {adminRail}
       {moderation && role === "admin" && (
         <TeamAdminRail teamId={view.id} name={view.name} tag={view.tag} />
       )}
@@ -153,6 +158,9 @@ function Profile({
                 view.status
                   ? "team.suspendedVisibility"
                   : "team.suspendedNotice",
+              )}
+              {team && (
+                <SanctionExpiry expiresAt={team.suspendedUntil ?? null} />
               )}
             </p>
           )}
@@ -322,13 +330,27 @@ function Profile({
   );
 }
 
-function TeamNotFound({ error = "" }: { error?: string }) {
+function TeamUnavailable({
+  error,
+  retry,
+}: {
+  error?: string;
+  retry?: () => void;
+}) {
   const { t } = useLocale();
   return (
     <div className="empty-state">
       <Users size={32} />
-      <h1>{t("teams.notFound")}</h1>
-      <Alert code={error} />
+      {error && error !== "NOT_FOUND" && retry ? (
+        <>
+          <Alert code={error} />
+          <button className="button" onClick={retry}>
+            {t("common.retry")}
+          </button>
+        </>
+      ) : (
+        <h1>{t("teams.notFound")}</h1>
+      )}
       <Link to="/teams" className="button button-secondary">
         {t("nav.teams")}
       </Link>
@@ -343,6 +365,7 @@ export function TeamPage() {
   const [team, setTeam] = useState<TeamDetails | null>(null);
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const demo = useDemoMode();
   const showcase = demo ? findShowcaseTeam(id) : undefined;
@@ -353,17 +376,24 @@ export function TeamPage() {
       signal: controller.signal,
     })
       .then((result) => {
-        if (!controller.signal.aborted) setTeam(result.team);
+        if (controller.signal.aborted) return;
+        setTeam(result.team);
+        setError("");
       })
       .catch((failure) => {
-        if (!controller.signal.aborted)
-          setError(failure instanceof RequestError ? failure.code : "generic");
+        if (controller.signal.aborted) return;
+        setTeam(null);
+        setError(failure instanceof RequestError ? failure.code : "generic");
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [id, request, showcase, account]);
+  }, [id, request, showcase, account, revision]);
+  function refresh() {
+    setLoading(true);
+    setRevision((value) => value + 1);
+  }
   if (showcase) {
     return (
       <Profile
@@ -405,12 +435,22 @@ export function TeamPage() {
         </Link>
       </div>
     );
-  if (loading) return <Loading />;
-  if (!team) return <TeamNotFound error={error} />;
+  if (loading && !team) return <Loading />;
+  if (!team) return <TeamUnavailable error={error} retry={refresh} />;
   return (
     <>
       <Profile
         team={team}
+        adminRail={
+          account.isAdmin &&
+          team.adminModeration && (
+            <StoredTeamAdminRail
+              team={team.adminModeration}
+              refresh={refresh}
+              loading={loading}
+            />
+          )
+        }
         updateTeam={setTeam}
         edit={
           team.status === "rejected" && account.id === team.captainId
@@ -448,7 +488,7 @@ export function TeamPage() {
         <CreateTeamDialog
           rejected={team}
           close={() => setEditing(false)}
-          onResubmit={setTeam}
+          onResubmit={team.adminModeration ? refresh : setTeam}
         />
       )}
     </>
