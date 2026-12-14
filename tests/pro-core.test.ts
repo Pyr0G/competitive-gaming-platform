@@ -1,4 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import {
+  applyD1Migrations,
+  createScheduledController,
+  reset,
+} from "cloudflare:test";
 import { env } from "cloudflare:workers";
 import { z } from "zod";
 import type {
@@ -14,6 +19,7 @@ import {
   seededRandom,
 } from "../worker/integrations";
 import { register, request, type Client } from "./client";
+import worker from "../worker/index";
 
 async function admin(username: string) {
   const client = await register(username);
@@ -35,6 +41,38 @@ async function createPost(staff: Client, data: object) {
 const sample = z.object({ elo: z.number(), nickname: z.string() });
 
 describe("post tags and covers", () => {
+  it("preserves existing posts when upgrading from migration 0031", async () => {
+    await reset();
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, 31));
+    const author = await admin("ExistingAuthor");
+    const id = crypto.randomUUID();
+    await env.DB.prepare(
+      "INSERT INTO posts (id, author_id, title, body, banner_url) VALUES (?, ?, ?, ?, ?)",
+    )
+      .bind(
+        id,
+        author.account.id,
+        "Existing",
+        "News",
+        "https://example.com/banner",
+      )
+      .run();
+    await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(31));
+    const response = await request(`/posts/${id}`);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      post: {
+        id,
+        title: "Existing",
+        body: "News",
+        bannerUrl: "https://example.com/banner",
+        tag: "update",
+        cover: "hex",
+      },
+    });
+    await purgeIntegrationCache(env.DB);
+  });
+
   it("stores a tag and cover and keeps them on partial edits", async () => {
     const staff = await admin("TagAdmin");
     const created = await createPost(staff, { tag: "patch", cover: "radar" });
@@ -71,7 +109,9 @@ describe("admin overview", () => {
   it("returns counts and sandbox integrations to administrators only", async () => {
     const player = await register("OverviewPlayer");
     const staff = await admin("OverviewAdmin");
-    expect((await request("/admin/overview", "GET", undefined, player)).status).toBe(403);
+    expect(
+      (await request("/admin/overview", "GET", undefined, player)).status,
+    ).toBe(403);
     expect((await request("/admin/overview")).status).toBe(401);
     const response = await request("/admin/overview", "GET", undefined, staff);
     expect(response.status).toBe(200);
@@ -117,7 +157,9 @@ describe("player card teams", () => {
       staff,
     );
     const visible = await request(path, "GET", undefined, viewer);
-    expect(((await visible.json()) as PlayerTeamsResponse).teams).toHaveLength(1);
+    expect(((await visible.json()) as PlayerTeamsResponse).teams).toHaveLength(
+      1,
+    );
   });
 });
 
@@ -162,11 +204,53 @@ describe("integration adapters", () => {
       sandbox: () => ({ elo: 1, nickname: "sandbox" }),
     };
     expect(providerMode(live, "riot")).toBe("live");
+    expect((await cachedProvider(env, options)).source).toBe("sandbox");
     const first = await cachedProvider(live, options);
     const second = await cachedProvider(live, options);
     expect(first).toMatchObject({ source: "live", data: { elo: 1500 } });
     expect(second.data).toEqual(first.data);
+    expect(await cachedProvider(env, options)).toMatchObject({
+      source: "sandbox",
+      data: { nickname: "sandbox" },
+    });
     expect(calls).toBe(1);
+  });
+
+  it("waits five minutes before retrying a failed provider without live data", async () => {
+    const configured = { ...env, STEAM_API_KEY: "synthetic-key" };
+    const live = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValue({ elo: 2000, nickname: "restored" });
+    const options = {
+      provider: "steam" as const,
+      resource: "player:delta",
+      ttlSeconds: 30,
+      schema: sample,
+      live,
+      sandbox: vi.fn(() => ({ elo: 1, nickname: "sandbox" })),
+    };
+    const fallback = await cachedProvider(configured, options);
+    expect(fallback.source).toBe("sandbox");
+    expect(await cachedProvider(configured, options)).toEqual(fallback);
+    expect(
+      await cachedProvider(configured, { ...options, refresh: true }),
+    ).toEqual(fallback);
+    expect(live).toHaveBeenCalledTimes(1);
+    expect(options.sandbox).toHaveBeenCalledTimes(1);
+    const expiry = await env.DB.prepare(
+      "SELECT expires_at FROM integration_cache WHERE provider = ? AND resource = ?",
+    )
+      .bind(options.provider, options.resource)
+      .first<string>("expires_at");
+    expect(Date.parse(expiry!) - Date.parse(fallback.fetchedAt)).toBe(300_000);
+    await env.DB.prepare(
+      "UPDATE integration_cache SET expires_at = ? WHERE provider = ? AND resource = ?",
+    )
+      .bind(new Date(0).toISOString(), options.provider, options.resource)
+      .run();
+    expect((await cachedProvider(configured, options)).source).toBe("live");
+    expect(live).toHaveBeenCalledTimes(2);
   });
 
   it("keeps stale live data when the provider fails", async () => {
@@ -178,28 +262,44 @@ describe("integration adapters", () => {
       schema: sample,
       sandbox: () => ({ elo: 1, nickname: "sandbox" }),
     };
-    await cachedProvider(live, {
+    const previous = await cachedProvider(live, {
       ...base,
+      ttlSeconds: 0,
       live: async () => ({ elo: 2100, nickname: "gamma" }),
     });
+    const offline = vi.fn().mockRejectedValue(new Error("offline"));
     const failed = await cachedProvider(live, {
       ...base,
       refresh: true,
-      live: async () => {
-        throw new Error("offline");
-      },
+      live: offline,
     });
     expect(failed).toMatchObject({ source: "live", data: { elo: 2100 } });
+    expect(await cachedProvider(live, { ...base, live: offline })).toEqual(
+      previous,
+    );
+    expect(offline).toHaveBeenCalledTimes(1);
   });
 
-  it("purges long-expired cache rows", async () => {
+  it("purges expired cache rows in bounded scheduled batches", async () => {
     await env.DB.prepare(
-      "INSERT INTO integration_cache (provider, resource, source, payload, fetched_at, expires_at) VALUES ('steam', 'old', 'sandbox', '{}', '2020-01-01T00:00:00.000Z', '2020-01-01T00:00:00.000Z')",
-    ).run();
-    await purgeIntegrationCache(env.DB);
-    const left = await env.DB.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 502)
+       INSERT INTO integration_cache (provider, resource, source, payload, fetched_at, expires_at)
+       SELECT 'steam', 'player:' || i, 'sandbox', '{}', ?1, CASE WHEN i = 502 THEN ?2 ELSE ?1 END FROM n`,
+    )
+      .bind(new Date(0).toISOString(), new Date().toISOString())
+      .run();
+    const count = env.DB.prepare(
       "SELECT COUNT(*) AS count FROM integration_cache",
-    ).first<number>("count");
-    expect(left).toBe(0);
+    );
+    const event = createScheduledController({ cron: "13 * * * *" });
+    await worker.scheduled(event, env);
+    expect(await count.first<number>("count")).toBe(2);
+    await worker.scheduled(event, env);
+    expect(await count.first<number>("count")).toBe(1);
+    expect(
+      await env.DB.prepare(
+        "SELECT resource FROM integration_cache",
+      ).first<string>("resource"),
+    ).toBe("player:502");
   });
 });

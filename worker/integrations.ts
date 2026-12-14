@@ -20,7 +20,7 @@ interface CacheRow {
 }
 
 const maxPayload = 65536;
-const sandboxRetrySeconds = 300;
+const retrySeconds = 300;
 
 export function providerKey(env: Bindings, provider: Provider): string | null {
   const value =
@@ -155,47 +155,74 @@ export async function cachedProvider<T>(
 ): Promise<ProviderResult<T>> {
   const { provider, resource, ttlSeconds, schema } = options;
   const key = providerKey(env, provider);
+  if (!key) {
+    return {
+      data: schema.parse(options.sandbox()),
+      source: "sandbox",
+      fetchedAt: new Date().toISOString(),
+    };
+  }
   const row = await readCache(env.DB, provider, resource);
   const cached = parseCached(row, schema);
-  const fresh =
+  if (
     cached &&
-    row!.expires_at > new Date().toISOString() &&
-    (cached.source === "live" || !key);
-  if (fresh && !options.refresh) return cached;
-  if (key) {
-    try {
-      const data = schema.parse(await options.live(key));
-      const payload = JSON.stringify(data);
-      if (payload.length <= maxPayload) {
-        const fetchedAt = await writeCache(
-          env.DB,
+    row &&
+    row.expires_at > new Date().toISOString() &&
+    (!options.refresh || cached.source === "sandbox")
+  ) {
+    return cached;
+  }
+  let data: T;
+  let payload: string;
+  try {
+    data = schema.parse(await options.live(key));
+    payload = JSON.stringify(data);
+    if (Buffer.byteLength(payload) > maxPayload)
+      throw new Error("Provider payload exceeded limit");
+  } catch {
+    if (cached?.source === "live") {
+      await env.DB.prepare(
+        `UPDATE integration_cache SET expires_at = MAX(expires_at, ?)
+         WHERE provider = ? AND resource = ? AND fetched_at = ? AND source = 'live'`,
+      )
+        .bind(
+          new Date(Date.now() + retrySeconds * 1000).toISOString(),
           provider,
           resource,
-          "live",
-          payload,
-          ttlSeconds,
-        );
-        return { data, source: "live", fetchedAt };
-      }
-    } catch {
-      if (cached?.source === "live") return cached;
+          cached.fetchedAt,
+        )
+        .run();
+      return cached;
     }
+    const fallback = schema.parse(options.sandbox());
+    const fetchedAt = await writeCache(
+      env.DB,
+      provider,
+      resource,
+      "sandbox",
+      JSON.stringify(fallback),
+      retrySeconds,
+    );
+    return { data: fallback, source: "sandbox", fetchedAt };
   }
-  const data = schema.parse(options.sandbox());
   const fetchedAt = await writeCache(
     env.DB,
     provider,
     resource,
-    "sandbox",
-    JSON.stringify(data),
-    key ? sandboxRetrySeconds : ttlSeconds,
+    "live",
+    payload,
+    ttlSeconds,
   );
-  return { data, source: "sandbox", fetchedAt };
+  return { data, source: "live", fetchedAt };
 }
 
 export async function purgeIntegrationCache(db: D1Database) {
   await db
-    .prepare("DELETE FROM integration_cache WHERE expires_at < ?")
+    .prepare(
+      `DELETE FROM integration_cache WHERE rowid IN (
+        SELECT rowid FROM integration_cache WHERE expires_at < ? ORDER BY expires_at LIMIT 500
+      )`,
+    )
     .bind(new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString())
     .run();
 }
