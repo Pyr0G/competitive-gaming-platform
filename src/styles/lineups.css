@@ -1,0 +1,120 @@
+.lineup-history {
+  min-width: 0;
+  align-self: start;
+  display: grid;
+  gap: var(--cgp-space-4);
+  padding: var(--cgp-space-5);
+  overflow-wrap: anywhere;
+}
+
+.lineup-history h2,
+.lineup-history p,
+.lineup-list,
+.lineup-players {
+  margin: 0;
+}
+
+.lineup-heading,
+.lineup-history h2,
+.lineup-players a {
+  display: flex;
+  align-items: center;
+  gap: var(--cgp-space-2);
+}
+
+.lineup-history h2 svg,
+.lineup-players svg {
+  color: var(--cgp-gold);
+  flex-shrink: 0;
+}
+
+.lineup-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+
+.lineup-history small {
+  color: var(--cgp-text-soft);
+}
+
+.lineup-list,
+.lineup-players {
+  display: grid;
+  gap: var(--cgp-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.lineup-record {
+  display: grid;
+  gap: var(--cgp-space-3);
+  padding: var(--cgp-space-4);
+  border: 1px solid var(--cgp-line);
+  border-radius: var(--cgp-radius-md);
+  background: var(--cgp-ink-2);
+}
+
+.lineup-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--cgp-space-3);
+  align-items: center;
+  font-size: var(--cgp-text-lg);
+}
+
+.lineup-sides b {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.lineup-win {
+  color: var(--cgp-green);
+}
+.lineup-loss {
+  color: var(--cgp-red-bright);
+}
+
+.lineup-record summary {
+  padding-block: var(--cgp-space-2);
+  border-top: 1px solid var(--cgp-line);
+  color: var(--cgp-text-soft);
+  cursor: pointer;
+}
+
+.lineup-record a {
+  color: inherit;
+  font-weight: 600;
+  text-underline-offset: 3px;
+}
+
+.lineup-record a:hover,
+.lineup-record summary:hover {
+  color: var(--cgp-cyan);
+}
+
+.lineup-players {
+  grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
+  padding-top: var(--cgp-space-2);
+}
+
+.player-card-team,
+.player-card-team > span {
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.player-card-team .team-icon {
+  flex-shrink: 0;
+}
+
+@media (max-width: 560px) {
+  .lineup-sides {
+    display: grid;
+    gap: var(--cgp-space-1);
+  }
+  .lineup-history,
+  .lineup-record {
+    padding: var(--cgp-space-3);
+  }
+}
