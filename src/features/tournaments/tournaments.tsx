@@ -20,6 +20,7 @@ import {
   type ShowcaseTournament,
 } from "../showcase";
 import { TournamentCard } from "./TournamentCard";
+import { TournamentDirectory } from "../extensions/checkin";
 
 type StatusFilter = "all" | ShowcaseTournament["status"];
 
@@ -64,126 +65,128 @@ export function TournamentsPage() {
         icon="trophy"
         tone="red"
         backdrop="hex"
-        stats={[
-          {
-            label: t("tournaments.statEvents"),
-            value: String(showcaseTournaments.length),
-          },
-          { label: t("tournaments.statPrize"), value: format.money(prize) },
-          { label: t("tournaments.statSlots"), value: String(freeSlots) },
-        ]}
+        stats={
+          showcaseTournaments.length
+            ? [
+                {
+                  label: t("tournaments.statEvents"),
+                  value: String(showcaseTournaments.length),
+                },
+                {
+                  label: t("tournaments.statPrize"),
+                  value: format.money(prize),
+                },
+                { label: t("tournaments.statSlots"), value: String(freeSlots) },
+              ]
+            : []
+        }
       />
-      <MatchTicker />
-      {featured && (
-        <section className={`featured-event tone-${featured.tone}`}>
-          <ArtBackdrop variant={featured.backdrop} tone={featured.tone} />
-          <div className="featured-copy">
-            <StatusBadge status="live" />
-            <h2>{featured.name}</h2>
-            <p className="muted">
-              {gameLabels[featured.game]} · {format.money(featured.prizePool)}
-            </p>
-            <Link to={`/tournaments/${featured.id}`} className="button">
-              {t("cmp.viewDetails")}
-              <ArrowUpRight size={16} aria-hidden="true" />
-            </Link>
-          </div>
-          <div className="featured-matches">
-            {liveMatches.map((match) => (
-              <MatchCard
-                key={match.id}
-                match={{
-                  id: match.id,
-                  teamA: match.teamA,
-                  teamB: match.teamB,
-                  scoreA: match.scoreA,
-                  scoreB: match.scoreB,
-                  winner: null,
-                  state: "live",
-                }}
-              />
-            ))}
-          </div>
-        </section>
-      )}
-      <div className="filter-strip">
-        <div
-          className="chip-group"
-          role="group"
-          aria-label={t("tournaments.title")}
-        >
-          {statusFilters.map((item) => (
-            <button
-              key={item.value}
-              className={`chip${status === item.value ? " is-active" : ""}`}
-              aria-pressed={status === item.value}
-              onClick={() => setStatus(item.value)}
-            >
-              {t(item.key)}
-            </button>
-          ))}
-        </div>
-        <div className="chip-group" role="group" aria-label={t("cmp.game")}>
-          {(["all", "cs2", "valorant"] as const).map((item) => (
-            <button
-              key={item}
-              className={`chip${game === item ? " is-active" : ""}`}
-              aria-pressed={game === item}
-              onClick={() => setGame(item)}
-            >
-              {item === "all" ? t("filters.all") : gameLabels[item]}
-            </button>
-          ))}
-        </div>
-      </div>
-      {visible.length > 0 ? (
-        <div className="card-grid cgp-stagger">
-          {visible.map((item) => (
-            <TournamentCard key={item.id} tournament={item} />
-          ))}
-        </div>
-      ) : showcaseTournaments.length === 0 ? (
-        <EmptyState
-          icon="trophy"
-          tone="red"
-          title={t("empty.tournaments")}
-          help={t("empty.tournamentsHelp")}
-          actions={[
-            { to: "/teams", label: t("empty.ctaTeam"), primary: true },
-            { to: "/guide", label: t("empty.ctaGuide") },
-          ]}
-        />
-      ) : (
-        <p className="muted">{t("tournaments.noMatches")}</p>
-      )}
-      <section className="home-block">
-        <h2 className="section-title">{t("cmp.schedule")}</h2>
-        {schedule.length === 0 && (
-          <EmptyState
-            compact
-            icon="calendar"
-            tone="cyan"
-            title={t("empty.schedule")}
-            help={t("empty.scheduleHelp")}
-          />
-        )}
-        <ol className="schedule">
-          {schedule.map((item) => (
-            <li key={item.id}>
-              <EsportsIcon name="calendar" tone={item.tone} size={36} />
-              <div>
-                <Link to={`/tournaments/${item.id}`}>
-                  <strong>{item.name}</strong>
+      <TournamentDirectory demo={showcaseTournaments.length > 0} />
+      {showcaseTournaments.length > 0 && (
+        <>
+          <MatchTicker />
+          {featured && (
+            <section className={`featured-event tone-${featured.tone}`}>
+              <ArtBackdrop variant={featured.backdrop} tone={featured.tone} />
+              <div className="featured-copy">
+                <StatusBadge status="live" />
+                <h2>{featured.name}</h2>
+                <p className="muted">
+                  {gameLabels[featured.game]} ·{" "}
+                  {format.money(featured.prizePool)}
+                </p>
+                <Link to={`/tournaments/${featured.id}`} className="button">
+                  {t("cmp.viewDetails")}
+                  <ArrowUpRight size={16} aria-hidden="true" />
                 </Link>
-                <small>
-                  {gameLabels[item.game]} · {format.when(item.startsAt)}
-                </small>
               </div>
-              <StatusBadge status={item.status} />
-            </li>
-          ))}
-        </ol>
-      </section>
+              <div className="featured-matches">
+                {liveMatches.map((match) => (
+                  <MatchCard
+                    key={match.id}
+                    match={{
+                      id: match.id,
+                      teamA: match.teamA,
+                      teamB: match.teamB,
+                      scoreA: match.scoreA,
+                      scoreB: match.scoreB,
+                      winner: null,
+                      state: "live",
+                    }}
+                  />
+                ))}
+              </div>
+            </section>
+          )}
+          <div className="filter-strip">
+            <div
+              className="chip-group"
+              role="group"
+              aria-label={t("tournaments.title")}
+            >
+              {statusFilters.map((item) => (
+                <button
+                  key={item.value}
+                  className={`chip${status === item.value ? " is-active" : ""}`}
+                  aria-pressed={status === item.value}
+                  onClick={() => setStatus(item.value)}
+                >
+                  {t(item.key)}
+                </button>
+              ))}
+            </div>
+            <div className="chip-group" role="group" aria-label={t("cmp.game")}>
+              {(["all", "cs2", "valorant"] as const).map((item) => (
+                <button
+                  key={item}
+                  className={`chip${game === item ? " is-active" : ""}`}
+                  aria-pressed={game === item}
+                  onClick={() => setGame(item)}
+                >
+                  {item === "all" ? t("filters.all") : gameLabels[item]}
+                </button>
+              ))}
+            </div>
+          </div>
+          {visible.length > 0 ? (
+            <div className="card-grid cgp-stagger">
+              {visible.map((item) => (
+                <TournamentCard key={item.id} tournament={item} />
+              ))}
+            </div>
+          ) : (
+            <p className="muted">{t("tournaments.noMatches")}</p>
+          )}
+          <section className="home-block">
+            <h2 className="section-title">{t("cmp.schedule")}</h2>
+            {schedule.length === 0 && (
+              <EmptyState
+                compact
+                icon="calendar"
+                tone="cyan"
+                title={t("empty.schedule")}
+                help={t("empty.scheduleHelp")}
+              />
+            )}
+            <ol className="schedule">
+              {schedule.map((item) => (
+                <li key={item.id}>
+                  <EsportsIcon name="calendar" tone={item.tone} size={36} />
+                  <div>
+                    <Link to={`/tournaments/${item.id}`}>
+                      <strong>{item.name}</strong>
+                    </Link>
+                    <small>
+                      {gameLabels[item.game]} · {format.when(item.startsAt)}
+                    </small>
+                  </div>
+                  <StatusBadge status={item.status} />
+                </li>
+              ))}
+            </ol>
+          </section>
+        </>
+      )}
     </div>
   );
 }

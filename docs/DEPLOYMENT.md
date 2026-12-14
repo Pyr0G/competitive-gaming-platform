@@ -153,6 +153,14 @@ Hosted verification is pending. For an authorized release, apply `0040_player_ga
 
 Check [provider modes and verification](GAME_ACCOUNTS.md#verification), session revocation and public badges with isolated accounts. Keep provider credentials in Worker secrets. Confirm that sandbox links retain their sample labels when live credentials become available and that disconnecting FACEIT removes its live verification.
 
+## Releasing tournament check-in and match results
+
+Hosted verification is pending. Before a separately authorized release, pause writes, drain requests and take a recovery point. Confirm that 0040 is applied. Apply `0041_tournament_checkin_lobby.sql` followed by `0042_lobby_results.sql`. The latter rebuilds the results table to support BO5 and restores its indexes and immutability checks. Compare historical result counts and check foreign keys before publishing the matching Worker and assets.
+
+The unmerged tournament draft used the same number as the team roster migration. If a development database already contains draft tournament tables, preserve its data and reconcile those tables and migration records before upgrading. For disposable tests, start with fresh isolated storage. Keep the existing team roster migration.
+
+Verify [check-in and match behavior](CHECKIN_LOBBY.md) with demo mode off. Check guest visibility, evidence restrictions, a full dispute page, a multi-round draw and roster release. A rollback must retain roster locks, account erasure and result history protections. If those cannot be preserved, keep writes paused and repair the release.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

@@ -113,7 +113,7 @@ Use two browser profiles or a regular window and a private window so cookies sta
 3. Move a member to the bench, swap positions, and try a captain-only action from the member's account. Reload both sessions. Check the profile memberships and recruitment filter, then test a transfer, departure and closure with disposable accounts.
 4. Run `pnpm test tests/roster.test.ts tests/team-lifecycle.test.ts tests/lineups.test.ts` for concurrent writes, upgrades, locks, archive rollback, privacy and tournament history. Run `pnpm test:e2e roster.spec.ts team-history.spec.ts player-teams.spec.ts team-handover.spec.ts` for the related browser checks.
 
-The [team workflow](TEAMS.md) uses real local records. The tournament history tests insert isolated synthetic events, entries and scores. Registration and result entry have no public workflow yet. Recruitment listings, rankings and map veto remain previews.
+The [team workflow](TEAMS.md) uses real local records. The tournament history tests insert isolated synthetic events, entries and scores. Run the [tournament checks](CHECKIN_LOBBY.md#storage-and-local-checks) for registration, check-in, match reports and dispute decisions. Recruitment listings, rankings and map veto remain previews.
 
 ## Administrator access
 

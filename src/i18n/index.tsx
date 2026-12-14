@@ -316,7 +316,7 @@ const en = {
   "teams.notFound": "Team not found",
   "tournaments.title": "Tournaments",
   "tournaments.help":
-    "Explore sample tournaments, prize pools and schedules. Team registration and live results are planned.",
+    "Register your team, check in and follow match results. Sample events are available in demo mode.",
   "tournaments.empty": "No tournaments yet",
   "tournaments.emptyHelp":
     "Open brackets, registration and results will appear in this section.",
@@ -944,7 +944,7 @@ const pl: Record<keyof typeof en, string> = {
   "teams.notFound": "Nie znaleziono drużyny",
   "tournaments.title": "Turnieje",
   "tournaments.help":
-    "Przeglądaj przykładowe turnieje, pule nagród i terminy. Zapisy drużyn i wyniki na żywo są w planach.",
+    "Zapisz drużynę, potwierdź obecność i śledź wyniki meczów. Przykładowe turnieje są dostępne w trybie demo.",
   "tournaments.empty": "Brak turniejów",
   "tournaments.emptyHelp":
     "W tej sekcji pojawią się drabinki, zapisy i wyniki.",

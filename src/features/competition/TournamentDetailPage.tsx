@@ -1,5 +1,7 @@
 import { useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useParams, useSearchParams } from "react-router-dom";
+import { tournamentIdPattern } from "../../../shared/checkin";
+import { useSession } from "../../app/contexts";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { PageBanner } from "../../components/esports/PageBanner";
 import { useLocale, type MessageKey } from "../../i18n";
@@ -15,7 +17,11 @@ import { BracketView } from "./BracketView";
 import { GroupTable } from "./GroupTable";
 import { MatchCard } from "./MatchCard";
 import { useDemoMode } from "../../lib/demo-mode";
-import { TournamentCheckInPanel } from "../extensions/checkin";
+import {
+  LoadState,
+  TournamentCheckInPanel,
+  useCheckIn,
+} from "../extensions/checkin";
 
 const tabs = [
   { value: "overview", key: "cmp.tab.overview" },
@@ -41,10 +47,40 @@ export function TournamentDetailPage() {
   const [tab, setTab] = useState<Tab>("overview");
   const demo = useDemoMode();
   const schedule = demo ? findTournamentSchedule(id) : undefined;
+  const { account } = useSession();
+  const [query] = useSearchParams();
+  const resource = useCheckIn(id);
   const participants = useVisibleShowcaseTeams(
     schedule?.tournament.participants,
   );
   const isMatchVisible = useShowcaseMatchVisibility();
+  if (tournamentIdPattern.test(id)) {
+    if (!resource.data)
+      return (
+        <div className="page-container section-page">
+          <LoadState {...resource} />
+        </div>
+      );
+    if (
+      resource.data.window ||
+      (account?.isAdmin && (!schedule || query.get("setup") === "1"))
+    ) {
+      return (
+        <div className="page-container section-page tournament-detail">
+          <Link className="text-button" to="/tournaments">
+            {t("cmp.backToTournaments")}
+          </Link>
+          <h1 className="event-id">{id}</h1>
+          <TournamentCheckInPanel
+            key={id}
+            tournamentId={id}
+            state={resource.data}
+            apply={resource.replace}
+          />
+        </div>
+      );
+    }
+  }
   if (!schedule) {
     return (
       <div className="page-container section-page">
@@ -107,7 +143,6 @@ export function TournamentDetailPage() {
           </>
         }
       />
-      <TournamentCheckInPanel tournamentId={tournament.id} />
       <div className="tabs" role="group">
         {tabs.map((item) => (
           <button

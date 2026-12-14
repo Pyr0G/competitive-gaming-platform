@@ -80,6 +80,34 @@ async function history(path: string) {
   return response.json<LineupHistoryPage>();
 }
 
+it("upgrades completed result history from 0040 without losing immutable scores or sources", async () => {
+  const split = env.TEST_MIGRATIONS.findIndex((m) =>
+    m.name.startsWith("0041_"),
+  );
+  expect(split).toBeGreaterThan(0);
+  await reset();
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(0, split));
+  const { teamId, opponentId, enter, result, finish } = await setup();
+  await enter(teamId);
+  await enter(opponentId);
+  await result("original").run();
+  await finish();
+  const read = () =>
+    env.DB.prepare(
+      "SELECT * FROM lineup_results WHERE id = 'original'",
+    ).first();
+  const saved = await read();
+  expect(saved).toMatchObject({ score: 2, opponent_score: 1 });
+  await applyD1Migrations(env.DB, env.TEST_MIGRATIONS.slice(split));
+  expect(await read()).toEqual(saved);
+  expect(
+    (await env.DB.prepare("PRAGMA foreign_key_check").all()).results,
+  ).toEqual([]);
+  await expect(
+    env.DB.prepare("DELETE FROM lineup_results WHERE id = 'original'").run(),
+  ).rejects.toThrow(/immutable/);
+});
+
 it("reserves eligible lineups once and enforces locks across member, captain, invitation and moderator writes", async () => {
   const {
     admin,
