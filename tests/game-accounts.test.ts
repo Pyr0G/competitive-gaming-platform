@@ -14,6 +14,7 @@ import {
   type PlayerGameAccountsResponse,
 } from "../shared/game-accounts";
 import { normalizeIdentifier } from "../worker/game-account-providers";
+import * as store from "../worker/game-account-store";
 import { origin, register, type Client } from "./client";
 
 async function call(
@@ -48,10 +49,74 @@ async function link(client: Client, body: object, extra = {}) {
 }
 
 async function account(response: Response) {
+  expect(response.ok).toBe(true);
   return ((await response.json()) as GameAccountResponse).account;
 }
 
-afterEach(() => vi.unstubAllGlobals());
+async function publicAccounts(player: Client) {
+  const response = await call(`/players/${player.account.id}/game-accounts`);
+  expect(response.status).toBe(200);
+  return ((await response.json()) as PlayerGameAccountsResponse).accounts;
+}
+
+async function expectError(response: Response, status: number, code: string) {
+  expect(response.status).toBe(status);
+  expect(await response.json()).toEqual({ error: { code } });
+}
+
+const steamKeys = { STEAM_API_KEY: "synthetic-steam" };
+const steamId = "76561198000000042";
+const steamLink = { provider: "steam", identifier: "live_awper" };
+
+function steamAction(player: Client, action: "sync" | "verify") {
+  return call(
+    `/account/game-accounts/steam/${action}`,
+    player,
+    "POST",
+    undefined,
+    steamKeys,
+  );
+}
+
+function steamProvider() {
+  const fixture = {
+    profile: { steamid: steamId, personaname: "Live Awper" },
+    available: true,
+    gamesAvailable: true,
+    onSummary: async () => {},
+    requests: [] as string[],
+  };
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      expect(request.redirect).toBe("manual");
+      const url = new URL(request.url);
+      fixture.requests.push(url.pathname);
+      expect(url.searchParams.get("key")).toBe(steamKeys.STEAM_API_KEY);
+      if (url.pathname.includes("ResolveVanityURL"))
+        return Response.json({ response: { success: 1, steamid: steamId } });
+      if (url.pathname.includes("GetPlayerSummaries")) {
+        await fixture.onSummary();
+        if (!fixture.available) return new Response(null, { status: 503 });
+        return Response.json({ response: { players: [fixture.profile] } });
+      }
+      if (url.pathname.includes("GetOwnedGames")) {
+        if (!fixture.gamesAvailable) return new Response(null, { status: 503 });
+        return Response.json({
+          response: { games: [{ appid: 730, playtime_forever: 90000 }] },
+        });
+      }
+      return new Response(null, { status: 404 });
+    }),
+  );
+  return fixture;
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 describe("game account identifiers and levels", () => {
   it("normalizes provider identifiers", () => {
@@ -137,7 +202,7 @@ describe("sandbox game accounts", () => {
       verification: "pending",
       source: "sandbox",
     });
-    expect(linked.verificationCode).toMatch(/^CGP-[0-9A-F]{6}$/);
+    expect(linked.verificationCode).toMatch(/^CGP-[0-9A-F]{12}$/);
     expect(linked.skillLevel).toBe(faceitLevel(linked.elo!));
 
     const again = await account(
@@ -145,11 +210,7 @@ describe("sandbox game accounts", () => {
     );
     expect(again.elo).toBe(linked.elo);
 
-    const publicPath = `/players/${player.account.id}/game-accounts`;
-    const hidden = (await (
-      await call(publicPath)
-    ).json()) as PlayerGameAccountsResponse;
-    expect(hidden.accounts).toEqual([]);
+    expect(await publicAccounts(player)).toEqual([]);
 
     const verified = await call(
       "/account/game-accounts/faceit/verify",
@@ -159,12 +220,10 @@ describe("sandbox game accounts", () => {
     expect(verified.status).toBe(200);
     expect(await account(verified)).toMatchObject({ verification: "verified" });
 
-    const visible = (await (
-      await call(publicPath)
-    ).json()) as PlayerGameAccountsResponse;
-    expect(visible.accounts).toHaveLength(1);
-    expect(visible.accounts[0]).not.toHaveProperty("externalId");
-    expect(visible.accounts[0]).not.toHaveProperty("verificationCode");
+    const visible = await publicAccounts(player);
+    expect(visible).toHaveLength(1);
+    expect(visible[0]).not.toHaveProperty("externalId");
+    expect(visible[0]).not.toHaveProperty("verificationCode");
 
     const synced = await call(
       "/account/game-accounts/faceit/sync",
@@ -227,6 +286,27 @@ describe("sandbox game accounts", () => {
     });
   });
 
+  it("restores badges when a timed ban expires", async () => {
+    const player = await register("TimedBanOwner");
+    await link(player, steamLink);
+    expect(
+      (await call("/account/game-accounts/steam/verify", player, "POST"))
+        .status,
+    ).toBe(200);
+    await env.DB.prepare(
+      "UPDATE users SET banned_at = '2020-01-01T00:00:00.000Z', banned_until = '2099-01-02T00:00:00.000Z' WHERE id = ?",
+    )
+      .bind(player.account.id)
+      .run();
+    expect(await publicAccounts(player)).toEqual([]);
+    await env.DB.prepare(
+      "UPDATE users SET banned_until = '2020-01-02T00:00:00.000Z' WHERE id = ?",
+    )
+      .bind(player.account.id)
+      .run();
+    expect(await publicAccounts(player)).toMatchObject([{ provider: "steam" }]);
+  });
+
   it("removes game accounts when the owner is erased", async () => {
     const player = await register("AccountsErased");
     await link(player, { provider: "faceit", identifier: "erased_player" });
@@ -262,38 +342,10 @@ describe("live game account adapters", () => {
     });
   });
 
-  it("verifies Steam ownership with a code in the profile name", async () => {
-    const steamId = "76561198000000042";
-    let persona = "Live Awper";
-    const requests: string[] = [];
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-        const request = new Request(input, init);
-        expect(request.redirect).toBe("manual");
-        const url = new URL(request.url);
-        requests.push(url.pathname);
-        expect(url.searchParams.get("key")).toBe("synthetic-steam");
-        if (url.pathname.includes("ResolveVanityURL"))
-          return Response.json({ response: { success: 1, steamid: steamId } });
-        if (url.pathname.includes("GetPlayerSummaries"))
-          return Response.json({
-            response: { players: [{ steamid: steamId, personaname: persona }] },
-          });
-        if (url.pathname.includes("GetOwnedGames"))
-          return Response.json({
-            response: { games: [{ appid: 730, playtime_forever: 90000 }] },
-          });
-        return new Response(null, { status: 404 });
-      }),
-    );
-    const keys = { STEAM_API_KEY: "synthetic-steam" };
+  it("verifies a fresh Steam profile and omits the challenge from synced badges", async () => {
+    const steam = steamProvider();
     const player = await register("LiveSteam");
-    const created = await link(
-      player,
-      { provider: "steam", identifier: "live_awper" },
-      keys,
-    );
+    const created = await link(player, steamLink, steamKeys);
     expect(created.status).toBe(201);
     const linked = await account(created);
     expect(linked).toMatchObject({
@@ -303,31 +355,132 @@ describe("live game account adapters", () => {
       source: "live",
       verification: "pending",
     });
-
-    const missing = await call(
-      "/account/game-accounts/steam/verify",
-      player,
-      "POST",
-      undefined,
-      keys,
+    expect(linked.verificationCode).toMatch(/^CGP-[0-9A-F]{12}$/);
+    await expectError(
+      await steamAction(player, "verify"),
+      409,
+      "GAME_ACCOUNT_CODE_MISSING",
     );
-    expect(missing.status).toBe(409);
-    expect(await missing.json()).toEqual({
-      error: { code: "GAME_ACCOUNT_CODE_MISSING" },
-    });
-
-    persona = `Live Awper ${linked.verificationCode}`;
-    const verified = await call(
-      "/account/game-accounts/steam/verify",
-      player,
-      "POST",
-      undefined,
-      keys,
+    steam.profile.personaname = `Live Awper ${linked.verificationCode}`;
+    steam.profile.steamid = "76561198000000043";
+    await expectError(
+      await steamAction(player, "verify"),
+      503,
+      "SERVICE_UNAVAILABLE",
     );
+    steam.profile.steamid = steamId;
+    const verified = await steamAction(player, "verify");
     expect(verified.status).toBe(200);
     expect(await account(verified)).toMatchObject({ verification: "verified" });
-    expect(requests).toContain("/ISteamUser/ResolveVanityURL/v1/");
+    expect(steam.requests).toContain("/ISteamUser/ResolveVanityURL/v1/");
+    expect((await steamAction(player, "sync")).status).toBe(200);
+    expect(await publicAccounts(player)).toMatchObject([
+      { displayName: "Live Awper", source: "live" },
+    ]);
   });
+
+  it("keeps the previous playtime and timestamp when only the Steam games request fails", async () => {
+    const steam = steamProvider();
+    const player = await register("SteamPlaytime");
+    const linked = await account(await link(player, steamLink, steamKeys));
+    steam.gamesAvailable = false;
+    await expectError(
+      await steamAction(player, "sync"),
+      503,
+      "SERVICE_UNAVAILABLE",
+    );
+    const row = await store.findOwn(env.DB, player.account.id, "steam");
+    expect(row).toMatchObject({ play_hours: 1500, synced_at: linked.syncedAt });
+  });
+
+  it("preserves the provider timestamp on a cached lookup", async () => {
+    const steam = steamProvider();
+    const player = await register("SteamCached");
+    const linked = await account(await link(player, steamLink, steamKeys));
+    const firstReads = steam.requests.length;
+    const cached = await account(await link(player, steamLink, steamKeys));
+    expect(steam.requests).toHaveLength(firstReads);
+    expect(cached.syncedAt).toBe(linked.syncedAt);
+    expect(cached.verificationCode).not.toBe(linked.verificationCode);
+  });
+
+  it("does not use a cached challenge as proof or record a failed sync as current", async () => {
+    const steam = steamProvider();
+    const player = await register("SteamRefresh");
+    const linked = await account(await link(player, steamLink, steamKeys));
+    steam.profile.personaname = `Live Awper ${linked.verificationCode}`;
+    const synced = await account(await steamAction(player, "sync"));
+    expect(synced.verification).toBe("pending");
+    steam.available = false;
+    await expectError(
+      await steamAction(player, "verify"),
+      503,
+      "SERVICE_UNAVAILABLE",
+    );
+    await expectError(
+      await steamAction(player, "sync"),
+      503,
+      "SERVICE_UNAVAILABLE",
+    );
+    const row = await store.findOwn(env.DB, player.account.id, "steam");
+    expect(row).toMatchObject({
+      verification: "pending",
+      synced_at: synced.syncedAt,
+    });
+    expect(await publicAccounts(player)).toEqual([]);
+  });
+
+  it.each(["verify", "sync"] as const)(
+    "returns a conflict if Steam is relinked during %s",
+    async (action) => {
+      const steam = steamProvider();
+      const player = await register("SteamRelink");
+      const first = await account(await link(player, steamLink, steamKeys));
+      steam.profile.personaname = `Live Awper ${first.verificationCode}`;
+      let replacementCode: string | undefined;
+      steam.onSummary = async () => {
+        steam.onSummary = async () => {};
+        const replacement = await account(
+          await link(player, steamLink, steamKeys),
+        );
+        replacementCode = replacement.verificationCode;
+      };
+      await expectError(
+        await steamAction(player, action),
+        409,
+        "GAME_ACCOUNT_CHANGED",
+      );
+      expect(replacementCode).toBeDefined();
+      expect(replacementCode).not.toBe(first.verificationCode);
+      await expectError(
+        await steamAction(player, "verify"),
+        409,
+        "GAME_ACCOUNT_CODE_MISSING",
+      );
+      expect(await publicAccounts(player)).toEqual([]);
+    },
+  );
+
+  it.each(["verify", "sync"] as const)(
+    "rejects a session revoked during Steam %s",
+    async (action) => {
+      const steam = steamProvider();
+      const player = await register("SteamRevocation");
+      const linked = await account(await link(player, steamLink, steamKeys));
+      steam.profile.personaname = `Live Awper ${linked.verificationCode}`;
+      steam.onSummary = async () => {
+        await env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
+          .bind(player.account.id)
+          .run();
+      };
+      await expectError(
+        await steamAction(player, action),
+        401,
+        "UNAUTHENTICATED",
+      );
+      expect(await publicAccounts(player)).toEqual([]);
+    },
+  );
 
   it("requires the FACEIT OAuth link and cannot verify Riot IDs live", async () => {
     vi.stubGlobal(
@@ -415,25 +568,123 @@ describe("live game account adapters", () => {
     ).toMatchObject({ verification: "pending", verifiedAt: null });
   });
 
-  it("does not carry sandbox verification into live data", async () => {
-    const steamId = "76561198000000077";
-    let persona = "Real Owner";
+  it("checks active FACEIT ownership on both writes and accepts an unknown skill level", async () => {
+    const player = await register("LiveFaceit");
+    const keys = { FACEIT_API_KEY: "synthetic-faceit" };
+    const body = { provider: "faceit", identifier: "live_entry" };
+    const playerId = crypto.randomUUID();
     vi.stubGlobal(
       "fetch",
-      vi.fn(async (input: RequestInfo | URL) => {
-        const url = new URL(new Request(input).url);
-        if (url.pathname.includes("GetPlayerSummaries"))
-          return Response.json({
-            response: { players: [{ steamid: steamId, personaname: persona }] },
-          });
-        if (url.pathname.includes("GetOwnedGames"))
-          return Response.json({ response: { games: [] } });
-        return new Response(null, { status: 404 });
-      }),
+      vi.fn(async () =>
+        Response.json({
+          player_id: playerId,
+          nickname: body.identifier,
+          games: { cs2: { faceit_elo: 900, skill_level: 0 } },
+        }),
+      ),
     );
-    const keys = { STEAM_API_KEY: "synthetic-steam" };
+    const connect = () =>
+      env.DB.prepare(
+        "INSERT INTO faceit_links (id, user_id, player_id) VALUES (?, ?, ?)",
+      )
+        .bind(crypto.randomUUID(), player.account.id, playerId)
+        .run();
+    const disconnect = () =>
+      env.DB.prepare(
+        "UPDATE faceit_links SET unlinked_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE user_id = ? AND unlinked_at IS NULL",
+      )
+        .bind(player.account.id)
+        .run();
+
+    await connect();
+    const { saveAccount, markVerified } = store;
+    vi.spyOn(store, "saveAccount").mockImplementationOnce(async (...args) => {
+      await disconnect();
+      return saveAccount(...args);
+    });
+    const linked = await account(await link(player, body, keys));
+    expect(linked).toMatchObject({
+      verification: "pending",
+      skillLevel: null,
+      displayName: "live_entry",
+    });
+
+    await connect();
+    vi.spyOn(store, "markVerified").mockImplementationOnce(async (...args) => {
+      await disconnect();
+      return markVerified(...args);
+    });
+    await expectError(
+      await call(
+        "/account/game-accounts/faceit/verify",
+        player,
+        "POST",
+        undefined,
+        keys,
+      ),
+      409,
+      "GAME_ACCOUNT_FACEIT_LINK_REQUIRED",
+    );
+    expect(await publicAccounts(player)).toEqual([]);
+
+    await connect();
+    expect(await account(await link(player, body, keys))).toMatchObject({
+      verification: "verified",
+    });
+  });
+
+  it("never verifies or syncs live rows through a sandbox when keys are absent", async () => {
+    const player = await register("KeysRemoved");
+    steamProvider();
+    expect((await link(player, steamLink, steamKeys)).status).toBe(201);
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        Response.json({
+          puuid: "synthetic-puuid",
+          gameName: "Live Duelist",
+          tagLine: "EUW",
+        }),
+      ),
+    );
+    expect(
+      (
+        await link(
+          player,
+          { provider: "riot", identifier: "Live Duelist#EUW" },
+          { RIOT_API_KEY: "synthetic-riot" },
+        )
+      ).status,
+    ).toBe(201);
+    for (const provider of ["steam", "riot"] as const) {
+      for (const action of ["verify", "sync"]) {
+        await expectError(
+          await call(
+            `/account/game-accounts/${provider}/${action}`,
+            player,
+            "POST",
+          ),
+          503,
+          "SERVICE_UNAVAILABLE",
+        );
+      }
+      expect(
+        await store.findOwn(env.DB, player.account.id, provider),
+      ).toMatchObject({ source: "live", verification: "pending" });
+    }
+    expect(await publicAccounts(player)).toEqual([]);
+  });
+
+  it("requires a fresh link when a sandbox account changes to live mode", async () => {
+    const steam = steamProvider();
     const claimant = await register("SandboxClaimant");
-    await link(claimant, { provider: "steam", identifier: steamId });
+    const sandbox = await account(await link(claimant, steamLink));
+    expect(sandbox.externalId).not.toBe(steamId);
+    await expectError(
+      await steamAction(claimant, "verify"),
+      409,
+      "GAME_ACCOUNT_RELINK_REQUIRED",
+    );
     const sandboxVerified = await call(
       "/account/game-accounts/steam/verify",
       claimant,
@@ -444,48 +695,31 @@ describe("live game account adapters", () => {
       verification: "verified",
     });
 
-    const latecomer = await register("SandboxLatecomer");
-    await link(latecomer, { provider: "steam", identifier: "sandbox_only" });
-    const stale = await call(
-      "/account/game-accounts/steam/verify",
-      latecomer,
-      "POST",
-      undefined,
-      keys,
+    await expectError(
+      await steamAction(claimant, "verify"),
+      409,
+      "GAME_ACCOUNT_RELINK_REQUIRED",
     );
-    expect(await stale.json()).toEqual({
-      error: { code: "GAME_ACCOUNT_SYNC_REQUIRED" },
-    });
-
-    const synced = await call(
-      "/account/game-accounts/steam/sync",
-      claimant,
-      "POST",
-      undefined,
-      keys,
+    await expectError(
+      await steamAction(claimant, "sync"),
+      409,
+      "GAME_ACCOUNT_RELINK_REQUIRED",
     );
-    expect(await account(synced)).toMatchObject({
+    expect(steam.requests).toEqual([]);
+    const relinked = await account(await link(claimant, steamLink, steamKeys));
+    expect(relinked).toMatchObject({
       source: "live",
       verification: "pending",
+      externalId: steamId,
       verifiedAt: null,
     });
+    expect(await publicAccounts(claimant)).toEqual([]);
 
     const owner = await register("RealSteamOwner");
-    const linked = await link(
-      owner,
-      { provider: "steam", identifier: steamId },
-      keys,
-    );
+    const linked = await link(owner, steamLink, steamKeys);
     expect(linked.status).toBe(201);
-    persona = `Real Owner ${(await account(linked)).verificationCode}`;
-    const verified = await call(
-      "/account/game-accounts/steam/verify",
-      owner,
-      "POST",
-      undefined,
-      keys,
-    );
-    expect(await account(verified)).toMatchObject({
+    steam.profile.personaname = `Real Owner ${(await account(linked)).verificationCode}`;
+    expect(await account(await steamAction(owner, "verify"))).toMatchObject({
       source: "live",
       verification: "verified",
     });

@@ -20,10 +20,9 @@ import {
 import {
   lookupProfile,
   normalizeIdentifier,
-  sandboxOnly,
+  verifySteam,
 } from "./game-account-providers";
 import {
-  activeFaceitPlayer,
   findOwn,
   listOwn,
   listVerified,
@@ -35,6 +34,7 @@ import {
   toPublic,
   verificationCode,
   verifiedByOther,
+  writeState,
   type GameAccountRow,
 } from "./game-account-store";
 import { providerMode } from "./integrations";
@@ -67,11 +67,25 @@ async function stored(
 ): Promise<GameAccountRow> {
   const row = await findOwn(c.env.DB, owner(c).id, provider);
   if (!row) fail(404, "NOT_FOUND");
+  if (row.source !== providerMode(c.env, provider)) {
+    if (row.source === "live") fail(503, "SERVICE_UNAVAILABLE");
+    fail(409, "GAME_ACCOUNT_RELINK_REQUIRED");
+  }
   return row;
 }
 
-async function respond(c: Context<AppEnv>, row: GameAccountRow | null) {
-  if (!row) fail(401, "UNAUTHENTICATED");
+async function writeFailed(
+  c: Context<AppEnv>,
+  row: GameAccountRow,
+): Promise<never> {
+  const state = await writeState(c.env.DB, row, owner(c).session);
+  if (!state?.active) fail(401, "UNAUTHENTICATED");
+  if (state.linked && row.provider === "faceit" && row.source === "live")
+    fail(409, "GAME_ACCOUNT_FACEIT_LINK_REQUIRED");
+  fail(409, "GAME_ACCOUNT_CHANGED");
+}
+
+async function respond(c: Context<AppEnv>, row: GameAccountRow) {
   const response: GameAccountResponse = { account: await toOwn(row) };
   return c.json(response);
 }
@@ -113,7 +127,7 @@ gameAccountsRouter.post(
       identifier,
       region,
     });
-    if (result.source === "sandbox" && !sandboxOnly(c.env, body.provider))
+    if (result.source !== providerMode(c.env, body.provider))
       fail(404, "GAME_ACCOUNT_NOT_FOUND");
     if (
       await verifiedByOther(
@@ -125,10 +139,6 @@ gameAccountsRouter.post(
       )
     )
       fail(409, "GAME_ACCOUNT_TAKEN");
-    const faceitOwner =
-      body.provider === "faceit" &&
-      result.source === "live" &&
-      (await activeFaceitPlayer(c.env.DB, id)) === result.data.externalId;
     try {
       const row = await saveAccount(c.env.DB, {
         userId: id,
@@ -138,7 +148,7 @@ gameAccountsRouter.post(
         region,
         profile: result.data,
         source: result.source,
-        verified: faceitOwner,
+        fetchedAt: result.fetchedAt,
       });
       if (!row) fail(401, "UNAUTHENTICATED");
       const response: GameAccountResponse = { account: await toOwn(row) };
@@ -160,27 +170,16 @@ gameAccountsRouter.post(
     await throttle(c, `game-accounts:verify:${id}`, 20, 600);
     const row = await stored(c, provider);
     if (row.verification === "verified") return respond(c, row);
-    if (!sandboxOnly(c.env, provider)) {
+    if (row.source === "live") {
       if (provider === "riot")
         fail(409, "GAME_ACCOUNT_VERIFICATION_UNAVAILABLE");
-      if (row.source !== "live") fail(409, "GAME_ACCOUNT_SYNC_REQUIRED");
-      if (provider === "faceit") {
-        const linked = await activeFaceitPlayer(c.env.DB, id);
-        if (linked !== row.external_id)
-          fail(409, "GAME_ACCOUNT_FACEIT_LINK_REQUIRED");
-      } else {
-        const result = await lookupProfile(
+      if (provider === "steam")
+        await verifySteam(
           c.env,
-          { provider, identifier: row.lookup, region: row.region },
-          true,
+          row.lookup,
+          row.external_id,
+          await verificationCode(row.id),
         );
-        if (result.source !== "live") fail(503, "SERVICE_UNAVAILABLE");
-        if (result.data.externalId !== row.external_id)
-          fail(409, "GAME_ACCOUNT_CHANGED");
-        const code = await verificationCode(id, provider, row.external_id);
-        if (!result.data.displayName.toUpperCase().includes(code))
-          fail(409, "GAME_ACCOUNT_CODE_MISSING");
-      }
     }
     if (
       await verifiedByOther(c.env.DB, id, provider, row.external_id, row.source)
@@ -188,7 +187,8 @@ gameAccountsRouter.post(
       fail(409, "GAME_ACCOUNT_TAKEN");
     try {
       const updated = await markVerified(c.env.DB, row, session);
-      return respond(c, updated ?? (await findOwn(c.env.DB, id, provider)));
+      if (!updated) return writeFailed(c, row);
+      return respond(c, updated);
     } catch (error) {
       if (uniqueViolation(error)) fail(409, "GAME_ACCOUNT_TAKEN");
       throw error;
@@ -210,14 +210,18 @@ gameAccountsRouter.post(
       { provider, identifier: row.lookup, region: row.region },
       true,
     );
-    if (result.source === "sandbox" && !sandboxOnly(c.env, provider))
-      fail(503, "SERVICE_UNAVAILABLE");
+    if (result.source !== row.source) fail(503, "SERVICE_UNAVAILABLE");
     if (result.data.externalId !== row.external_id)
       fail(409, "GAME_ACCOUNT_CHANGED");
-    return respond(
-      c,
-      await syncAccount(c.env.DB, row, session, result.data, result.source),
+    const updated = await syncAccount(
+      c.env.DB,
+      row,
+      session,
+      result.data,
+      result.fetchedAt,
     );
+    if (!updated) return writeFailed(c, row);
+    return respond(c, updated);
   },
 );
 

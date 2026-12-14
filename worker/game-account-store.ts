@@ -33,15 +33,9 @@ export interface GameAccountRow {
 const columns = `id, user_id, provider, game, lookup, region, external_id, display_name, elo,
   skill_level, rank_label, play_hours, verification, source, synced_at, verified_at, created_at`;
 
-export async function verificationCode(
-  userId: string,
-  provider: GameAccountProvider,
-  externalId: string,
-) {
-  const digest = await sha256(
-    `cgp-game-account:${userId}:${provider}:${externalId}`,
-  );
-  return `CGP-${digest.slice(0, 6).toUpperCase()}`;
+export async function verificationCode(linkId: string) {
+  const digest = await sha256(`cgp-game-account:${linkId}`);
+  return `CGP-${digest.slice(0, 12).toUpperCase()}`;
 }
 
 export function toPublic(row: GameAccountRow): PublicGameAccount {
@@ -65,11 +59,7 @@ export async function toOwn(row: GameAccountRow): Promise<OwnGameAccount> {
     lookup: row.lookup,
     region: row.region,
     externalId: row.external_id,
-    verificationCode: await verificationCode(
-      row.user_id,
-      row.provider,
-      row.external_id,
-    ),
+    verificationCode: await verificationCode(row.id),
     verifiedAt: row.verified_at,
     linkedAt: row.created_at,
   };
@@ -103,7 +93,7 @@ export function listVerified(db: D1Database, playerId: string) {
     .prepare(
       `SELECT ${columns} FROM player_game_accounts
        WHERE user_id = ?1 AND verification = 'verified'
-         AND EXISTS (SELECT 1 FROM users WHERE id = ?1 AND banned_at IS NULL AND deleted_at IS NULL)
+         AND EXISTS (SELECT 1 FROM unbanned_users WHERE id = ?1)
        ORDER BY provider`,
     )
     .bind(playerId)
@@ -127,13 +117,18 @@ export function verifiedByOther(
     .first<{ taken: number }>();
 }
 
-export function activeFaceitPlayer(db: D1Database, userId: string) {
+export function writeState(
+  db: D1Database,
+  row: GameAccountRow,
+  sessionHash: string,
+) {
   return db
     .prepare(
-      "SELECT player_id FROM faceit_links WHERE user_id = ? AND unlinked_at IS NULL",
+      `SELECT EXISTS (SELECT 1 ${activeSessionSql}) AS active,
+              EXISTS (SELECT 1 FROM player_game_accounts WHERE id = ? AND external_id = ? AND verification = 'pending') AS linked`,
     )
-    .bind(userId)
-    .first<string>("player_id");
+    .bind(row.user_id, sessionHash, row.id, row.external_id)
+    .first<{ active: number; linked: number }>();
 }
 
 export interface SaveAccount {
@@ -144,18 +139,23 @@ export interface SaveAccount {
   region: RiotRegion | null;
   profile: ProviderProfile;
   source: GameAccountSource;
-  verified: boolean;
+  fetchedAt: string;
 }
 
 export function saveAccount(db: D1Database, input: SaveAccount) {
-  const timestamp = now();
   const { profile } = input;
   return db
     .prepare(
       `INSERT INTO player_game_accounts (id, user_id, provider, game, lookup, region, external_id,
          display_name, elo, skill_level, rank_label, play_hours, verification, source, synced_at, verified_at)
-       SELECT ?, users.id, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ? ${activeSessionSql}
-       ON CONFLICT (user_id, provider) DO UPDATE SET game = excluded.game, lookup = excluded.lookup,
+       SELECT ?1, owner.id, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
+         CASE WHEN link.id IS NULL THEN 'pending' ELSE 'verified' END, ?12, ?13,
+         CASE WHEN link.id IS NOT NULL THEN ?14 END
+       FROM (SELECT users.id ${activeSessionSql}) AS owner
+       LEFT JOIN faceit_links AS link ON ?2 = 'faceit' AND ?12 = 'live'
+         AND link.user_id = owner.id AND link.player_id = ?6 AND link.unlinked_at IS NULL
+       WHERE true
+       ON CONFLICT (user_id, provider) DO UPDATE SET id = excluded.id, game = excluded.game, lookup = excluded.lookup,
          region = excluded.region, external_id = excluded.external_id, display_name = excluded.display_name,
          elo = excluded.elo, skill_level = excluded.skill_level, rank_label = excluded.rank_label,
          play_hours = excluded.play_hours, verification = excluded.verification, source = excluded.source,
@@ -175,10 +175,9 @@ export function saveAccount(db: D1Database, input: SaveAccount) {
       profile.skillLevel,
       profile.rankLabel,
       profile.playHours,
-      input.verified ? "verified" : "pending",
       input.source,
-      timestamp,
-      input.verified ? timestamp : null,
+      input.fetchedAt,
+      now(),
       input.userId,
       input.sessionHash,
     )
@@ -190,15 +189,13 @@ export function syncAccount(
   row: GameAccountRow,
   sessionHash: string,
   profile: ProviderProfile,
-  source: GameAccountSource,
+  fetchedAt: string,
 ) {
   return db
     .prepare(
       `UPDATE player_game_accounts SET display_name = ?1, elo = ?2, skill_level = ?3,
-         rank_label = ?4, play_hours = ?5, source = ?6, synced_at = ?7,
-         verification = CASE WHEN source = ?6 THEN verification ELSE 'pending' END,
-         verified_at = CASE WHEN source = ?6 THEN verified_at ELSE NULL END
-       WHERE id = ?8 AND external_id = ?9 AND EXISTS (SELECT 1 ${activeSessionSql})
+         rank_label = ?4, play_hours = ?5, synced_at = ?6
+       WHERE id = ?7 AND external_id = ?8 AND source = ?9 AND EXISTS (SELECT 1 ${activeSessionSql})
        RETURNING ${columns}`,
     )
     .bind(
@@ -207,10 +204,10 @@ export function syncAccount(
       profile.skillLevel,
       profile.rankLabel,
       profile.playHours,
-      source,
-      now(),
+      fetchedAt,
       row.id,
       row.external_id,
+      row.source,
       row.user_id,
       sessionHash,
     )
@@ -225,11 +222,16 @@ export function markVerified(
   return db
     .prepare(
       `UPDATE player_game_accounts SET verification = 'verified', verified_at = ?
-       WHERE id = ? AND external_id = ? AND verification = 'pending'
+       WHERE id = ? AND external_id = ? AND source = ? AND verification = 'pending'
+         AND (source = 'sandbox' OR provider = 'steam' OR
+           (provider = 'faceit' AND EXISTS (
+             SELECT 1 FROM faceit_links WHERE user_id = player_game_accounts.user_id
+               AND player_id = player_game_accounts.external_id AND unlinked_at IS NULL
+           )))
          AND EXISTS (SELECT 1 ${activeSessionSql})
        RETURNING ${columns}`,
     )
-    .bind(now(), row.id, row.external_id, row.user_id, sessionHash)
+    .bind(now(), row.id, row.external_id, row.source, row.user_id, sessionHash)
     .first<GameAccountRow>();
 }
 

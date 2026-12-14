@@ -1,13 +1,12 @@
 import { z } from "zod";
 import {
   faceitLevel,
-  providerGames,
   valorantTiers,
   type GameAccountProvider,
   type RiotRegion,
 } from "../shared/game-accounts";
 import type { Game } from "../shared/contracts";
-import type { Bindings } from "./core";
+import { fail, type Bindings } from "./core";
 import {
   cachedProvider,
   hashSeed,
@@ -58,7 +57,7 @@ const faceitPlayer = z.object({
       cs2: z
         .object({
           faceit_elo: z.number().int().min(0).max(10000).nullish(),
-          skill_level: z.number().int().min(1).max(10).nullish(),
+          skill_level: z.number().int().min(0).max(10).nullish(),
         })
         .nullish(),
     })
@@ -176,13 +175,14 @@ async function liveFaceit(identifier: string, key: string) {
     }),
   );
   const elo = player.games?.cs2?.faceit_elo ?? null;
+  const level = player.games?.cs2?.skill_level;
   return {
     externalId: player.player_id.toLowerCase(),
     displayName: player.nickname,
     game: "cs2" as const,
     elo,
     skillLevel:
-      player.games?.cs2?.skill_level ?? (elo == null ? null : faceitLevel(elo)),
+      level === 0 ? null : (level ?? (elo == null ? null : faceitLevel(elo))),
     rankLabel: null,
     playHours: null,
   };
@@ -194,7 +194,7 @@ function steamUrl(path: string, key: string, params: Record<string, string>) {
   return url.href;
 }
 
-async function liveSteam(identifier: string, key: string) {
+async function steamPlayer(identifier: string, key: string) {
   let steamId = identifier;
   if (!steamIdPattern.test(identifier)) {
     const vanity = steamVanity.parse(
@@ -212,12 +212,34 @@ async function liveSteam(identifier: string, key: string) {
       steamUrl("ISteamUser/GetPlayerSummaries/v2/", key, { steamids: steamId }),
     ),
   );
+  const player = summaries.response.players[0];
+  if (player.steamid !== steamId) throw new Error("Steam identity mismatch");
+  return player;
+}
+
+export async function verifySteam(
+  env: Bindings,
+  identifier: string,
+  externalId: string,
+  code: string,
+) {
+  const key = providerKey(env, "steam");
+  if (!key) fail(503, "SERVICE_UNAVAILABLE");
+  const player = await steamPlayer(identifier, key).catch(() => null);
+  if (!player) fail(503, "SERVICE_UNAVAILABLE");
+  if (player.steamid !== externalId) fail(409, "GAME_ACCOUNT_CHANGED");
+  if (!player.personaname.toUpperCase().includes(code))
+    fail(409, "GAME_ACCOUNT_CODE_MISSING");
+}
+
+async function liveSteam(identifier: string, key: string, refresh: boolean) {
+  const player = await steamPlayer(identifier, key);
   let playHours: number | null = null;
   try {
     const games = steamGames.parse(
       await providerJson(
         steamUrl("IPlayerService/GetOwnedGames/v1/", key, {
-          steamid: steamId,
+          steamid: player.steamid,
           include_played_free_games: "1",
           "appids_filter[0]": "730",
         }),
@@ -226,12 +248,13 @@ async function liveSteam(identifier: string, key: string) {
     const cs2 = games.response.games?.find((game) => game.appid === 730);
     if (cs2)
       playHours = Math.min(200000, Math.round(cs2.playtime_forever / 60));
-  } catch {
-    playHours = null;
+  } catch (error) {
+    if (refresh) throw error;
   }
   return {
-    externalId: steamId,
-    displayName: summaries.response.players[0].personaname,
+    externalId: player.steamid,
+    displayName:
+      player.personaname.replace(/CGP-[0-9A-F]{12}/gi, "").trim() || "Steam",
     game: "cs2" as const,
     elo: null,
     skillLevel: null,
@@ -270,21 +293,13 @@ export function lookupProfile(
     resource: `account:${lookup.provider === "riot" ? `${region}:` : ""}${lookup.identifier.toLowerCase()}`,
     ttlSeconds: profileTtl,
     schema: profileSchema,
-    refresh,
+    refresh: refresh ? "required" : false,
     sandbox: () => sandboxProfile(lookup),
     live: (key) =>
       lookup.provider === "faceit"
         ? liveFaceit(lookup.identifier, key)
         : lookup.provider === "steam"
-          ? liveSteam(lookup.identifier, key)
+          ? liveSteam(lookup.identifier, key, refresh)
           : liveRiot(lookup.identifier, region, key),
   });
-}
-
-export function sandboxOnly(env: Bindings, provider: GameAccountProvider) {
-  return providerKey(env, provider) === null;
-}
-
-export function gameFor(provider: GameAccountProvider): Game {
-  return providerGames[provider];
 }
