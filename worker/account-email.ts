@@ -49,14 +49,14 @@ export const activationChallengeSql = `FROM account_email_challenges
   WHERE token_hash = ? AND kind = 'activation' AND expires_at > unixepoch()
   AND NOT EXISTS (SELECT 1 FROM users WHERE users.email_key = account_email_challenges.email_key)`;
 
-const recoveryChallengeSql = `FROM account_email_challenges AS ch JOIN users ON users.id = ch.user_id
+const recoveryChallengeSql = `FROM account_email_challenges AS ch JOIN unbanned_users AS users ON users.id = ch.user_id
   WHERE ch.token_hash = ? AND ch.kind = 'recovery' AND ch.expires_at > unixepoch()
-  AND users.banned_at IS NULL AND users.email_verified_at IS NOT NULL AND users.email_key = ch.email_key`;
+  AND users.email_verified_at IS NOT NULL AND users.email_key = ch.email_key`;
 
 const changeChallengeSql = `FROM account_email_challenges AS ch JOIN sessions ON sessions.token_hash = ch.session_hash
-  JOIN users ON users.id = ch.user_id AND users.id = sessions.user_id
+  JOIN unbanned_users AS users ON users.id = ch.user_id AND users.id = sessions.user_id
   WHERE ch.token_hash = ? AND ch.kind = 'confirm-email' AND ch.expires_at > unixepoch()
-  AND users.banned_at IS NULL AND sessions.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
+  AND sessions.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')
   AND NOT EXISTS (SELECT 1 FROM users AS owner WHERE owner.email_key = ch.email_key AND owner.id <> ch.user_id)`;
 
 async function deliver(c: Context<AppEnv>, mail: Mail) {
@@ -185,8 +185,8 @@ async function issueRecovery(
     db
       .prepare(
         `INSERT INTO account_email_challenges(token_hash, kind, email, email_key, user_id, expires_at)
-      SELECT ?, 'recovery', email, email_key, id, unixepoch() + 900 FROM users
-      WHERE changes() > 0 AND email_key = ? AND banned_at IS NULL AND email_verified_at IS NOT NULL
+      SELECT ?, 'recovery', email, email_key, id, unixepoch() + 900 FROM unbanned_users AS users
+      WHERE changes() > 0 AND email_key = ? AND email_verified_at IS NOT NULL
       AND NOT EXISTS (SELECT 1 FROM recovery_mail_budget
                       WHERE user_id = users.id AND sent_at > unixepoch() - 86400 LIMIT 1 OFFSET 2)
       RETURNING email, user_id`,

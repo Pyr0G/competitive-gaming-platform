@@ -155,7 +155,7 @@ alertsRouter.get("/teams/:id/moderation", requireAuth, async (c) => {
   if (!teamId.success) fail(404, "NOT_FOUND");
   const row = await c.env.DB.prepare(
     `SELECT COALESCE(team_moderation.status, 'active') AS status
-     FROM teams LEFT JOIN team_moderation ON team_moderation.team_id = teams.id
+     FROM teams LEFT JOIN current_team_moderation AS team_moderation ON team_moderation.team_id = teams.id
      WHERE teams.id = ? AND ${canViewTeamSql}`,
   )
     .bind(teamId.data, account.id, Number(account.isAdmin))

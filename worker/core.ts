@@ -48,8 +48,6 @@ export interface UserRow {
   locale: string;
   time_zone: string;
   is_admin: number;
-  banned_at: string | null;
-  ban_reason: string | null;
   deleted_at: string | null;
   created_at: string;
   game_role: string | null;
@@ -85,8 +83,8 @@ const adminCursorSchema = z.tuple([
   z.string().uuid(),
 ]);
 
-export const activeSessionSql = `FROM users JOIN sessions ON sessions.user_id = users.id
-  WHERE users.id = ? AND sessions.token_hash = ? AND users.banned_at IS NULL AND users.deleted_at IS NULL
+export const activeSessionSql = `FROM unbanned_users AS users JOIN sessions ON sessions.user_id = users.id
+  WHERE users.id = ? AND sessions.token_hash = ?
   AND sessions.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`;
 export const adminActorSql = `SELECT 1 ${activeSessionSql} AND users.is_admin = 1`;
 
@@ -318,10 +316,12 @@ export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
     return;
   }
 
-  const user = await c.env.DB.prepare("SELECT * FROM users WHERE id = ?")
+  const user = await c.env.DB.prepare(
+    "SELECT * FROM unbanned_users WHERE id = ?",
+  )
     .bind(session.user_id)
     .first<UserRow>();
-  if (!user || user.banned_at || user.deleted_at) {
+  if (!user) {
     await c.env.DB.prepare("DELETE FROM sessions WHERE user_id = ?")
       .bind(session.user_id)
       .run();

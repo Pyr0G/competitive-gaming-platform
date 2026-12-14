@@ -11,6 +11,7 @@ export const alertTemplates = [
 export type AlertTemplate = (typeof alertTemplates)[number];
 
 export const alertDeadlineHours = [24, 48, 72, 168] as const;
+export const sanctionHours = [1, 24, 168, 720] as const;
 
 export const moderationActions = [
   "edit",
@@ -34,6 +35,7 @@ export interface ModeratedTeam {
   status: TeamStatus;
   statusRevision: number;
   statusReason: string | null;
+  suspendedUntil: string | null;
   openAlerts: number;
 }
 
@@ -63,6 +65,7 @@ export interface ModerationLogEntry {
     outcome: "pending" | "accepted" | "declined" | "cancelled";
   };
   reason: string;
+  expiresAt: string | null;
   createdAt: string;
 }
 
@@ -70,6 +73,7 @@ export interface BannedUser {
   id: string;
   username: string;
   bannedAt: string;
+  bannedUntil: string | null;
   banReason: string | null;
 }
 

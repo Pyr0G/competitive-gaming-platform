@@ -25,9 +25,9 @@ playerCardRouter.get("/players/:id/teams", requireAuth, async (c) => {
     `SELECT teams.id, teams.name, teams.tag, teams.game, teams.icon_pixels,
        team_members.role, team_members.joined_at
      FROM team_members
-     JOIN users ON users.id = team_members.user_id AND users.banned_at IS NULL AND users.deleted_at IS NULL
+     JOIN unbanned_users AS users ON users.id = team_members.user_id
      JOIN teams ON teams.id = team_members.team_id
-     LEFT JOIN team_moderation ON team_moderation.team_id = teams.id
+     LEFT JOIN current_team_moderation AS team_moderation ON team_moderation.team_id = teams.id
      WHERE team_members.user_id = ? AND ${canViewTeamSql}
      ORDER BY team_members.role = 'captain' DESC, team_members.joined_at DESC
      LIMIT 5`,

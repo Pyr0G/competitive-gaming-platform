@@ -7,7 +7,7 @@ import { fetchPlayerDetails } from "./faceit-provider";
 const day = 24 * 60 * 60 * 1000;
 const retryInterval = 5 * 60 * 1000;
 const activePlayer =
-  "EXISTS (SELECT 1 FROM users WHERE users.id = faceit_links.user_id AND banned_at IS NULL)";
+  "EXISTS (SELECT 1 FROM unbanned_users WHERE id = faceit_links.user_id)";
 
 interface LinkRow {
   id: string;
