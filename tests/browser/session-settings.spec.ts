@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 import type { AuthResponse, ConversationSummary } from "../../shared/contracts";
+import type { OwnGameAccountsResponse } from "../../shared/game-accounts";
 
 const user = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -20,6 +21,14 @@ const user = {
 async function mockSession(page: Page) {
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({ json: { account: user, csrfToken: "fixture-session" } }),
+  );
+  await page.route("**/api/account/game-accounts", (route) =>
+    route.fulfill({
+      json: {
+        accounts: [],
+        modes: { faceit: "sandbox", steam: "sandbox", riot: "sandbox" },
+      } satisfies OwnGameAccountsResponse,
+    }),
   );
   await page.route("**/api/sync?*", (route) =>
     route.fulfill({
