@@ -29,6 +29,9 @@ export interface Bindings {
   FACEIT_CLIENT_ID?: string;
   FACEIT_CLIENT_SECRET?: string;
   FACEIT_DATA_API_KEY?: string;
+  FACEIT_API_KEY?: string;
+  STEAM_API_KEY?: string;
+  RIOT_API_KEY?: string;
   ASSETS: Fetcher;
 }
 

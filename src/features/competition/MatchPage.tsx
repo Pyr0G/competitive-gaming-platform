@@ -1,4 +1,10 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import { ImageDown } from "lucide-react";
+import { useDemoMode } from "../../lib/demo-mode";
+import { MatchLobbyPanel } from "../extensions/checkin";
+import { ResultCardDialog } from "./ResultCardDialog";
+import type { ResultCardData } from "./result-card";
 import { StatusBadge } from "../../components/art/StatusBadge";
 import { RankBadge } from "../../components/art/RankBadge";
 import { TeamCrest } from "../../components/art/TeamCrest";
@@ -65,7 +71,9 @@ export function MatchPage() {
   const { t } = useLocale();
   const format = useFormat();
   const getTeam = useShowcaseTeamLookup();
-  const match = resolveMatch(id);
+  const demo = useDemoMode();
+  const [card, setCard] = useState<ResultCardData | null>(null);
+  const match = demo ? resolveMatch(id) : null;
   const teamA = getTeam(match?.teamA ?? null);
   const teamB = getTeam(match?.teamB ?? null);
   if (!match || (match.teamA && !teamA) || (match.teamB && !teamB)) {
@@ -82,6 +90,26 @@ export function MatchPage() {
   }
   const tournament = findShowcaseTournament(match.tournamentId);
   const maps = mapResults(match);
+  const stage = t(`cmp.stage.${match.label}`, { number: match.round + 1 });
+  function openCard() {
+    if (!match || !teamA || !teamB) return;
+    setCard({
+      id: match.id,
+      tournament: tournament?.name ?? t("cmp.sampleMatch"),
+      stage: `${stage} · ${t("cmp.bestOf", { count: match.bestOf })}`,
+      date: format.when(match.startsAt),
+      badge: t("cmp.sampleMatch"),
+      teamA: { name: teamA.name, tag: teamA.tag, score: match.scoreA ?? 0 },
+      teamB: { name: teamB.name, tag: teamB.tag, score: match.scoreB ?? 0 },
+      maps,
+      footer: t(
+        match.state === "finished" ? "resultCard.final" : "resultCard.live",
+      ),
+    });
+  }
+  const canExport = Boolean(
+    teamA && teamB && match.scoreA !== null && match.scoreB !== null,
+  );
   return (
     <div className="page-container section-page match-page">
       <header className="scoreboard">
@@ -92,7 +120,7 @@ export function MatchPage() {
             <Link to={`/tournaments/${tournament.id}`}>{tournament.name}</Link>
           )}
           <span className="muted">
-            {t(`cmp.stage.${match.label}`, { number: match.round + 1 })}
+            {stage}
             {` · ${t("cmp.bestOf", { count: match.bestOf })}`}
           </span>
           <span className="muted">{format.when(match.startsAt)}</span>
@@ -110,7 +138,14 @@ export function MatchPage() {
             winner={match.winner !== null && match.winner === match.teamB}
           />
         </div>
+        <div className="scoreboard-share">
+          <button className="button" disabled={!canExport} onClick={openCard}>
+            <ImageDown size={16} aria-hidden="true" />
+            {t("resultCard.open")}
+          </button>
+        </div>
       </header>
+      <MatchLobbyPanel matchId={match.id} />
       {maps.length > 0 && (
         <section className="panel">
           <h2 className="section-title">{t("cmp.mapResults")}</h2>
@@ -134,6 +169,7 @@ export function MatchPage() {
         <Roster team={teamA} />
         <Roster team={teamB} />
       </div>
+      {card && <ResultCardDialog data={card} close={() => setCard(null)} />}
     </div>
   );
 }

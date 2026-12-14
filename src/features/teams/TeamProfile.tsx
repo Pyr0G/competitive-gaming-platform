@@ -30,6 +30,7 @@ import { TeamAdminRail } from "./TeamAdminRail";
 import { CreateTeamDialog } from "./CreateTeamDialog";
 import { TeamHandover } from "./TeamHandover";
 import { TeamIcon } from "./team-icon";
+import { useDemoMode } from "../../lib/demo-mode";
 
 type Member = {
   key: string;
@@ -343,7 +344,8 @@ export function TeamPage() {
   const [editing, setEditing] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const showcase = findShowcaseTeam(id);
+  const demo = useDemoMode();
+  const showcase = demo ? findShowcaseTeam(id) : undefined;
   useEffect(() => {
     if (showcase || !account) return;
     const controller = new AbortController();

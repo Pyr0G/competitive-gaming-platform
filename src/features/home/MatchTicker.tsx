@@ -65,13 +65,20 @@ export function MatchTicker() {
   return (
     <section className="ticker" aria-label={t("ticker.label")}>
       <div className="ticker-title">{t("ticker.title")}</div>
-      <div className="ticker-viewport">
-        <div className="ticker-track">
-          {ordered.map((match) => (
-            <TickerMatch match={match} key={match.id} />
-          ))}
+      {ordered.length > 0 ? (
+        <div className="ticker-viewport">
+          <div className="ticker-track">
+            {ordered.map((match) => (
+              <TickerMatch match={match} key={match.id} />
+            ))}
+          </div>
         </div>
-      </div>
+      ) : (
+        <div className="ticker-empty">
+          <span>{t("empty.ticker")}</span>
+          <Link to="/tournaments">{t("empty.ctaTournaments")}</Link>
+        </div>
+      )}
     </section>
   );
 }

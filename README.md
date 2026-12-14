@@ -7,12 +7,16 @@ CGP is a Counter-Strike 2 community application built with React, TypeScript, an
 - A responsive shell with shared styling, a sidebar, player and team search, message notifications, chat, language controls, and account access.
 - Email-activated registration, username-or-email sign-in, sign-out, public profiles, profile editing, password recovery, verified email changes, and language, region, and time-zone preferences.
 - Public gaming profiles show the player's role, availability, and spoken languages. Players can optionally link a FACEIT account to display its nickname and provider-reported CS2 level. Unlinked profiles show “Unknown.”
-- A home feed showing up to four recent administrator updates with optional HTTPS banner images, followed by labeled sample stories. Published updates stay available at their article links until deleted.
+- A home feed showing up to four recent administrator updates with a tag (update, tournament, patch, or announcement), a generated cover style, and optional HTTPS banner images. Labeled sample stories appear in demo mode. Published updates stay available at their article links until deleted.
 - Team creation and moderated profiles with a shared CS2 or Valorant game selection. The team directory can filter registered and showcase teams by game. The recruiting filter applies to showcase teams.
 - Tournament, recruitment and ranking previews with sample events and standings.
 - Private one-to-one text conversations, unread counts, message history, blocking, and message reporting.
 - Password-confirmed personal data downloads and account deletion, with a private request form for people who cannot sign in. See [account privacy](docs/ACCOUNT_PRIVACY.md) for retention, team handover and recovery handling.
-- An administrator panel for user search, bans and unbans, report review, report resolution, moderation history, and publishing home updates with optional banner image URLs. Administrator access is assigned only through direct database changes.
+- Account settings at `/settings` with side navigation for profile, linked game accounts, security and email, and notification preferences. `/account` opens the same page, and `/profile` opens the signed-in player's card.
+- Player cards with verified accounts and a team link for signed-in viewers who can see that membership. Match statistics and history use sample data in demo mode.
+- A match result card generator on sample match pages. Players can download or copy a 1200×630 PNG labeled as a sample. These browser-only matches have no public share link.
+- A demo data switch in the preview toolbar and the administrator command center. When it is off, tournaments, rankings, showcase teams, sample matches and sample stories are hidden and pages show empty states with next steps.
+- An administrator panel with account, report, team and update counts, provider key configuration status, and a demo data switch. Administrators can search users, manage bans, review and resolve reports, inspect moderation history and publish updates. The editor previews cover artwork locally and loads a remote banner only on request. Administrator access is assigned only through direct database changes.
 - Shared English and Polish copy, English fallback, and locale-aware dates and numbers.
 - A public Guide at `/guide`, below Rankings in the sidebar, with six numbered sections: How it works, Tournaments, Recruitment, Tournament bracket and results, Rankings, and Map veto, followed by a recruitment call to action. It includes a four-step animated tutorial, tournament status filters and sample countdowns, recruitment filters and form previews, registered-team rosters, match details, simulated result checks that update the sample bracket and eight-team standings, and BO1/BO3 veto with auto-complete and reset. Examples stay in page memory and reset on leaving or reloading the Guide. They do not create records, import real results, or contact external services. Tutorial playback pauses on hover, focus, hidden tabs, or leaving the viewport, and respects reduced-motion preferences.
 
@@ -30,7 +34,7 @@ pnpm db:migrate
 pnpm dev
 ```
 
-Open [http://127.0.0.1:5173](http://127.0.0.1:5173). The server binds to the loopback interface. These commands do not require a Cloudflare account, login, remote database, or deployment. Use the same hostname throughout a browser session.
+Open [http://127.0.0.1:5173](http://127.0.0.1:5173). Demo data is on by default in development and off in production builds. Set `VITE_DEFAULT_DEMO_MODE=true` or `false` before building to change the default. Each browser remembers its own switch position. The server binds to the loopback interface. These commands do not require a Cloudflare account, login, remote database, or deployment. Use the same hostname throughout a browser session.
 
 SQLite data persists under ignored `.wrangler/` state. Migrations are explicit; starting the server does not initialize, reset, or populate the database. Do not commit database files, credentials, or session data.
 

@@ -18,6 +18,9 @@ import { moderationEn, moderationPl } from "./moderation";
 import { competitionEn, competitionPl } from "./competition";
 import { extModerationEn, extModerationPl } from "./ext-moderation";
 import { extCompetitionEn, extCompetitionPl } from "./ext-competition";
+import { proCoreEn, proCorePl } from "./pro-core";
+import { extGameAccountsEn, extGameAccountsPl } from "./ext-game-accounts";
+import { extCheckinEn, extCheckinPl } from "./ext-checkin";
 
 const en = {
   ...accountEmailEn,
@@ -31,6 +34,9 @@ const en = {
   ...competitionEn,
   ...extModerationEn,
   ...extCompetitionEn,
+  ...proCoreEn,
+  ...extGameAccountsEn,
+  ...extCheckinEn,
   "guide.recruitment.teamListing": "Team listing",
   "guide.recruitment.playerListing": "Player listing",
   "guide.recruitment.role": "In-game role",
@@ -372,10 +378,10 @@ const en = {
   "admin.postBody": "Body",
   "admin.postBanner": "Banner image URL",
   "admin.postBannerHelp":
-    "Optional. Use a direct HTTPS image link. Leave empty for text-only updates.",
-  "admin.postBannerPreview": "Banner preview",
+    "Optional. Use a direct HTTPS image link or leave blank to use the cover artwork.",
+  "admin.postBannerPreview": "Load banner preview",
   "admin.postBannerReady":
-    "HTTPS banner URL accepted. The image appears on home after save.",
+    "Previewing contacts the image host. Saving makes the banner URL public.",
   "admin.postBannerInvalid":
     "Enter a public HTTPS image link of 12–500 characters without a username or password.",
   "admin.postBannerClear": "Remove banner",
@@ -649,6 +655,9 @@ const pl: Record<keyof typeof en, string> = {
   ...competitionPl,
   ...extModerationPl,
   ...extCompetitionPl,
+  ...proCorePl,
+  ...extGameAccountsPl,
+  ...extCheckinPl,
   "guide.recruitment.teamListing": "Ogłoszenie drużyny",
   "guide.recruitment.playerListing": "Ogłoszenie gracza",
   "guide.recruitment.role": "Rola w grze",
@@ -996,10 +1005,10 @@ const pl: Record<keyof typeof en, string> = {
   "admin.postBody": "Treść",
   "admin.postBanner": "Adres URL banera",
   "admin.postBannerHelp":
-    "Opcjonalne. Podaj bezpośredni link HTTPS do obrazka. Puste pole = sam tekst.",
-  "admin.postBannerPreview": "Podgląd banera",
+    "Opcjonalne. Podaj bezpośredni link HTTPS do obrazka lub pozostaw puste pole, aby użyć grafiki okładki.",
+  "admin.postBannerPreview": "Wczytaj podgląd banera",
   "admin.postBannerReady":
-    "Adres HTTPS przyjęty. Obrazek pojawi się na stronie głównej po zapisaniu.",
+    "Podgląd pobiera obraz z zewnętrznego serwera. Po zapisaniu adres banera będzie publiczny.",
   "admin.postBannerInvalid":
     "Podaj publiczny link HTTPS do obrazka (12–500 znaków), bez nazwy użytkownika i hasła.",
   "admin.postBannerClear": "Usuń baner",

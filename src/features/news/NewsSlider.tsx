@@ -4,6 +4,7 @@ import { ArrowUpRight, Pause, Play } from "lucide-react";
 import { useLocale } from "../../i18n";
 import { useReducedMotion } from "../../lib/motion";
 import { NewsCover, newsTone } from "./NewsCover";
+import type { BackdropVariant } from "../../components/art/ArtBackdrop";
 import type { NewsTheme } from "../showcase/types";
 
 export type Slide = {
@@ -12,6 +13,7 @@ export type Slide = {
   tag: string;
   title: string;
   bannerUrl?: string | null;
+  cover?: BackdropVariant;
   excerpt: string;
   meta: string;
   stats: { label: string; value: string }[];
@@ -49,6 +51,7 @@ export function NewsSlider({ slides }: { slides: Slide[] }) {
           theme={slide.theme}
           teams={slide.teams}
           bannerUrl={slide.bannerUrl}
+          cover={slide.cover}
         />
         <div className="news-main-shade" />
         <div className="news-main-copy">
@@ -97,6 +100,7 @@ export function NewsSlider({ slides }: { slides: Slide[] }) {
                     theme={item.theme}
                     teams={item.teams}
                     bannerUrl={item.bannerUrl}
+                    cover={item.cover}
                     compact
                   />
                 </span>

@@ -59,6 +59,7 @@ teamListRouter.get("/admin/teams", requireAuth, requireAdmin, async (c) => {
     `${moderatedTeamSql}
      WHERE (?1 = '' OR instr(teams.name_key, ?1) > 0 OR instr(teams.tag_key, ?1) > 0)
        AND (?2 = 'all' OR COALESCE(team_moderation.status, 'active') = ?2)
+       AND (?2 <> 'active' OR teams.status = 'approved')
        AND (?3 = '' OR teams.created_at < ?3 OR (teams.created_at = ?3 AND teams.id < ?4))
      ORDER BY teams.created_at DESC, teams.id DESC LIMIT ${ADMIN_PAGE_SIZE + 1}`,
   )

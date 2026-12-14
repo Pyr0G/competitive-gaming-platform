@@ -71,14 +71,17 @@ export function NewsCover({
   theme,
   teams = [],
   bannerUrl,
+  cover,
   compact = false,
 }: {
   theme: NewsTheme;
   teams?: string[];
   bannerUrl?: string | null;
+  cover?: BackdropVariant;
   compact?: boolean;
 }) {
-  const { tone, backdrop } = themes[theme];
+  const { tone } = themes[theme];
+  const backdrop = cover ?? themes[theme].backdrop;
   const banner = postBannerUrl(bannerUrl);
   return (
     <div className={`news-cover${compact ? " is-compact" : ""}`}>

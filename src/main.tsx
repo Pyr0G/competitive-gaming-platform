@@ -19,6 +19,9 @@ import "./styles/funnel.css";
 import "./styles/profile.css";
 import "./styles/ext-moderation.css";
 import "./styles/ext-competition.css";
+import "./styles/pro-core.css";
+import "./styles/ext-game-accounts.css";
+import "./styles/ext-checkin.css";
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

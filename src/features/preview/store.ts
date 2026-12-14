@@ -1,6 +1,9 @@
 import { useSession } from "../../app/contexts";
+import { useDemoMode } from "../../lib/demo-mode";
 import { createLocalStore } from "../../lib/local-store";
 import { findShowcaseTeam, showcaseTeams } from "../showcase/teams";
+import { showcaseTournaments } from "../showcase/tournaments";
+import { showcaseNews } from "../showcase/news";
 import { showcaseMatches } from "../competition/matches";
 
 export type PreviewRole = "guest" | "captain" | "admin";
@@ -55,8 +58,9 @@ export function useModerationMap() {
 
 export function useShowcaseTeamLookup() {
   const moderation = useModerationMap();
+  const demo = useDemoMode();
   return (id: string | null) => {
-    const team = id ? findShowcaseTeam(id) : undefined;
+    const team = demo && id ? findShowcaseTeam(id) : undefined;
     if (!team) return undefined;
     const edit = moderation[team.id];
     if (edit?.deleted) return undefined;
@@ -81,9 +85,17 @@ export function useShowcaseMatchVisibility() {
 
 export function useVisibleShowcaseMatches() {
   const isVisible = useShowcaseMatchVisibility();
-  return showcaseMatches.filter((match) =>
-    isVisible(match.teamA, match.teamB),
-  );
+  const demo = useDemoMode();
+  if (!demo) return [];
+  return showcaseMatches.filter((match) => isVisible(match.teamA, match.teamB));
+}
+
+export function useShowcaseTournaments() {
+  return useDemoMode() ? showcaseTournaments : [];
+}
+
+export function useShowcaseNews() {
+  return useDemoMode() ? showcaseNews : [];
 }
 
 export function useModeration(teamId: string): TeamModeration {

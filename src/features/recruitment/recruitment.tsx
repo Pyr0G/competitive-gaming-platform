@@ -14,6 +14,8 @@ import { gameLabels } from "../showcase/format";
 import type { Game } from "../showcase/types";
 import { ListingCard } from "./ListingCard";
 import { ListingDialog } from "./ListingDialog";
+import { useDemoMode } from "../../lib/demo-mode";
+import { useVerifiedListingFilter } from "../extensions/game-accounts";
 
 type Kind = "all" | "team" | "player";
 
@@ -91,7 +93,9 @@ export function RecruitmentPage() {
     savedOnly,
   );
   const [minLevel, maxLevel] = level.split("-").map(Number);
-  const showDemo = Boolean(account?.isAdmin);
+  const demoMode = useDemoMode();
+  const verified = useVerifiedListingFilter();
+  const showDemo = Boolean(account?.isAdmin) && demoMode;
   const listings = showDemo
     ? demoListings.filter(
         (listing) =>
@@ -107,7 +111,8 @@ export function RecruitmentPage() {
           (!role || listing.role === role) &&
           (!level ||
             (listing.minLevel <= maxLevel && minLevel <= listing.maxLevel)) &&
-          (!availability || listing.availability === availability),
+          (!availability || listing.availability === availability) &&
+          verified.accepts(listing.id),
       )
     : [];
   const shown =
@@ -258,6 +263,7 @@ export function RecruitmentPage() {
                 <option value="weekends">{t("gaming.time.weekends")}</option>
               </select>
             </label>
+            {verified.control}
           </div>
         )}
         {showDemo && (

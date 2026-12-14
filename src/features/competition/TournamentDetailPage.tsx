@@ -14,6 +14,8 @@ import { findTournamentSchedule } from "./matches";
 import { BracketView } from "./BracketView";
 import { GroupTable } from "./GroupTable";
 import { MatchCard } from "./MatchCard";
+import { useDemoMode } from "../../lib/demo-mode";
+import { TournamentCheckInPanel } from "../extensions/checkin";
 
 const tabs = [
   { value: "overview", key: "cmp.tab.overview" },
@@ -37,7 +39,8 @@ export function TournamentDetailPage() {
   const { t } = useLocale();
   const format = useFormat();
   const [tab, setTab] = useState<Tab>("overview");
-  const schedule = findTournamentSchedule(id);
+  const demo = useDemoMode();
+  const schedule = demo ? findTournamentSchedule(id) : undefined;
   const participants = useVisibleShowcaseTeams(
     schedule?.tournament.participants,
   );
@@ -104,6 +107,7 @@ export function TournamentDetailPage() {
           </>
         }
       />
+      <TournamentCheckInPanel tournamentId={tournament.id} />
       <div className="tabs" role="group">
         {tabs.map((item) => (
           <button

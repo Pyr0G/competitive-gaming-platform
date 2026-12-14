@@ -5,18 +5,60 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
-import { Link, useNavigate } from "react-router-dom";
-import { ArrowUpRight, Globe2, Shield } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import {
+  ArrowUpRight,
+  Bell,
+  Gamepad2,
+  Globe2,
+  Shield,
+  UserRound,
+  type LucideIcon,
+} from "lucide-react";
 import type { Account } from "../../../shared/contracts";
 import { json } from "../../lib/api";
-import { useLocale, type Preferences } from "../../i18n";
+import { useLocale, type MessageKey, type Preferences } from "../../i18n";
 import { useSession } from "../../app/contexts";
-import { Avatar, Alert, useAction, PageHeading } from "../../components/ui";
+import { Avatar, Alert, useAction } from "../../components/ui";
 import { AccountEmailSettings } from "./email-settings";
 import { AccountPrivacySettings } from "./privacy-settings";
 import { FlagSelect, flagRegions } from "../../components/FlagSelect";
 import { GamingProfileForm } from "../players/gaming";
 import { FaceitSettings } from "../players/faceit";
+import { GameAccountsPanel } from "../extensions/game-accounts";
+import { NotificationSettings } from "./notification-settings";
+
+const settingsSections = [
+  {
+    id: "profile",
+    icon: UserRound,
+    key: "settings.profile",
+    help: "settings.profileHelp",
+  },
+  {
+    id: "game-accounts",
+    icon: Gamepad2,
+    key: "settings.gameAccounts",
+    help: "settings.gameAccountsHelp",
+  },
+  {
+    id: "security",
+    icon: Shield,
+    key: "settings.security",
+    help: "settings.securityHelp",
+  },
+  {
+    id: "notifications",
+    icon: Bell,
+    key: "settings.notifications",
+    help: "settings.notificationsHelp",
+  },
+] as const satisfies readonly {
+  id: string;
+  icon: LucideIcon;
+  key: MessageKey;
+  help: MessageKey;
+}[];
 
 type PreferenceEdits = {
   saved: Preferences;
@@ -110,6 +152,7 @@ export function AccountPage() {
     useSession();
   const { t, preferences, locale, language } = useLocale();
   const navigate = useNavigate();
+  const { hash } = useLocation();
   const [username, setUsername] = useState<string | null>(null);
   const [bio, setBio] = useState<string | null>(null);
   const timeZone =
@@ -187,127 +230,185 @@ export function AccountPage() {
     });
   }
   return (
-    <div className="page-container account-page">
-      <PageHeading eyebrow="account.profile" title="account.title" />
-      <div className="account-grid">
-        <section className="panel">
-          <div className="profile-heading">
-            <Avatar name={account!.username} large />
-            <div>
-              <h2>{account!.username}</h2>
-              <Link className="text-link" to={`/players/${account!.id}`}>
-                {t("account.publicProfile")}
-                <ArrowUpRight size={14} />
-              </Link>
+    <div className="page-container account-page settings-page">
+      <header className="settings-hero">
+        <Avatar name={account!.username} large />
+        <div>
+          <span className="section-eyebrow">
+            <span className="accent-line" />
+            {t("settings.eyebrow")}
+          </span>
+          <h1>{t("account.title")}</h1>
+          <Link className="text-link" to={`/players/${account!.id}`}>
+            {t("account.publicProfile")}
+            <ArrowUpRight size={14} />
+          </Link>
+        </div>
+      </header>
+      <div className="settings-layout">
+        <nav className="settings-nav" aria-label={t("settings.nav")}>
+          {settingsSections.map(({ id, icon: Icon, key, help }) => (
+            <a
+              key={id}
+              href={`#settings-${id}`}
+              className={hash === `#settings-${id}` ? "is-active" : ""}
+              aria-current={hash === `#settings-${id}` ? "true" : undefined}
+            >
+              <Icon size={18} aria-hidden="true" />
+              <span>
+                <strong>{t(key)}</strong>
+                <small>{t(help)}</small>
+              </span>
+            </a>
+          ))}
+        </nav>
+        <div className="settings-sections">
+          <section id="settings-profile" className="settings-section">
+            <SettingsHeading icon={UserRound} title="settings.profile" />
+            <div className="panel">
+              <div className="profile-heading">
+                <Avatar name={account!.username} large />
+                <div>
+                  <h2>{account!.username}</h2>
+                  <small className="muted">{t("account.profile")}</small>
+                </div>
+              </div>
+              <form className="form-stack" onSubmit={save}>
+                <label>
+                  {t("auth.username")}
+                  <input
+                    required
+                    minLength={3}
+                    maxLength={24}
+                    autoComplete="username"
+                    value={username ?? account!.username}
+                    onChange={(event) => setUsername(event.target.value)}
+                  />
+                  <small>{t("account.usernameHelp")}</small>
+                </label>
+                <label>
+                  {t("account.bio")}
+                  <textarea
+                    rows={5}
+                    maxLength={500}
+                    value={bio ?? account!.bio}
+                    onChange={(event) => setBio(event.target.value)}
+                  />
+                  <small>{t("account.bioHint")}</small>
+                </label>
+                <div className="form-section-heading">
+                  <Globe2 size={19} />
+                  <h3>{t("account.preferences")}</h3>
+                </div>
+                <LocaleSettings />
+                <Alert code={profile.error} />
+                <Alert success code={profile.success} />
+                <button className="button" disabled={profile.busy}>
+                  {t(profile.busy ? "common.saving" : "common.save")}
+                </button>
+              </form>
             </div>
-          </div>
-          <form className="form-stack" onSubmit={save}>
-            <label>
-              {t("auth.username")}
-              <input
-                required
-                minLength={3}
-                maxLength={24}
-                autoComplete="username"
-                value={username ?? account!.username}
-                onChange={(event) => setUsername(event.target.value)}
-              />
-              <small>{t("account.usernameHelp")}</small>
-            </label>
-            <label>
-              {t("account.bio")}
-              <textarea
-                rows={5}
-                maxLength={500}
-                value={bio ?? account!.bio}
-                onChange={(event) => setBio(event.target.value)}
-              />
-              <small>{t("account.bioHint")}</small>
-            </label>
-            <div className="form-section-heading">
-              <Globe2 size={19} />
-              <h3>{t("account.preferences")}</h3>
-            </div>
-            <LocaleSettings />
-            <Alert code={profile.error} />
-            <Alert success code={profile.success} />
-            <button className="button" disabled={profile.busy}>
-              {t(profile.busy ? "common.saving" : "common.save")}
-            </button>
-          </form>
-        </section>
-        <div className="account-side">
-          <AccountEmailSettings
-            key={account!.email + account!.emailVerified}
-            account={account!}
-          />
-          <FaceitSettings />
-          <GamingProfileForm />
-          <section className="panel security-panel">
-            <div className="form-section-heading">
-              <Shield size={20} />
-              <h2>{t("account.security")}</h2>
-            </div>
-            <h3>{t("account.changePassword")}</h3>
-            <p className="muted">{t("account.passwordHelp")}</p>
-            <form className="form-stack" onSubmit={changePassword}>
-              <label>
-                {t("auth.currentPassword")}
-                <input
-                  type="password"
-                  autoComplete="current-password"
-                  required
-                  value={password.current}
-                  onChange={(event) =>
-                    setPassword({ ...password, current: event.target.value })
-                  }
-                />
-              </label>
-              <label>
-                {t("auth.newPassword")}
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  pattern="[\s\S]{8,128}"
-                  value={password.next}
-                  onChange={(event) =>
-                    setPassword({ ...password, next: event.target.value })
-                  }
-                />
-                <small>{t("auth.passwordHint")}</small>
-              </label>
-              <label>
-                {t("auth.confirm")}
-                <input
-                  type="password"
-                  autoComplete="new-password"
-                  required
-                  pattern="[\s\S]{8,128}"
-                  value={password.confirm}
-                  onChange={(event) =>
-                    setPassword({ ...password, confirm: event.target.value })
-                  }
-                />
-              </label>
-              {security.error === "password_mismatch" ? (
-                <p role="alert" className="alert alert-error">
-                  {t("auth.mismatch")}
-                </p>
-              ) : (
-                <Alert code={security.error} />
-              )}
-              <button
-                className="button button-secondary"
-                disabled={security.busy}
-              >
-                {t("account.changePassword")}
-              </button>
-            </form>
           </section>
-          <AccountPrivacySettings />
+          <section id="settings-game-accounts" className="settings-section">
+            <SettingsHeading icon={Gamepad2} title="settings.gameAccounts" />
+            <GameAccountsPanel />
+            <FaceitSettings />
+            <GamingProfileForm />
+          </section>
+          <section id="settings-security" className="settings-section">
+            <SettingsHeading icon={Shield} title="settings.security" />
+            <AccountEmailSettings
+              key={account!.email + account!.emailVerified}
+              account={account!}
+            />
+            <section className="panel security-panel">
+              <div className="form-section-heading">
+                <Shield size={20} />
+                <h2>{t("account.security")}</h2>
+              </div>
+              <h3>{t("account.changePassword")}</h3>
+              <p className="muted">{t("account.passwordHelp")}</p>
+              <form className="form-stack" onSubmit={changePassword}>
+                <label>
+                  {t("auth.currentPassword")}
+                  <input
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={password.current}
+                    onChange={(event) =>
+                      setPassword({ ...password, current: event.target.value })
+                    }
+                  />
+                </label>
+                <label>
+                  {t("auth.newPassword")}
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    pattern="[\s\S]{8,128}"
+                    value={password.next}
+                    onChange={(event) =>
+                      setPassword({ ...password, next: event.target.value })
+                    }
+                  />
+                  <small>{t("auth.passwordHint")}</small>
+                </label>
+                <label>
+                  {t("auth.confirm")}
+                  <input
+                    type="password"
+                    autoComplete="new-password"
+                    required
+                    pattern="[\s\S]{8,128}"
+                    value={password.confirm}
+                    onChange={(event) =>
+                      setPassword({ ...password, confirm: event.target.value })
+                    }
+                  />
+                </label>
+                {security.error === "password_mismatch" ? (
+                  <p role="alert" className="alert alert-error">
+                    {t("auth.mismatch")}
+                  </p>
+                ) : (
+                  <Alert code={security.error} />
+                )}
+                <button
+                  className="button button-secondary"
+                  disabled={security.busy}
+                >
+                  {t("account.changePassword")}
+                </button>
+              </form>
+            </section>
+            <AccountPrivacySettings />
+          </section>
+          <section id="settings-notifications" className="settings-section">
+            <SettingsHeading icon={Bell} title="settings.notifications" />
+            <div className="panel">
+              <NotificationSettings />
+            </div>
+          </section>
         </div>
       </div>
     </div>
+  );
+}
+
+function SettingsHeading({
+  icon: Icon,
+  title,
+}: {
+  icon: LucideIcon;
+  title: MessageKey;
+}) {
+  const { t } = useLocale();
+  return (
+    <h2 className="settings-heading">
+      <Icon size={20} aria-hidden="true" />
+      {t(title)}
+    </h2>
   );
 }

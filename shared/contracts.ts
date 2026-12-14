@@ -85,6 +85,18 @@ export interface PlayerResponse {
   relationship: { blockedByMe: boolean; blockedByOther: boolean } | null;
 }
 
+export interface PlayerTeamsResponse {
+  teams: {
+    id: string;
+    name: string;
+    tag: string;
+    game: Game | null;
+    iconPixels: string | null;
+    role: "captain" | "member";
+    joinedAt: string;
+  }[];
+}
+
 export interface AuthResponse {
   account: Account | null;
   csrfToken: string | null;
@@ -186,14 +198,41 @@ export interface AdminAction {
   createdAt: string;
 }
 
+export const postTags = [
+  "update",
+  "tournament",
+  "patch",
+  "announcement",
+] as const;
+export type PostTag = (typeof postTags)[number];
+export const postCovers = ["tactical", "hex", "arena", "radar"] as const;
+export type PostCover = (typeof postCovers)[number];
+
 export interface Post {
   id: string;
   title: string;
   body: string;
+  tag: PostTag;
+  cover: PostCover;
   bannerUrl: string | null;
   authorUsername: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminOverviewResponse {
+  players: number;
+  banned: number;
+  openReports: number;
+  pendingTeams: number;
+  activeTeams: number;
+  restrictedTeams: number;
+  openAlerts: number;
+  posts: number;
+  integrations: {
+    provider: "faceit" | "steam" | "riot";
+    mode: "live" | "sandbox";
+  }[];
 }
 
 export interface PostsResponse {

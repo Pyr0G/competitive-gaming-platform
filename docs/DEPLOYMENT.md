@@ -123,6 +123,12 @@ Players with a tab open from an earlier release should reload it to refresh cach
 
 After the first erasure, use a rollback version that hides deleted profiles and pending chat erasures on every read, resumes scrubbing, protects FACEIT reservations, audits moderator-assisted handovers, keeps teams with a vacant captain intact, and enforces report expiry in reads and scheduled cleanup. If a compatible version is unavailable, pause traffic and repair the release. Before reopening a restored database, replay subsequent erasures and privacy decisions as described in the restoration procedure above.
 
+## Releasing post metadata and the integration cache
+
+Before publishing the matching Worker and assets, apply `0032_post_tags.sql` and `0033_integration_cache.sql` in order. Existing posts receive the update tag and hex cover. The new post queries need both columns, and hourly maintenance needs the cache table. Keep the existing cron trigger. No new provider keys are required.
+
+For an authorized release, check a pre-existing article, the administrator queues and the next cleanup run. Keep demo mode off for a fresh production browser. Both migrations are additive, so an application rollback can leave the added columns and table in place.
+
 ## Hosted administrator access
 
 The hosted database starts without seeded accounts or administrators. Register an account through the hosted interface first. After explicitly authorizing an operator session and verifying the production configuration, find its immutable ID:

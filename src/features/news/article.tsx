@@ -4,9 +4,9 @@ import type { PostResponse } from "../../../shared/contracts";
 import { TeamCrest } from "../../components/art/TeamCrest";
 import { Alert, Loading } from "../../components/ui";
 import { useLocale } from "../../i18n";
-import { showcaseNews, useCopy } from "../showcase";
+import { useCopy } from "../showcase";
 import { showcaseNewsBody } from "../showcase/news-body";
-import { useVisibleShowcaseTeams } from "../preview/store";
+import { useShowcaseNews, useVisibleShowcaseTeams } from "../preview/store";
 import { NewsCover, newsTone } from "./NewsCover";
 import type { Slide } from "./NewsSlider";
 import { useStorySlides } from "./slides";
@@ -16,6 +16,7 @@ export function NewsArticlePage() {
   const { id = "" } = useParams();
   const copy = useCopy();
   const { fromSample } = useStorySlides();
+  const showcaseNews = useShowcaseNews();
   const showcase = showcaseNews.find((item) => item.id === id);
   if (showcase) {
     const slide = fromSample(showcase);
@@ -78,7 +79,7 @@ function Article({
   const { t } = useLocale();
   const { fromSample } = useStorySlides();
   const teams = useVisibleShowcaseTeams(slide.teams);
-  const related = showcaseNews
+  const related = useShowcaseNews()
     .filter((item) => item.id !== slide.id)
     .slice(0, 4)
     .map(fromSample);
@@ -95,6 +96,7 @@ function Article({
           theme={slide.theme}
           teams={slide.teams}
           bannerUrl={slide.bannerUrl}
+          cover={slide.cover}
         />
         <div className="news-main-shade" />
         <div className="article-hero-copy">

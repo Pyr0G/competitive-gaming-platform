@@ -1,0 +1,4 @@
+.admin-disputes {
+  display: grid;
+  gap: var(--cgp-space-4);
+}
