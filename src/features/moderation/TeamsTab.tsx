@@ -119,7 +119,11 @@ export function TeamsTab({
                   <td>{team.openAlerts}</td>
                   <td>
                     <div className="mod-actions">
-                      <TeamActionButtons team={team} open={open} />
+                      <TeamActionButtons
+                        team={team}
+                        hasCaptain={team.captainId !== null}
+                        open={open}
+                      />
                     </div>
                   </td>
                 </tr>

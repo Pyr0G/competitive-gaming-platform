@@ -28,7 +28,6 @@ export interface TeamActionTarget {
   id: string;
   name: string;
   tag: string;
-  captainId: string | null;
   status: TeamStatus;
   statusRevision: number;
   suspendedUntil: string | null;
@@ -36,6 +35,7 @@ export interface TeamActionTarget {
 }
 
 export interface ModeratedTeam extends TeamActionTarget {
+  captainId: string | null;
   captainUsername: string | null;
   memberCount: number;
   createdAt: string;

@@ -25,7 +25,7 @@ export function CreateTeamDialog({
 }: {
   close: () => void;
   rejected?: TeamDetails;
-  onResubmit?: (team: TeamDetails) => void;
+  onResubmit?: () => void;
 }) {
   const { t } = useLocale();
   const { account, request, captureSession } = useSession();
@@ -86,7 +86,7 @@ export function CreateTeamDialog({
         },
       );
       if (rejected) {
-        onResubmit?.({ ...rejected, ...result.team });
+        onResubmit?.();
         close();
         return;
       }

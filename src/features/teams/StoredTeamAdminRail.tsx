@@ -9,10 +9,12 @@ import { TeamActionButtons } from "./TeamActionButtons";
 
 export function StoredTeamAdminRail({
   team,
+  hasCaptain,
   refresh,
   loading,
 }: {
   team: TeamActionTarget;
+  hasCaptain: boolean;
   refresh: () => void;
   loading: boolean;
 }) {
@@ -48,6 +50,7 @@ export function StoredTeamAdminRail({
         <div className="admin-rail-actions">
           <TeamActionButtons
             team={team}
+            hasCaptain={hasCaptain}
             open={(kind, selected) => setDialog({ kind, team: selected })}
             disabled={loading}
             labels

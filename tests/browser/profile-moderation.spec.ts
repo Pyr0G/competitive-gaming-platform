@@ -1,10 +1,14 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "@playwright/test";
 import { registerUsingApi } from "./account-mail";
 import { sql } from "./database";
 
-async function createTeam(page: Page, origin: string, suffix: string) {
+async function createTeam(
+  request: APIRequestContext,
+  origin: string,
+  suffix: string,
+) {
   const signup = await registerUsingApi(
-    page.request,
+    request,
     origin,
     `RailCaptain${suffix}`,
     "Synthetic rail captain password 42!",
@@ -12,17 +16,34 @@ async function createTeam(page: Page, origin: string, suffix: string) {
   expect(signup.status()).toBe(201);
   const { account, csrfToken } = await signup.json();
   const headers = { Origin: origin, "X-CSRF-Token": csrfToken };
-  const created = await page.request.post("/api/teams", {
+  const created = await request.post("/api/teams", {
     headers,
     data: { name: `Rail Lineup ${suffix}`, tag: `RL${suffix}` },
   });
   expect(created.status()).toBe(201);
   const { team } = await created.json();
-  return { team, account, headers };
+  return { team, account };
+}
+
+async function moderatorHeaders(
+  request: APIRequestContext,
+  origin: string,
+  username: string,
+) {
+  const signup = await registerUsingApi(
+    request,
+    origin,
+    username,
+    "Synthetic rail administrator password 42!",
+  );
+  expect(signup.status()).toBe(201);
+  const { account, csrfToken } = await signup.json();
+  sql(`UPDATE users SET is_admin = 1 WHERE id = '${account.id}'`);
+  return { Origin: origin, "X-CSRF-Token": csrfToken };
 }
 
 test.beforeEach(() => {
-  sql("DELETE FROM rate_limits");
+  sql("DELETE FROM rate_limits; DELETE FROM activation_mail_budget;");
 });
 
 test("moderates a stored team from its profile and refreshes a stale decision", async ({
@@ -31,19 +52,15 @@ test("moderates a stored team from its profile and refreshes a stale decision", 
   baseURL,
 }, info) => {
   const origin = new URL(baseURL!).origin;
-  const { team } = await createTeam(page, origin, "One");
+  const { team } = await createTeam(page.request, origin, "One");
   const profile = `/teams/${team.id}`;
   const admin = await browser.newContext({ baseURL });
   try {
-    const signup = await registerUsingApi(
+    const headers = await moderatorHeaders(
       admin.request,
       origin,
       "RailModerator",
-      "Synthetic rail administrator password 42!",
     );
-    expect(signup.status()).toBe(201);
-    const { account, csrfToken } = await signup.json();
-    sql(`UPDATE users SET is_admin = 1 WHERE id = '${account.id}'`);
     const moderator = await admin.newPage();
     await moderator.addInitScript(() =>
       localStorage.setItem("cgp.demo.enabled", "false"),
@@ -73,7 +90,7 @@ test("moderates a stored team from its profile and refreshes a stale decision", 
 
     await action("Suspend team").click();
     const conflict = await admin.request.post(`/api/admin${profile}/status`, {
-      headers: { Origin: origin, "X-CSRF-Token": csrfToken },
+      headers,
       data: {
         status: "review",
         expectedStatus: "active",
@@ -145,12 +162,90 @@ test("moderates a stored team from its profile and refreshes a stale decision", 
   }
 });
 
+test("keeps captain alerts available during a ban and hides them for a vacancy", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const { team, account } = await createTeam(request, origin, "Ban");
+  const headers = await moderatorHeaders(
+    page.request,
+    origin,
+    "RailAlertStaff",
+  );
+  const ban = await page.request.post(`/api/admin/users/${account.id}/ban`, {
+    headers,
+    data: {
+      reason: "Temporary player restriction",
+      durationHours: 24,
+      expectedRevision: 0,
+    },
+  });
+  expect(ban.status()).toBe(200);
+  const rail = page.getByRole("toolbar", { name: "Admin quick actions" });
+  const row = page.getByRole("row").filter({ hasText: team.name });
+  const alert = { name: "Send official alert" };
+  for (const assigned of [true, false]) {
+    if (!assigned)
+      sql(`UPDATE teams SET captain_id = NULL WHERE id = '${team.id}'`);
+    await page.goto(`/teams/${team.id}`);
+    await expect(rail).toBeVisible();
+    await expect(page.getByText(/Captain unavailable/)).toBeVisible();
+    await expect(page.getByText(account.username, { exact: true })).toHaveCount(
+      0,
+    );
+    await expect(rail.getByRole("button", alert)).toHaveCount(assigned ? 1 : 0);
+    await page.goto("/admin/moderation");
+    await expect(row).toBeVisible();
+    await expect(row.getByRole("button", alert)).toHaveCount(assigned ? 1 : 0);
+  }
+});
+
+test("reloads a suspension imposed while a captain was revising a rejected team", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const origin = new URL(baseURL!).origin;
+  const { team } = await createTeam(page.request, origin, "Fix");
+  const headers = await moderatorHeaders(request, origin, "RailReviewStaff");
+  sql(`UPDATE teams SET status = 'rejected' WHERE id = '${team.id}'`);
+  await page.goto(`/teams/${team.id}`);
+  const resubmit = { name: "Edit and resubmit" };
+  await page.getByRole("button", resubmit).click();
+  const dialog = page.getByRole("dialog", resubmit);
+  await dialog.getByLabel(/^Team name/).fill("Revised lineup");
+  const result = await request.post(`/api/admin/teams/${team.id}/status`, {
+    headers,
+    data: {
+      expectedStatus: "active",
+      expectedRevision: 0,
+      status: "suspended",
+      durationHours: 24,
+      reason: "Suspended while a revision was open",
+    },
+  });
+  expect(result.status()).toBe(200);
+  const profile = await request.get(`/api/teams/${team.id}`);
+  const { suspendedUntil } = (await profile.json()).team;
+  expect(suspendedUntil).toBeTruthy();
+  await dialog.getByRole("button", resubmit).click();
+  await expect(
+    page.getByText("Pending approval", { exact: true }),
+  ).toBeVisible();
+  await expect(page.locator(".team-notice time")).toHaveAttribute(
+    "datetime",
+    suspendedUntil,
+  );
+});
+
 test("supports a timed suspension with a keyboard on a narrow Polish profile", async ({
   page,
   baseURL,
 }, info) => {
   const { team, account } = await createTeam(
-    page,
+    page.request,
     new URL(baseURL!).origin,
     "PL",
   );
@@ -190,7 +285,7 @@ test("keeps local preview actions separate and removes the rail after administra
   baseURL,
 }) => {
   const { team, account } = await createTeam(
-    page,
+    page.request,
     new URL(baseURL!).origin,
     "Two",
   );

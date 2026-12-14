@@ -449,11 +449,11 @@ export function TeamPage() {
                 id: team.id,
                 name: team.name,
                 tag: team.tag,
-                captainId: team.captainId,
                 status: team.moderationStatus,
                 suspendedUntil: team.suspendedUntil ?? null,
                 ...team.adminModeration,
               }}
+              hasCaptain={!team.frozen}
               refresh={refresh}
               loading={loading}
             />
@@ -496,7 +496,7 @@ export function TeamPage() {
         <CreateTeamDialog
           rejected={team}
           close={() => setEditing(false)}
-          onResubmit={team.adminModeration ? refresh : setTeam}
+          onResubmit={refresh}
         />
       )}
     </>

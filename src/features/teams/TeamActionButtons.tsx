@@ -24,11 +24,13 @@ const icons = {
 
 export function TeamActionButtons({
   team,
+  hasCaptain,
   open,
   labels = false,
   disabled = false,
 }: {
   team: TeamActionTarget;
+  hasCaptain: boolean;
   open: (kind: DialogKind, team: TeamActionTarget) => void;
   labels?: boolean;
   disabled?: boolean;
@@ -38,7 +40,7 @@ export function TeamActionButtons({
   if (team.status !== "suspended")
     actions.push(team.status === "review" ? "clearReview" : "review");
   actions.push(team.status === "suspended" ? "restore" : "suspend");
-  if (team.captainId) actions.push("alert");
+  if (hasCaptain) actions.push("alert");
   actions.push("history", "delete");
 
   return actions.map((kind) => {
