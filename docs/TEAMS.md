@@ -18,7 +18,7 @@ Live names and tags must each be unique, ignoring case after Unicode NFKC normal
 
 Approved, unsuspended team pages, including teams under review, are public. Player profiles link all visible current memberships. The directory and general search require sign-in. The captain and administrators can open unpublished teams. Other members see a placeholder on their own card and in captaincy offers for a hidden team. Their account exports omit its name and tag. Banned and deleted players do not appear in public rosters or historical lineups.
 
-**Team settings** lets the captain change the name, tag and icon. A published team keeps its recorded game. A rejected submission with only its captain can change games if eligible. Changes return the team to the moderation queue. Memberships remain intact and the edited content stays hidden until approved. Resubmission does not lift a suspension.
+**Team settings** lets the captain change the name, tag and icon. A published team keeps its recorded game. A rejected submission with only its captain can change games if eligible. Changes return the team to the moderation queue. Memberships remain intact and the edited content stays hidden until approved. Resubmission does not lift a suspension. If another tab or a moderator changed the settings, refresh the team and review the current artwork before editing again.
 
 ### Icon policy
 
@@ -34,7 +34,8 @@ Tournament registration and result entry are future workflows. Migration 0036 pr
 
 - A `lineup_events` row supplies an event ID, name, game and team capacity. Inserting a `lineup_entries` row atomically checks eligibility and records the team identity, captain, positions and active CS2 identity references. The roster needs five starters, at most two substitutes, and eligible accounts. A player cannot represent two teams in the event. Event and result IDs use up to 128 ASCII letters, digits or `._~-` characters. Timestamps use UTC with millisecond precision.
 - The `active_team_locks` view covers every active registration. Joining, leaving, removal, position changes, handover, profile edits and team closure pause until all relevant events finish or are cancelled. Confirming a match alone leaves the roster locked. Account erasure clears the lineup references without opening a new place. A separate reservation prevents reuse of a registered CS2 identity in the same event until completion or cancellation.
-- Confirmed BO1 and BO3 scores use `lineup_results`. Each result refers to the two entries and has a private source. Player and team pages read these scores from their own side of the match. Cancelled events are excluded. Moderation can hide an opponent or replace a moderated historical name. No public response contains the private result source or FACEIT ownership reference.
+- Confirmed BO1 and BO3 scores use `lineup_results`. Each result refers to the two entries and has a private source. Player and team pages read these scores from their own side of the match. Cancelled events are excluded. No public response contains the private result source or FACEIT ownership reference.
+- Captain edits leave registered names and tags intact. When a moderator corrects a name or tag, only historical fields displaying the affected value receive the correction. The original snapshots stay private and unchanged. Team, player and opponent histories use the same corrections after closure. Moderation can also hide an opponent.
 
 ## API
 
@@ -44,7 +45,7 @@ All paths below are under `/api`. Mutations require an active session, same-orig
 | --- | --- |
 | `GET /teams` | Signed-in paginated directory. Accepts `q`, `game`, `recruiting=true` and `cursor`. |
 | `GET /teams/:id`, `GET /players/:id/teams` | Public team and membership reads with visibility checks. Player memberships accept `cursor`. |
-| `POST /teams`, `POST /teams/:id/resubmit`, `PATCH /teams/:id/settings` | Create or submit for review. Settings also require `expectedName` and `expectedTag`. |
+| `POST /teams`, `POST /teams/:id/resubmit`, `PATCH /teams/:id/settings` | Create or submit for review. For settings, send the captain's `captainOptions.settingsRevision` from the opened team as `expectedRevision`. A stale revision returns HTTP 409. |
 | `POST /teams/:id/invitations`, `DELETE /teams/:id/invitations/:invitationId` | Issue with `expectedId` set to null, replace with the current ID or revoke by ID. |
 | `POST /team-invitations/preview`, `POST /team-invitations/join` | Check or redeem a `code`. Expired, revoked, full, locked, already a member and same-game conflicts have distinct errors. |
 | `PATCH /teams/:id/recruitment` | Set the boolean `recruiting` preference. |

@@ -139,7 +139,11 @@ Roll back only to a Worker that understands timed restrictions and the updated e
 
 ## Releasing team rosters and history
 
-For a separately authorized release, pause writes and take a recovery point before applying migrations 0035 through 0037 in order. Review existing unknown games, oversized rosters and duplicate memberships per game. The upgrade keeps those records. Confirm the captain and earliest members occupy starting positions, then reconcile any excess with the captains. Release the matching Worker and assets together. Verify guest visibility, hidden submissions, invitation expiry, roster locks, erasure and history in isolation first.
+For a separately authorized release, pause writes and take a recovery point before applying migrations 0035 through 0039 in order. Review existing unknown games, oversized rosters and duplicate memberships per game. The upgrade keeps those records. Confirm the captain and earliest members occupy starting positions, then reconcile any excess with the captains.
+
+Migration 0038 indexes team deletion decisions and stores corrections separately from lineup snapshots. Earlier draft databases did not record which fields changed. For entries with subsequent moderator edits, the upgrade freezes the approved or published archive identity and masks both fields when neither is available. Review those entries privately before reopening. Migration 0039 adds the captain settings revision. Release the matching Worker and assets together and reload open team editors.
+
+Verify guest visibility, hidden submissions, invitation expiry, roster locks, erasure and history in isolation first. On a database restore, follow the [recovery procedure](ACCOUNT_PRIVACY.md#backups-and-restoration), including revocation of all restored invitations.
 
 Once the new data is in use, avoid rolling back to a version that ignores membership limits, invitation revocation, tournament locks or erasure of archived identities. Keep traffic paused while repairing an incompatible release. Local validation does not establish hosted behavior.
 
