@@ -4,6 +4,7 @@ import { z } from "zod";
 import { accountExportGrantSeconds } from "../shared/account-export";
 import type {
   ExportAccount,
+  ExportGameAccount,
   ExportLink,
   ExportMembership,
   ExportPage,
@@ -100,17 +101,15 @@ accountExportRouter.post(
 
     const grantSql =
       "FROM account_export_grants WHERE session_hash = ? AND token_hash = ? AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')";
-    const [accounts, links, memberships, messages] = await db.batch<
-      AccountRow | LinkRow | MembershipRow | MessageRow
-    >([
+    const grantedOwnerSql = `SELECT users.id ${activeSessionSql} AND EXISTS (SELECT 1 ${grantSql})`;
+    const statements = [
       db
         .prepare(
           `SELECT owner_id AS id, username, email, email_verified_at AS emailVerifiedAt,
       bio, created_at AS createdAt, language, locale, time_zone AS timeZone, game_role, availability, spoken_languages
-      FROM privacy_export_accounts WHERE owner_id = ? AND EXISTS (SELECT 1 ${activeSessionSql})
-      AND EXISTS (SELECT 1 ${grantSql})`,
+      FROM privacy_export_accounts WHERE owner_id = (${grantedOwnerSql})`,
         )
-        .bind(owner, owner, session, session, tokenHash),
+        .bind(owner, session, session, tokenHash),
       db
         .prepare(
           `SELECT row_id, playerId, nickname, level, linkedAt, unlinkedAt FROM privacy_export_faceit_links
@@ -138,7 +137,24 @@ accountExportRouter.post(
       ORDER BY row_id LIMIT ?`,
         )
         .bind(owner, positions.messagesAfter, session, tokenHash, pageSize + 1),
-    ]);
+    ];
+    if (first) {
+      statements.push(
+        db
+          .prepare(
+            `SELECT provider, game, lookup, region, external_id AS externalId,
+        display_name AS displayName, elo, skill_level AS skillLevel, rank_label AS rankLabel,
+        play_hours AS playHours, verification, source, synced_at AS syncedAt,
+        verified_at AS verifiedAt, created_at AS linkedAt
+        FROM player_game_accounts WHERE user_id = (${grantedOwnerSql}) ORDER BY provider LIMIT 3`,
+          )
+          .bind(owner, session, session, tokenHash),
+      );
+    }
+    const [accounts, links, memberships, messages, gameAccounts] =
+      await db.batch<
+        AccountRow | LinkRow | MembershipRow | MessageRow | ExportGameAccount
+      >(statements);
     const account = accounts.results[0] as AccountRow | undefined;
     if (!account) fail(409, "EXPORT_EXPIRED");
     const linkRows = links.results.slice(0, pageSize) as LinkRow[];
@@ -182,6 +198,8 @@ accountExportRouter.post(
         createdAt,
       })),
     };
+    if (gameAccounts)
+      page.gameAccounts = gameAccounts.results as ExportGameAccount[];
     if (
       [links, memberships, messages].some(
         (result) => result.results.length > pageSize,

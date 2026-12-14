@@ -31,6 +31,7 @@ export interface Bindings {
   FACEIT_DATA_API_KEY?: string;
   FACEIT_API_KEY?: string;
   STEAM_API_KEY?: string;
+  STEAM_STORAGE_COUNTRIES?: string;
   RIOT_API_KEY?: string;
   ASSETS: Fetcher;
 }

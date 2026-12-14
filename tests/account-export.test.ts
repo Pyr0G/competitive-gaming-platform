@@ -73,6 +73,7 @@ describe("account data export", () => {
         language: "en",
         gaming: owner.account.gaming,
       },
+      gameAccounts: [],
       faceitLinks: [
         { playerId: "my-provider-id", nickname: "MyAlias", level: 7 },
       ],
@@ -191,6 +192,19 @@ describe("account data export", () => {
   it("bounds each page and rejects continuation outside its authenticated session", async () => {
     const owner = await register("PagedPlayer");
     const peer = await register("PagedPeer");
+    const linkedAt = "2026-01-02T03:04:05.000Z";
+    await env.DB.prepare(
+      `INSERT INTO player_game_accounts
+        (id, user_id, provider, game, lookup, region, external_id, display_name, play_hours,
+         verification, source, synced_at, verified_at, created_at)
+       VALUES
+        ('peer-link', ?1, 'steam', 'cs2', 'peer', NULL, '76561198000000043', 'Peer', 50, 'pending', 'live', ?3, NULL, ?3),
+        ('own-steam', ?2, 'steam', 'cs2', 'entry', NULL, '76561198000000042', 'Entry', 200, 'verified', 'live', ?3, ?3, ?3),
+        ('own-faceit', ?2, 'faceit', 'cs2', 'support', NULL, 'sample-faceit', 'Support', NULL, 'pending', 'sandbox', ?3, NULL, ?3),
+        ('own-riot', ?2, 'riot', 'valorant', 'Duelist#EUW', 'europe', 'sample-riot', 'Duelist#EUW', NULL, 'pending', 'live', ?3, NULL, ?3)`,
+    )
+      .bind(peer.account.id, owner.account.id, linkedAt)
+      .run();
     const opened = await request(
       "/conversations",
       "POST",
@@ -209,6 +223,34 @@ describe("account data export", () => {
     const first = (await (
       await request(endpoint, "POST", credentials, owner)
     ).json()) as ExportPage;
+    expect(first.gameAccounts).toEqual([
+      expect.objectContaining({ provider: "faceit", source: "sandbox" }),
+      expect.objectContaining({
+        provider: "riot",
+        region: "europe",
+        verification: "pending",
+      }),
+      {
+        provider: "steam",
+        game: "cs2",
+        lookup: "entry",
+        region: null,
+        externalId: "76561198000000042",
+        displayName: "Entry",
+        elo: null,
+        skillLevel: null,
+        rankLabel: null,
+        playHours: 200,
+        verification: "verified",
+        source: "live",
+        syncedAt: linkedAt,
+        verifiedAt: linkedAt,
+        linkedAt,
+      },
+    ]);
+    expect(JSON.stringify(first.gameAccounts)).not.toMatch(
+      /verificationCode|CGP-|own-|peer-link|76561198000000043/,
+    );
     expect(first.messages).toHaveLength(100);
     expect(first.continuation).toBeDefined();
     const next = first.continuation!;
@@ -253,6 +295,7 @@ describe("account data export", () => {
     const second = (await (
       await request(endpoint, "POST", next, owner)
     ).json()) as ExportPage;
+    expect(second).not.toHaveProperty("gameAccounts");
     expect(second.messages.map((message) => message.body)).toEqual([
       "Message 101",
       "Message 102",
@@ -269,11 +312,34 @@ describe("account data export", () => {
     expect((await request(endpoint, "POST", next, owner)).status).toBe(409);
     await request("/auth/logout", "POST", undefined, owner);
     expect((await request(endpoint, "POST", next, owner)).status).toBe(401);
+    expect((await request(endpoint, "POST", credentials, owner)).status).toBe(
+      401,
+    );
     expect(
       await env.DB.prepare(
         "SELECT COUNT(*) AS n FROM account_export_grants",
       ).first("n"),
     ).toBe(0);
+  });
+
+  it("withholds linked accounts when the session is revoked before the first page", async () => {
+    const owner = await register("ExportRevoked");
+    await env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO player_game_accounts
+          (id, user_id, provider, game, lookup, external_id, display_name, source, synced_at)
+         VALUES (?, ?, 'steam', 'cs2', 'entry', '76561198000000042', 'Entry', 'live', '2026-01-02T03:04:05.000Z')`,
+      ).bind(crypto.randomUUID(), owner.account.id),
+      env.DB.prepare(
+        `CREATE TRIGGER revoke_export_session AFTER INSERT ON account_export_grants
+         BEGIN DELETE FROM sessions WHERE token_hash = NEW.session_hash; END`,
+      ),
+    ]);
+    const response = await request(endpoint, "POST", credentials, owner);
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      error: { code: "EXPORT_EXPIRED" },
+    });
   });
 
   it("requires a trusted origin, CSRF, live session and correct password", async () => {

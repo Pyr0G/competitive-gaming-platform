@@ -32,12 +32,13 @@ export interface OwnGameAccount extends PublicGameAccount {
   lookup: string;
   region: RiotRegion | null;
   externalId: string;
-  verificationCode: string;
+  steamRelinkRequired?: boolean;
   verifiedAt: string | null;
   linkedAt: string;
 }
 
 export interface OwnGameAccountsResponse {
+  steamCountries?: string[];
   accounts: OwnGameAccount[];
   modes: Record<GameAccountProvider, GameAccountSource>;
 }
