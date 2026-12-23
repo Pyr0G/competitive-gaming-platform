@@ -20,7 +20,7 @@
     "db:sql": "wrangler d1 execute cgp-local --local --config wrangler.local.jsonc"
   },
   "dependencies": {
-    "hono": "4.13.19",
+    "hono": "4.13.26",
     "lucide-react": "1.75.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
